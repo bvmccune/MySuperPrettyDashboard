@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # Build anchor, major, feature cycle, original build number. Device-installed
 # builds close their cycle; the next build advances the feature number.
 # The last three digits ALWAYS preserve the original GitHub build number.
-MILESTONES = [[1,0,1,1],[16,0,2,16],[34,0,3,34],[45,0,4,45],[49,0,5,49],[56,0,6,56],[58,0,7,58],[63,0,8,63],[69,0,9,69],[115,0,10,115]]
+MILESTONES = [[1,0,1,1],[16,0,2,16],[34,0,3,34],[45,0,4,45],[49,0,5,49],[56,0,6,56],[58,0,7,58],[63,0,8,63],[69,0,9,69],[115,0,10,115],[133,0,11,133]]
 def version_for(build):
     if not isinstance(build, int) or build < 1:
         raise ValueError("Build number must be a positive integer")

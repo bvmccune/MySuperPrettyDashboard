@@ -9,6 +9,7 @@ export default {
 
 
 
+    let detailAllowed = false;
     // Authentication is checked before reading the request body or accessing KV.
     // Credentials stay in headers; query parameters are never credentials.
     if (
@@ -19,10 +20,11 @@ export default {
         return calendarAuthError(426, "HTTPS is required", jsonHeaders);
       }
       try {
-        const denial = await authorizeCalendar(request, env);
-        if (denial) {
-          return calendarAuthError(denial.status, denial.error, jsonHeaders);
+        const authorization = await authorizeCalendar(request, env);
+        if (authorization.status) {
+          return calendarAuthError(authorization.status, authorization.error, jsonHeaders);
         }
+        detailAllowed = authorization.detailAllowed === true;
       } catch {
         // Configuration/runtime failures must never expose an anonymous feed.
         return calendarAuthError(
@@ -106,7 +108,7 @@ export default {
             {
               events:
                 Array.isArray(stored.events)
-                  ? stored.events
+                  ? stored.events.map(event => projectCalendarEvent(event, detailAllowed))
                   : [],
 
               updated_at:
@@ -265,7 +267,8 @@ export default {
             start: start,
             end: end,
             all_day: allDay,
-            calendar: calendar
+            calendar: calendar,
+            ...optionalCalendarDetails(rawEvent)
           });
         }
 
@@ -277,7 +280,7 @@ export default {
         const uniqueEvents = [];
 
         const seen =
-          new Set();
+          new Map();
 
 
         for (const event of cleanedEvents) {
@@ -290,11 +293,15 @@ export default {
 
 
           if (seen.has(key)) {
+            const previous = seen.get(key);
+            for (const field of Object.keys(DETAIL_LIMITS)) {
+              if (!previous[field] && event[field]) previous[field] = event[field];
+            }
             continue;
           }
 
 
-          seen.add(key);
+          seen.set(key, event);
 
           uniqueEvents.push(event);
         }
@@ -568,7 +575,7 @@ async function authorizeCalendar(request, env) {
   const equal = (a, b) => crypto.subtle.timingSafeEqual(a, b);
 
   // A read token must never also grant write access. Reader tokens may share
-  // a value because they have the same read-only permission.
+  // a value for basic read access only; rich details require distinct readers.
   const writerIsTrmnl = equal(writer, trmnl);
   const writerIsSmartynote = equal(writer, smartynote);
   if (writerIsTrmnl || writerIsSmartynote) {
@@ -583,7 +590,7 @@ async function authorizeCalendar(request, env) {
     ? isWriter
     : request.method === "GET" && (isTrmnl || isSmartynote);
 
-  return allowed ? null : {status: 401, error: "Unauthorized"};
+  return allowed ? {detailAllowed: request.method === 'GET' && isSmartynote && !isTrmnl} : {status: 401, error: "Unauthorized"};
 }
 
 function calendarAuthError(status, error, headers) {
@@ -599,3 +606,17 @@ function calendarAuthError(status, error, headers) {
   );
 }
 
+
+const DETAIL_LIMITS = {location:2048,description:32000,url:4096,organizer:2048,attendees:12000};
+function optionalCalendarDetails(event) {
+  const details = {};
+  for (const [key, limit] of Object.entries(DETAIL_LIMITS)) {
+    const value = event[key];
+    if (typeof value === 'string' && value.trim()) details[key] = value.trim().slice(0,limit);
+  }
+  return details;
+}
+function projectCalendarEvent(event, detailAllowed) {
+  const {summary,start,end,all_day,calendar} = event;
+  return {summary,start,end,all_day,calendar,...(detailAllowed ? optionalCalendarDetails(event) : {})};
+}

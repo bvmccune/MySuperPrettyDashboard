@@ -62,7 +62,7 @@ import {setRoute,getRoute} from './route';
 import {DEFAULT_PRETTY,loadPrettyPrefs,PrettyPrefs} from './prettyPrefs';
 import {PrettyHome} from './PrettyHome';
 import {PrettySettings} from './PrettySettings';
-import {launchApp,openNativeSettings,openCalendarToday,openFile,openVerifiedTaskPage} from './open';
+import {launchApp,openNativeSettings,openFile,openVerifiedTaskPage} from './open';
 import * as taskLinkResolution from './prettyTaskLink';
 import {dueBucket} from './relay';
 import {readNativeSupernoteTasks,updateNativeTodo} from './prettyCloud';
@@ -207,8 +207,9 @@ it('calendar shortcut opens native calendar; dashboard agenda remains separate',
   const selectedEventHeading=dayLabel(dateKey(day))+' Events';
   expect(app!.root.findAllByType('Text' as any).some(n=>(Array.isArray(n.props.children)?n.props.children.join(''):n.props.children)===selectedHeading)).toBe(true);
   expect(app!.root.findAllByType('Text' as any).some(n=>n.props.children===selectedEventHeading)).toBe(true);
-  await act(async()=>{touch('Calendar').props.onPress();});
-  expect(openCalendarToday).toHaveBeenCalled();
+  expect(touch('Calendar')).toBeUndefined();
+  await act(async()=>{touch('Quick access: Calendar').props.onPress();});
+  expect(launchApp).toHaveBeenCalledWith('com.ratta.supernote.calendar/com.ratta.supernote.calendar.MainActivity');
   await act(async()=>{touch('View all events').props.onPress();});
   await act(async()=>{touch('Today').props.onPress();});
   // React represents the two JSX date expressions and intervening text as

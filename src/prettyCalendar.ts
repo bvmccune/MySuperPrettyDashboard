@@ -43,6 +43,11 @@ export interface FeedEvent {
   end: string;
   all_day: boolean;
   calendar: string;
+  location?: string;
+  description?: string;
+  url?: string;
+  organizer?: string;
+  attendees?: string;
 }
 export interface PrettyCalendarFeed {
   events: FeedEvent[];
@@ -109,6 +114,15 @@ function allDayBoundary(value: string): {day:string;midnight:boolean} | null {
   const [,day,hour='00',minute='00',second='00',fraction=''] = match;
   return {day,midnight:hour==='00' && minute==='00' && second==='00' && !/[1-9]/.test(fraction)};
 }
+const DETAIL_LIMITS = {location:2048,description:32000,url:4096,organizer:2048,attendees:12000} as const;
+function eventDetails(event: FeedEvent): Partial<FeedEvent> {
+  const details: Partial<FeedEvent> = {};
+  for (const key of Object.keys(DETAIL_LIMITS) as (keyof typeof DETAIL_LIMITS)[]) {
+    const value=event[key];
+    if(typeof value==='string'&&value.trim())details[key]=value.trim().slice(0,DETAIL_LIMITS[key]);
+  }
+  return details;
+}
 function parseAgendaEvent(event: FeedEvent, i: number): AgendaEvent | null {
   if (!event || typeof event.summary !== 'string' || typeof event.start !== 'string' ||
       typeof event.end !== 'string' || typeof event.calendar !== 'string' ||
@@ -138,7 +152,7 @@ function parseAgendaEvent(event: FeedEvent, i: number): AgendaEvent | null {
     endDayExclusive = addCalendarDays(localDayOf(endMillis === startMillis ? startMillis : endMillis - 1), 1);
   }
   const normalized: FeedEvent = {summary:title, start:event.start, end:event.end,
-    all_day:event.all_day, calendar:event.calendar};
+    all_day:event.all_day, calendar:event.calendar,...eventDetails(event)};
   return {...normalized,startMillis,endMillis,startDay,endDayExclusive,
     key:String(i)+':'+event.start+':'+event.end};
 }
@@ -163,7 +177,7 @@ export function normalizeFeed(input: unknown): PrettyCalendarFeed {
   if (raw.polled_epoch != null && polled_epoch === null) throw new Error('Invalid calendar poll timestamp');
   return {
     events:raw.events.map((e:FeedEvent)=>({
-      summary:e.summary,start:e.start,end:e.end,all_day:e.all_day,calendar:e.calendar,
+      summary:e.summary,start:e.start,end:e.end,all_day:e.all_day,calendar:e.calendar,...eventDetails(e),
     })),
     updated_at: typeof raw.updated_at === 'string' || typeof raw.updated_at === 'number' ? raw.updated_at : null,
     polled_at: typeof raw.polled_at === 'string' || typeof raw.polled_at === 'number' ? raw.polled_at : null,

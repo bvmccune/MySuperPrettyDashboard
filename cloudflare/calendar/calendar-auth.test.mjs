@@ -329,3 +329,17 @@ test('crypto runtime failure returns generic 503 without reading body or KV', as
   }
 });
 
+
+ test('rich details are retained and visible exclusively to the distinct SmartyNote reader', async () => {
+  const base=fixtureEvent();
+  const rich={...base,location:'Room 4',description:'Agenda\\nReview',url:'https://example.com/meeting',organizer:'Example',attendees:'A, B'};
+  const writer=harness();
+  const result=await writer.request('POST',bearer(TOKENS.IPHONE_WRITE_TOKEN),{body:JSON.stringify({events:[base,rich]})});
+  assert.equal(result.response.status,200);
+  assert.deepEqual(writer.calls.saved.events,[rich]);
+  const reader=harness({},writer.calls.saved);
+  assert.deepEqual((await reader.request('GET',bearer(TOKENS.TRMNL_READ_TOKEN))).json.events,[base]);
+  assert.deepEqual((await reader.request('GET',bearer(TOKENS.SMARTYNOTE_READ_TOKEN))).json.events,[rich]);
+  const shared=harness({SMARTYNOTE_READ_TOKEN:TOKENS.TRMNL_READ_TOKEN},writer.calls.saved);
+  assert.deepEqual((await shared.request('GET',bearer(TOKENS.TRMNL_READ_TOKEN))).json.events,[base]);
+});

@@ -9,7 +9,7 @@ This is the existing calendar normalization and polling Worker with a header-bas
 | `IPHONE_WRITE_TOKEN` | Denied | Allowed |
 | Missing, malformed, unknown, or query-only credential | Denied | Denied |
 
-All three bindings must be configured as nonempty secrets. A writer token matching either reader token fails closed. The two reader tokens may have the same value because they grant the same read-only permission. The handler compares SHA-256 digests with the Workers `crypto.subtle.timingSafeEqual` extension. It accepts only HTTPS for calendar data routes and never redirects credentials.
+All three bindings must be configured as nonempty secrets. A writer token matching either reader token fails closed. The two reader tokens may have the same value for backward-compatible basic read access, but rich event fields are only returned when the SmartyNote token is distinct. The handler compares SHA-256 digests with the Workers `crypto.subtle.timingSafeEqual` extension. It accepts only HTTPS for calendar data routes and never redirects credentials.
 
 The event fields, date coverage, Shortcuts body formats, provider-birthday filtering, custom birthday marker, deduplication, `updated_at`, and fresh `polled_at`/`polled_epoch` are retained. The health route contains no calendar data. All responses retain `no-store`; errors contain generic messages.
 
@@ -34,3 +34,7 @@ Upload `index.js` as an ES module using multipart metadata. Preserve the existin
 After deployment, verify that all three secret names and the original KV binding remain. Anonymous GET and POST requests must return 401 and must not change stored data. Use the already configured iPhone, TRMNL, and SmartyNote clients for positive end-to-end checks. Never send fixture events to production, request tokens in a public issue, or temporarily remove authorization to make a client pass.
 
 Bearer authentication protects access to the endpoint over HTTPS. It does not make the data end-to-end encrypted from Cloudflare.
+
+## Optional event details
+
+The iPhone dictionary may additionally include string properties `location`, `description` (calendar Notes), `url`, `organizer`, and `attendees` (plain text). Omit unavailable fields. Existing five-field uploads remain supported. TRMNL always receives only the five original fields. A shared reader credential never receives rich details. No credentials or real calendar data belong in the repository. Deploy the Worker before enabling these fields in Shortcuts. Verify distinct reader credentials before checking rich detail delivery.

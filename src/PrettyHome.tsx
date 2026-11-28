@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import {DashboardConfig,ShortcutItem} from './config';
 import {leavePlugin} from './bubble';
-import {launchApp,openNativeSettings,openCalendarToday,openFile,openFolder,openVerifiedTaskPage} from './open';
+import {launchApp,openNativeSettings,openFile,openFolder,openVerifiedTaskPage} from './open';
 import {readRecentDetailed} from './recent';
 import {dayKey,dueBucket} from './relay';
 import {loadPrettyPrefs,PrettyPrefs,quickIcon} from './prettyPrefs';
@@ -42,13 +42,15 @@ const {DashboardNative}=NativeModules;
 const NOTE_ROOT='/storage/emulated/0/Note';
 const FONT='GoogleSansFlex';
 const APPS={
+  calendar:'com.ratta.supernote.calendar/com.ratta.supernote.calendar.MainActivity',
   todo:'com.ratta.supernote.task/com.ratta.supernote.task.TaskActivity',
   search:'com.ratta.search/com.ratta.search.MainActivity',
 };
 const WEEK=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 const FILE_RE=/\.(note|pdf|epub|cbz|xps|fb2)$/i;
-type IconName='check-circle'|'profile'|'new-note'|'file'|'files'|'calendar'|'recent'|'search'|'stars'|'settings'|'charging'|'notebook'|'plus'|'refresh'|'back'|'lizard'|'plants'|'rocks'|'coffee'|'wifi'|'wifi-off'|'keywords'|'battery'|'calendar-dot'|'open-notebook'|'auto-refresh'|'stars-filled';
+type IconName='task-notebook'|'check-circle'|'profile'|'new-note'|'file'|'files'|'calendar'|'recent'|'search'|'stars'|'settings'|'charging'|'notebook'|'plus'|'refresh'|'back'|'lizard'|'plants'|'rocks'|'coffee'|'wifi'|'wifi-off'|'keywords'|'battery'|'calendar-dot'|'open-notebook'|'auto-refresh'|'stars-filled';
 const IMAGES:Record<IconName,ImageSourcePropType>={
+  'task-notebook':require('../assets/pretty/task-notebook.png'),
   'check-circle':require('../assets/pretty/check-circle.png'),
   'profile':require('../assets/pretty/profile.png'),
   'new-note':require('../assets/pretty/new-note.png'),
@@ -108,9 +110,9 @@ function IconTap({icon,label,onPress,size=27,flipHorizontal=false}:{
   </TouchableOpacity>;
 }
 const CIRCLE=48;
-function SectionTitle({icon,label,scale,action,actionLabel,extra,actionAccessibilityLabel,calendarAction,aboveAction,extraAccessibilityLabel,extraAction,actionDisabled=false}:{
+function SectionTitle({icon,label,scale,action,actionLabel,extra,actionAccessibilityLabel,aboveAction,extraAccessibilityLabel,extraAction,actionDisabled=false}:{
   icon:IconName;label:string;scale:number;action?:()=>void;
-  actionLabel?:string;extra?:string;actionAccessibilityLabel?:string;calendarAction?:()=>void;aboveAction?:string;extraAccessibilityLabel?:string;extraAction?:()=>void;actionDisabled?:boolean;
+  actionLabel?:string;extra?:string;actionAccessibilityLabel?:string;aboveAction?:string;extraAccessibilityLabel?:string;extraAction?:()=>void;actionDisabled?:boolean;
 }){
   const circle=CIRCLE*scale,fs=DESIGN.heading*scale;
   return <View style={{height:DESIGN.headingHeight*scale,flexDirection:'row',alignItems:'center',minWidth:0}}>
@@ -130,7 +132,6 @@ function SectionTitle({icon,label,scale,action,actionLabel,extra,actionAccessibi
       {!!aboveAction&&<Txt size={(aboveAction.includes('+')?DESIGN.overflow:DESIGN.action)*scale} weight={aboveAction.includes('+')?700:600}>{aboveAction}</Txt>}
       <Txt size={DESIGN.action*scale} weight={500}>{actionLabel}</Txt>
     </TouchableOpacity>}
-    {!!calendarAction&&<IconTap icon="calendar" label="Calendar" size={23*scale} onPress={calendarAction}/>}
   </View>;
 }
 function keyOf(d:Date){return dayKey(d);}
@@ -359,7 +360,7 @@ export function PrettyHome({config,nonce,onSettings}:{
   };
   const doOpenPinned=(item:ShortcutItem)=>{
     setOverlay(null);
-    if(item.path==='app:calendar')openCalendarToday();
+    if(item.path==='app:calendar')launchApp(APPS.calendar);
     else if(item.path==='app:stars')setOverlay('stars');
     else if(item.kind==='folder')openFolder(item.path);
     else openFile(item.path,item.kind==='note-page'?item.page:0);
@@ -400,7 +401,7 @@ export function PrettyHome({config,nonce,onSettings}:{
       <TouchableOpacity disabled={taskBusy||taskLoading} delayLongPress={LONG_PRESS_MS} onLongPress={()=>editTask(item)} accessibilityLabel={'Open task '+item.title+'; long press to edit'} style={{flex:1,minWidth:0,marginLeft:4*s,marginRight:5*s}}>
         <Txt size={body} weight={500} lines={3} style={{lineHeight:rowLine}}>{item.title}</Txt>
       </TouchableOpacity>
-      {!!item.link&&<TouchableOpacity disabled={taskBusy} accessibilityLabel={'Open linked note for '+item.title} onPress={()=>openTaskNote(item)} style={{padding:4*s}}><Glyph name="open-notebook" size={22*s}/></TouchableOpacity>}
+      {!!item.link&&<TouchableOpacity disabled={taskBusy} accessibilityLabel={'Open linked note for '+item.title} onPress={()=>openTaskNote(item)} style={{padding:4*s}}><Glyph name="task-notebook" size={22*s}/></TouchableOpacity>}
       {!!item.due&&<View style={{alignItems:'flex-end',flexShrink:0}}>
         {overdue&&<View style={{backgroundColor:INK,paddingHorizontal:5*s,paddingVertical:2*s,borderRadius:3,marginBottom:3*s}}>
           <Text testID="overdue-label" style={{fontFamily:dashboardFont(700),fontSize:DESIGN.overdue*s,color:PAPER,fontWeight:'normal'}}>OVERDUE</Text>
@@ -492,7 +493,7 @@ export function PrettyHome({config,nonce,onSettings}:{
           <HomeAgendaList key={selectedDay+':'+width+':'+fontBoost+':'+(calendar.snapshot?.fetchedAt??0)}
             day={selectedDay} events={events} scale={s} fontBoost={fontBoost} initialHeight={Math.max(0,topH-53*s)}
             header={hidden=><SectionTitle icon="coffee" label={dayLabel(selectedDay)+' Events'}
-              extra={hidden>0?'+'+hidden:undefined} scale={s} actionLabel="View all" calendarAction={openCalendarToday}
+              extra={hidden>0?'+'+hidden:undefined} scale={s} actionLabel="View all"
               actionAccessibilityLabel="View all events" action={()=>{
                 setAgendaStart(selectedDay);setAgendaVisit(v=>v+1);setOverlay('agenda');
               }}/>}
@@ -583,7 +584,6 @@ export function PrettyHome({config,nonce,onSettings}:{
               <ScrollView style={{flex:1}}>
                 <View style={{padding:17*s,borderWidth:1,borderColor:DARK_GRAY,
                   borderRadius:0,marginTop:8*s}}>
-                  <Txt size={14*s} muted>Read-only calendar event</Txt>
                   <Txt size={30*s} bold style={{marginTop:10*s,marginBottom:18*s}}>
                     {selectedEvent.summary}
                   </Txt>
@@ -615,9 +615,16 @@ export function PrettyHome({config,nonce,onSettings}:{
                     <Conflict scale={s}/><Txt size={16*s} style={{marginLeft:7*s}}>Overlaps another appointment</Txt>
                   </View>}
                 </View>
-                <Txt muted size={14*s} style={{marginTop:16*s}}>
-                  Changes are read from your existing Pretty Calendar. No events are copied into the native Calendar.
-                </Txt>
+                {([
+                  ['Location',selectedEvent.location],
+                  ['Notes',selectedEvent.description],
+                  ['Event URL',selectedEvent.url],
+                  ['Organizer',selectedEvent.organizer],
+                  ['Attendees',selectedEvent.attendees],
+                ] as const).map(([label,value])=>value?<View key={label} style={{marginTop:18*s,paddingTop:12*s,borderTopWidth:1,borderColor:RULE}}>
+                  <Txt size={16*s} bold>{label}</Txt>
+                  <Txt size={20*s} style={{marginTop:7*s,lineHeight:28*s}}>{value}</Txt>
+                </View>:null)}
               </ScrollView>:
             overlay==='agenda'?
               <View style={{flex:1}}>

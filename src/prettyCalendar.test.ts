@@ -236,3 +236,11 @@ test('calendar bearer token is sent and unauthorized responses are explained',as
   expect((global as any).fetch.mock.calls[0][1].headers.Authorization).toBe('Bearer fixture-token');
   expect(result.error).toContain('Calendar access denied');
 });
+
+ test('optional event details survive normalization and agenda parsing without requiring them',()=>{
+  const sample={...event('Fixture','2026-11-24T09:00:00-05:00','2026-11-24T10:00:00-05:00'),location:'Room 4',description:'Agenda\\nReview',url:'https://example.com/meeting',organizer:'Example',attendees:'A, B'};
+  const f=normalizeFeed({events:[sample]});
+  expect(f.events[0]).toEqual(sample);
+  expect(agendaFromFeed(f)[0]).toMatchObject(sample);
+  expect(normalizeFeed({events:[{...sample,description:123,location:''}]}).events[0].description).toBeUndefined();
+});
