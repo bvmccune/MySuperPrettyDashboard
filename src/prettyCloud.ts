@@ -8,6 +8,7 @@
  */
 import {NativeModules} from 'react-native';
 import {PluginManager} from 'sn-plugin-lib';
+import {normalizeTaskNotePath} from './prettyTaskLink';
 
 const BASE = 'https://viewer.supernote.com/api';
 const {DashboardNative} = NativeModules;
@@ -137,13 +138,14 @@ export async function readNativeSupernoteTasks(): Promise<NativeTaskResult> {
 /** Cloud links are Base64 UTF-8 JSON; older responses may contain plain JSON.
  * Source: https://allenporter.github.io/supernote/supernote/models/schedule.html */
 function decodeLinkJson(value:string):unknown {
+  if(value.length>65536)return undefined;
   try{return JSON.parse(value);}catch{}
   const raw=value.trim().replace(/-/g,'+').replace(/_/g,'/');
-  if(!/^[A-Za-z0-9+/]+={0,2}$/.test(raw)||raw.length>65536)return undefined;
+  if(!/^[A-Za-z0-9+/]+={0,2}$/.test(raw)||raw.length%4===1||(raw.includes('=')&&raw.length%4!==0))return undefined;
   const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
   let acc=0,bits=0,encoded='';
   for(const ch of raw.replace(/=+$/,'')){
-    acc=(acc<<6)|alphabet.indexOf(ch);bits+=6;
+    acc=((acc<<6)|alphabet.indexOf(ch))&0xffffff;bits+=6;
     if(bits>=8){bits-=8;encoded+='%'+((acc>>>bits)&255).toString(16).padStart(2,'0');}
   }
   try{return JSON.parse(decodeURIComponent(encoded));}catch{return undefined;}
@@ -157,14 +159,20 @@ export function noteLink(links:unknown,depth=0):NativeTodo['link'] {
   }
   if(typeof links!=='object')return undefined;
   const r=links as Record<string,unknown>;
-  const raw=String(r.filePath??r.path??'').trim();
-  if(raw&&(!/\.note$/i.test(raw)||raw.split('/').includes('..')))return undefined;
-  const path=raw?'/storage/emulated/0/'+raw.replace(/^\/storage\/emulated\/0\//,'').replace(/^\/+/, ''):'';
-  const name=String(r.fileName??r.name??path.split('/').pop()??'').trim();
-  const fileId=String(r.fileId??'').trim(),pageId=String(r.pageId??'').trim();
-  if(!name&&!path&&!fileId&&!pageId)return undefined;
-  const page=Number(r.pageNo??r.page);
-  return {name,path:path||undefined,page:Number.isInteger(page)&&page>0?page:undefined,fileId:fileId||undefined,pageId:pageId||undefined};
+  if(r.appName!=null&&(typeof r.appName!=='string'||r.appName.toLowerCase()!=='note'))return undefined;
+  for(const key of ['filePath','path','fileName','name','fileId','pageId']){
+    if(r[key]!=null&&typeof r[key]!=='string')return undefined;
+  }
+  const raw=((r.filePath??r.path??'') as string).trim();
+  const path=raw?normalizeTaskNotePath(raw):undefined;
+  if(raw&&!path)return undefined;
+  const name=((r.fileName??r.name??path?.split('/').pop()??'') as string).trim();
+  const fileId=((r.fileId??'') as string).trim(),pageId=((r.pageId??'') as string).trim();
+  if([fileId,pageId].some(id=>id.length>256||/[\u0000-\u001f<>]/.test(id)))return undefined;
+  if(!path&&!fileId&&!pageId)return undefined;
+  const rawPage=r.pageNo??r.page;
+  const page=typeof rawPage==='number'||(typeof rawPage==='string'&&/^\d+$/.test(rawPage))?Number(rawPage):NaN;
+  return {name,path,page:Number.isSafeInteger(page)&&page>0?page:undefined,fileId:fileId||undefined,pageId:pageId||undefined};
 }
 function taskNoteLink(row:Record<string,any>):NativeTodo['link']{
   return noteLink(row.links)??noteLink(row.noteLinks)??noteLink(row.noteLink)??noteLink(row.link);

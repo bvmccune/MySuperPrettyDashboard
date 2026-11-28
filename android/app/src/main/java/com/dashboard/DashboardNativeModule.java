@@ -280,6 +280,37 @@ public class DashboardNativeModule extends ReactContextBaseJavaModule {
         }
     }
 
+    /** Exact TaskActivity.onJumpLink contract from the native Task app.
+     * The JS resolver verifies the current file/page identity before calling.
+     * This fallback is used only when the official SDK refuses/unavailable;
+     * task_link gives the native To-do return behavior of an original link. */
+    @ReactMethod
+    public void openTaskNote(String path, int page, String pageId, Promise promise) {
+        try {
+            if (path == null || !path.startsWith("/storage/") || page < 1
+                    || path.indexOf('\0') >= 0 || pageId == null || pageId.length() > 1024) {
+                throw new IllegalArgumentException("Invalid linked note target");
+            }
+            File note = new File(path).getCanonicalFile();
+            if (!note.getPath().equals(path) || !note.isFile() || !note.canRead()
+                    || !note.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".note")) {
+                throw new IllegalArgumentException("Linked notebook is unavailable");
+            }
+            Intent intent = new Intent(Intent.ACTION_VIEW);
+            intent.setComponent(new ComponentName("com.ratta.supernote.note",
+                    "com.ratta.supernote.note.view.NoteInsidePagesActivity"));
+            intent.putExtra("file_path", note.getPath());
+            intent.putExtra("page", page);
+            if (!pageId.isEmpty()) intent.putExtra("pageId", pageId);
+            intent.putExtra("from_app", "task_link");
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getReactApplicationContext().startActivity(intent);
+            promise.resolve(true); // Dispatched; device testing verifies the visible page.
+        } catch (Exception e) {
+            promise.reject("TASK_NOTE_OPEN_FAILED", "Could not open the linked notebook page");
+        }
+    }
+
     /**
      * Open a PDF/document in the Supernote Document viewer. Uses the `file_path`
      * extra (a raw file:// data URI throws FileUriExposedException). The `page`
@@ -322,27 +353,41 @@ public class DashboardNativeModule extends ReactContextBaseJavaModule {
         }
     }
 
-    /** Launch any activity by "package/activity" component string (Apps zone). */
-    /** Explicit navigation experiment: an exported component can receive VIEW
-     * even without a matching manifest filter. Reset its activity task to avoid
-     * reusing the previous in-memory date. No calendar data is cleared.
-     * The vendor's handling of the date URI is not yet verified on-device. */
+    /** Preflight before the plugin overlay closes; creates no automation session. */
     @ReactMethod
-    public void launchCalendarToday(Promise promise) {
-        final String pkg = "com.ratta.supernote.calendar";
-        try {
-            long now = System.currentTimeMillis();
-            Intent today = new Intent(Intent.ACTION_VIEW,
-                android.net.Uri.parse("content://com.android.calendar/time/" + now));
-            today.setComponent(new android.content.ComponentName(pkg,
-                "com.ratta.supernote.calendar.MainActivity"));
-            today.putExtra(android.provider.CalendarContract.EXTRA_EVENT_BEGIN_TIME, now);
-            today.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-            getReactApplicationContext().startActivity(today);
-            promise.resolve(true);
-        } catch (Exception e) {
-            promise.reject("CALENDAR_TODAY", e.getMessage(), e);
-        }
+    public void preflightCalendarToday(Promise promise) {
+        CalendarTodayNavigator.prepare(getReactApplicationContext(),
+                new CalendarTodayNavigator.Callback() {
+                    @Override public void onSuccess(String requestId, String viewMode) {
+                        promise.resolve(requestId);
+                    }
+                    @Override public void onFailure(String code, String message) {
+                        promise.reject(code, message);
+                    }
+                });
+    }
+
+    /** Activate the verified native Today control after the host closes its view. */
+    @ReactMethod
+    public void launchCalendarToday(String requestId, Promise promise) {
+        CalendarTodayNavigator.navigate(getReactApplicationContext(), requestId,
+                new CalendarTodayNavigator.Callback() {
+                    @Override public void onSuccess(String id, String viewMode) {
+                        WritableMap result = Arguments.createMap();
+                        result.putBoolean("actionAccepted", true);
+                        result.putString("viewMode", viewMode);
+                        promise.resolve(result);
+                    }
+                    @Override public void onFailure(String code, String message) {
+                        promise.reject(code, message);
+                    }
+                });
+    }
+
+    @ReactMethod
+    public void cancelCalendarToday(String requestId, Promise promise) {
+        CalendarTodayNavigator.cancelPrepared(requestId);
+        promise.resolve(true);
     }
 
     /** Discover the firmware's native Settings launcher through PackageManager.
@@ -512,6 +557,37 @@ public class DashboardNativeModule extends ReactContextBaseJavaModule {
             promise.resolve(out);
         } catch (Exception e) {
             promise.reject("LIST_APPS_FAILED", e.getClass().getSimpleName() + ": " + e.getMessage(), e);
+        }
+    }
+
+    /** Task link searches must distinguish an empty folder from an unreadable
+     * one before treating a matching page as unique. This lightweight listing
+     * does not read creation-time metadata for unrelated notebooks. */
+    @ReactMethod
+    public void listTaskNoteDir(String dirPath, Promise promise) {
+        try {
+            if (dirPath == null || !dirPath.startsWith("/storage/")
+                    || dirPath.indexOf('\0') >= 0) {
+                throw new IllegalArgumentException("Invalid notebook folder");
+            }
+            File dir = new File(dirPath);
+            WritableArray out = Arguments.createArray();
+            if (!dir.exists()) { promise.resolve(out); return; }
+            if (!dir.isDirectory() || !dir.canRead()) {
+                throw new java.io.IOException("Notebook folder is unreadable");
+            }
+            File[] children = dir.listFiles();
+            if (children == null) throw new java.io.IOException("Notebook folder is unreadable");
+            for (File child : children) {
+                WritableMap item = Arguments.createMap();
+                item.putString("name", child.getName());
+                item.putString("path", child.getAbsolutePath());
+                item.putBoolean("isDir", child.isDirectory());
+                out.pushMap(item);
+            }
+            promise.resolve(out);
+        } catch (Exception e) {
+            promise.reject("TASK_NOTE_SCAN_FAILED", "Could not inspect a notebook folder");
         }
     }
 

@@ -62,7 +62,8 @@ import {setRoute,getRoute} from './route';
 import {DEFAULT_PRETTY,loadPrettyPrefs,PrettyPrefs} from './prettyPrefs';
 import {PrettyHome} from './PrettyHome';
 import {PrettySettings} from './PrettySettings';
-import {launchApp,openNativeSettings,openCalendarToday,openFile} from './open';
+import {launchApp,openNativeSettings,openCalendarToday,openFile,openVerifiedTaskPage} from './open';
+import * as taskLinkResolution from './prettyTaskLink';
 import {dueBucket} from './relay';
 import {readNativeSupernoteTasks,updateNativeTodo} from './prettyCloud';
 import {AgendaRow,HomeAgendaList,scheduleBounds} from './PrettyAgenda';
@@ -440,4 +441,29 @@ it('does not redirect a task with an unresolved notebook link to native To-do',a
   expect(launchApp).not.toHaveBeenCalled();
   expect(app!.root.findAllByType('Text' as any).some(n=>n.props.children==='Could not verify the linked notebook and page. The notebook was not opened.')).toBe(true);
   read.mockResolvedValue({tasks:[],truncated:false});
+});
+
+it('shows the linked notebook icon and sends its resolved page and stable ID to the exact opener',async()=>{
+  const read=readNativeSupernoteTasks as jest.Mock;
+  const target={path:'/storage/emulated/0/Note/Renamed notebook.note',page:4};
+  const resolve=jest.spyOn(taskLinkResolution,'resolveTaskNote').mockResolvedValue(target);
+  const link={path:'/storage/emulated/0/Note/Original.note',name:'Original.note',fileId:'file-1',pageId:'page-origin',page:2};
+  read.mockResolvedValue({tasks:[
+    {id:'linked-exact',title:'Linked page fixture',due:null,detail:'',listId:'one',link},
+    {id:'plain-exact',title:'Unlinked fixture',due:null,detail:'',listId:'one'},
+  ],truncated:false});
+  load.mockResolvedValue(DEFAULT_PRETTY);
+  (openVerifiedTaskPage as jest.Mock).mockClear();
+  try{
+    await act(async()=>{app=create(<PrettyHome config={null} nonce={0} onSettings={()=>{}}/>);});
+    const touch=(label:string)=>app!.root.findAllByType('TouchableOpacity' as any).find(n=>n.props.accessibilityLabel===label)!;
+    expect(touch('Open linked note for Unlinked fixture')).toBeUndefined();
+    expect(touch('Open task Linked page fixture; long press to edit').props.onPress).toBeUndefined();
+    await act(async()=>{await touch('Open linked note for Linked page fixture').props.onPress();});
+    expect(resolve.mock.calls[0][0]).toEqual(link);
+    expect(openVerifiedTaskPage).toHaveBeenCalledWith(target.path,4,'page-origin');
+  }finally{
+    resolve.mockRestore();
+    read.mockResolvedValue({tasks:[],truncated:false});
+  }
 });

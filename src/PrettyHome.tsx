@@ -345,8 +345,8 @@ export function PrettyHome({config,nonce,onSettings}:{
     const link=item.link;if(!link||taskMutation.current)return;
     taskMutation.current=true;setTaskBusy(true);setMutationError('');
     try{
-      const target=await resolveTaskNote(link,async dir=>DashboardNative.listDir(dir),noteStableFileId,taskPageIndex);
-      if(target&&await openVerifiedTaskPage(target.path,target.page))return;
+      const target=await resolveTaskNote(link,async dir=>DashboardNative.listTaskNoteDir(dir),noteStableFileId,taskPageIndex);
+      if(target&&await openVerifiedTaskPage(target.path,target.page,link.pageId))return;
       setLinkFailure(item);setOverlay('task-link-help');
     }catch(e:any){setMutationError(String(e?.message??e));setLinkFailure(item);setOverlay('task-link-help');}
     finally{taskMutation.current=false;setTaskBusy(false);}

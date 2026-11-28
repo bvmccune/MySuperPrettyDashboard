@@ -1,0 +1,14 @@
+{
+  "name": "smartynote-calendar-worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test calendar-auth.test.mjs calendar-runtime.test.mjs",
+    "test:auth": "node --test calendar-auth.test.mjs",
+    "test:runtime": "node --test calendar-runtime.test.mjs"
+  },
+  "devDependencies": {
+    "miniflare": "4.20260730.0",
+    "workerd": "1.20261128.1"
+  }
+}

@@ -13,9 +13,9 @@
  * device where openFile is absent or refuses.
  */
 import {NativeModules} from 'react-native';
-import {NativeUIUtils, PluginFileAPI} from 'sn-plugin-lib';
+import {NativeUIUtils, PluginFileAPI, PluginManager} from 'sn-plugin-lib';
 
-import {leavePlugin} from './bubble';
+import {leavePlugin, showBubbleFromConfig} from './bubble';
 
 const {DashboardNative} = NativeModules;
 
@@ -48,7 +48,7 @@ function toZeroBasedPage(page: number): number {
 
 /** Try the SDK opener with an ALREADY-RESOLVED page (firmware page space, -1 =
  *  keep last-viewed). Returns true only if the file was actually opened.
- *  Absent method / thrown error / {success:false} → false so we fall back. */
+ *  A successful API envelope must also contain result:true. */
 async function openViaSdk(path: string, sdkPage: number): Promise<boolean> {
   const fn = (PluginFileAPI as any)?.openFile;
   if (typeof fn !== 'function') return false;
@@ -56,9 +56,7 @@ async function openViaSdk(path: string, sdkPage: number): Promise<boolean> {
     const res: any = await PluginFileAPI.openFile(path, sdkPage);
     if (res === true) return true;
     if (res && typeof res === 'object') {
-      if (res.success === false) return false;
-      // APIResponse success (or a bare object with no error) → opened.
-      return res.success === true || res.error == null;
+      return res.success === true && res.result === true;
     }
     return false;
   } catch {
@@ -103,18 +101,48 @@ export function launchApp(component: string) {
   return go(() => DashboardNative.launchActivity(component), 'launch the app');
 }
 
-/** Linked native tasks must not use a legacy intent that can ignore page.
- * False is handled by the caller with a direct native To-do alternative. */
-export async function openVerifiedTaskPage(path:string,page:number):Promise<boolean>{
-  if(!Number.isInteger(page)||page<0)return false;
-  if(!await openViaSdk(path,page))return false;
-  leavePlugin();return true;
+/** The target has already been resolved against the notebook's current footer.
+ * The SDK takes a zero-based page. The verified native Task → Note contract
+ * takes a one-based page, plus the stable pageId where available. */
+export async function openVerifiedTaskPage(path:string,page:number,pageId?:string):Promise<boolean>{
+  if(!Number.isInteger(page)||page<0||!/^\/storage\/[^\u0000-\u001f]*\.note$/i.test(path))return false;
+  if(await openViaSdk(path,page)){
+    leavePlugin();return true;
+  }
+  try{
+    if(typeof DashboardNative.openTaskNote!=='function')return false;
+    const dispatched=await DashboardNative.openTaskNote(path,page+1,pageId??'');
+    if(dispatched!==true)return false;
+    leavePlugin();return true;
+  }catch{return false;}
 }
 
-/** Prefer a manifest-resolved standard Android Calendar time URI; if unavailable,
- * launch normally. The native Today control remains the fallback. */
-export function openCalendarToday(){
-  return go(()=>DashboardNative.launchCalendarToday(),'open Calendar');
+let calendarNavigation:Promise<void>|undefined;
+/** Dismiss the plugin before waiting for Calendar's native Today control.
+ * closePluginView posts to the host UI queue; the native helper launches on
+ * that same queue and waits for the actual Calendar window, not a fixed delay. */
+export function openCalendarToday():Promise<void>{
+  if(calendarNavigation)return calendarNavigation;
+  calendarNavigation=navigateCalendarToday().finally(()=>{calendarNavigation=undefined;});
+  return calendarNavigation;
+}
+
+async function navigateCalendarToday():Promise<void>{
+  let requestId:string|undefined;
+  try{
+    requestId=await DashboardNative.preflightCalendarToday();
+    if(typeof requestId!=='string'||!requestId)throw new Error('Calendar navigation could not start.');
+    await showBubbleFromConfig();
+    if(await PluginManager.closePluginView()!==true)throw new Error('Could not close SmartyNote to open Calendar.');
+    const result=await DashboardNative.launchCalendarToday(requestId);
+    if(result?.actionAccepted!==true)throw new Error('Calendar did not accept the Today action.');
+  }catch(error:any){
+    if(requestId){try{await DashboardNative.cancelCalendarToday(requestId);}catch{/* already released */}}
+    // The helper returns fixed, user-facing messages, never window contents.
+    const known=String(error?.code??'').startsWith('CALENDAR_');
+    const detail=known?String(error.message):'Could not open Calendar to today. Please try again.';
+    try{await NativeUIUtils.showRattaDialog(detail,'','OK',false);}catch{/* host may be closing */}
+  }
 }
 
 /** Open the device's own Settings, never the SmartyNote settings route. */

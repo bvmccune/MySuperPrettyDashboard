@@ -234,7 +234,8 @@ export function PrettySettings(): React.JSX.Element {
             {calendarConfigured?'Update source URL':'Connect existing Pretty Calendar feed'}
           </Action>
           <TextLine faint>Dashboard refreshes the snapshot on opening, on request, and every five minutes while active. Failed or offline requests retain the last successful snapshot in the plugin's private app storage.</TextLine>
-          <TextLine>Calendar API Token (optional)</TextLine>
+          <TextLine>Calendar API Token</TextLine>
+          <TextLine faint>Required for the protected calendar feed. Your saved token is retained when SmartyNote is updated.</TextLine>
           <TextInput style={styles.input} placeholder={calendarTokenConfigured?'Token saved — enter to replace':'Enter API token'}
             secureTextEntry autoCapitalize="none" autoCorrect={false}
             value={calendarTokenInput} onChangeText={setCalendarTokenInput}/>
@@ -250,7 +251,7 @@ export function PrettySettings(): React.JSX.Element {
           </>}
           {calendarState.error&&<TextLine faint>Last request: {calendarState.error}</TextLine>}
           <Action filled disabled={busy} onPress={syncCalendar}>Refresh Pretty Calendar now</Action>
-          <TextLine faint>Protect the calendar endpoint with appropriate access controls.</TextLine>
+          <TextLine faint>The token is sent in the request header and is stored in encrypted device preferences.</TextLine>
         </Group>
         <Group title="Supernote To-do · your existing list">
           <TextLine faint>This reads and updates your actual Supernote To-do items through Supernote Cloud. It does not create a second list. Ensure To-do cloud sync is enabled on the device. Task changes are experimental and require cloud confirmation.</TextLine>

@@ -26,7 +26,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: npm
 
       - name: Set up Java
@@ -105,11 +105,20 @@ jobs:
           set -euo pipefail
           ./node_modules/.bin/tsc --noEmit --pretty false
 
-      - name: Test calendar, preferences, layout, task protocol and navigation
+      - name: Test calendar, preferences, layout, task links and navigation
         shell: bash
         run: |
           set -euo pipefail
-          npm test -- --runInBand src/prettyCalendar.test.ts src/prettyPrefs.test.ts src/prettyHomeNavigation.test.tsx src/prettyCloud.test.ts
+          npm test -- --runInBand src/prettyCalendar.test.ts src/prettyPrefs.test.ts src/prettyHomeNavigation.test.tsx src/prettyCloud.test.ts src/prettyCloud.noteLinks.test.ts src/prettyTaskLink.test.ts src/notepage.task.test.ts src/open.test.ts
+
+      - name: Test native Calendar selection and session cleanup
+        run: bash scripts/test-calendar-navigation.sh
+
+      - name: Test calendar authentication and Worker runtime
+        working-directory: cloudflare/calendar
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm test
 
       - name: Align SDK library NDK with installed Android NDK
         shell: bash

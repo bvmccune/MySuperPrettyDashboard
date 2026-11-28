@@ -39,34 +39,40 @@ function u32le(s: string): number {
 /** Read a `[u32-LE len][payload]` block at `addr` as a latin1 string, guarding
  *  stale/corrupt offsets. null on any problem. */
 async function readBlock(path: string, addr: number, size: number): Promise<string | null> {
-  if (addr <= 0 || addr + 4 > size) return null;
+  if (!Number.isSafeInteger(addr) || addr <= 0 || addr + 4 > size) return null;
   const lenR = await read(path, addr, 4);
-  if (!lenR || lenR.s.length < 4) return null;
+  if (!lenR || lenR.size !== size || lenR.s.length !== 4) return null;
   const len = u32le(lenR.s);
   if (len === 0 || len > 4_000_000 || addr + 4 + len > size) return null;
   const payload = await read(path, addr + 4, len);
-  return payload ? payload.s : null;
+  return payload && payload.size === size && payload.s.length === len ? payload.s : null;
 }
 
 /** Footer only → {size, pages:[{page(0-idx), addr}]}. null when the file isn't a
  *  readable .note (so callers can tell "unreadable" from "id absent"). */
-async function readFooterPages(path: string): Promise<{size: number; pages: {page: number; addr: number}[]} | null> {
+async function readFooterPages(path: string): Promise<{size: number; footer: string; pages: {page: number; addr: number}[]} | null> {
   if (!/\.note$/i.test(path)) return null;
   const stat = await read(path, 0, 6);
   if (!stat || stat.size < 32 || stat.s.slice(0, 6) !== 'noteSN') return null;
   const size = stat.size;
   const tailR = await read(path, size - 4, 4);
-  if (!tailR || tailR.s.length < 4) return null;
+  if (!tailR || tailR.size !== size || tailR.s.length !== 4) return null;
   const footer = await readBlock(path, u32le(tailR.s), size);
   if (footer === null) return null;
   const pages: {page: number; addr: number}[] = [];
-  const re = /<PAGE(\d+):(\d+)>/g;
+  const re = /<PAGE(\d+):([^>]+)>/g;
+  const seen = new Set<number>();
   let m: RegExpExecArray | null;
   while ((m = re.exec(footer)) !== null) {
     const p = parseInt(m[1], 10) - 1; // footer is 1-indexed → 0-indexed
-    if (p >= 0) pages.push({page: p, addr: parseInt(m[2], 10)});
+    const addr = /^\d+$/.test(m[2]) ? Number(m[2]) : NaN;
+    if (!Number.isSafeInteger(p) || p < 0 || seen.has(p) || !Number.isSafeInteger(addr) || addr <= 0 || addr + 4 > size) return null;
+    seen.add(p);
+    pages.push({page: p, addr});
   }
-  return {size, pages};
+  pages.sort((a, b) => a.page - b.page);
+  if (!pages.length || pages.some((entry, index) => entry.page !== index)) return null;
+  return {size, footer, pages};
 }
 
 /** Per-page change signal (like SmartNoteAI's footer signature): each page's
@@ -200,12 +206,43 @@ export async function resolveClipTarget(
   return {path: sourcePath, page: sourcePage, moved: false};
 }
 
-/** Strict task backlink lookup. Never silently jump to a stale hinted page. */
-export async function taskPageIndex(path:string,id:string,hint=-1):Promise<number|null>{
-  const result=await findInNote(path,id,hint).catch(()=>null);
-  return result?.readable&&result.index>=0?result.index:null;
+/** Strict task backlink lookup. null means the ID is absent in readable
+ * metadata; unreadable/ambiguous metadata throws so callers cannot mistake it
+ * for a deleted page and jump to a copy in another notebook. */
+export async function taskPageIndex(path: string, id: string, hint = -1): Promise<number | null> {
+  if (!id) return null;
+  const fp = await readFooterPages(path);
+  if (!fp) throw new Error('The linked notebook cannot be read right now.');
+  const readId = async (entry: {page: number; addr: number}): Promise<string> => {
+    const block = await readBlock(path, entry.addr, fp.size);
+    if (block === null) throw new Error('The linked notebook page cannot be read right now.');
+    const pageId = pageIdFromBlock(block);
+    if (!pageId) throw new Error('The linked notebook page has no readable identifier.');
+    return pageId;
+  };
+  const hinted = fp.pages.find(entry => entry.page === hint);
+  if (hinted && await readId(hinted) === id) return hinted.page;
+  let match: number | null = null;
+  for (const entry of fp.pages) {
+    if (entry === hinted) continue;
+    if (await readId(entry) === id) {
+      if (match !== null) throw new Error('More than one notebook page has this link identifier.');
+      match = entry.page;
+    }
+  }
+  return match;
 }
-export async function noteStableFileId(path:string):Promise<string>{
-  const head=await read(path,0,8192);
-  return head?.s.match(/<FILE_ID:([^>]+)>/)?.[1]??'';
+
+/** A .note file can retain old headers after append saves. FILE_FEATURE in its
+ * current footer identifies the current header; the first FILE_ID in the file
+ * is not authoritative. Only small metadata ranges are read. */
+export async function noteStableFileId(path: string): Promise<string> {
+  const fp = await readFooterPages(path);
+  const pointers = fp?.footer.match(/<FILE_FEATURE:\d+>/g);
+  if (!fp || !pointers || pointers.length !== 1) throw new Error('The notebook identity cannot be read right now.');
+  const address = Number(pointers[0].slice('<FILE_FEATURE:'.length, -1));
+  const header = await readBlock(path, address, fp.size);
+  const id = header?.match(/<FILE_ID:([^>]+)>/)?.[1];
+  if (!id || id.length > 256 || /[\u0000-\u001f<>]/.test(id)) throw new Error('The notebook identity cannot be read right now.');
+  return id;
 }
