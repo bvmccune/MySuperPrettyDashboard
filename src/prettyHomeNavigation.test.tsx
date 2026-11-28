@@ -495,8 +495,13 @@ it('shows the linked notebook icon and sends its resolved page and stable ID to 
   load.mockResolvedValue(DEFAULT_PRETTY);
   try{
     await act(async()=>{app=create(<PrettyHome config={null} nonce={0} onSettings={()=>{}}/>);});
-    const notes=app!.root.findAllByProps({testID:'task-note-column'});
-    const dates=app!.root.findAllByProps({testID:'task-due-column'});
+    // PrettyFitList renders both a hidden measuring copy and the visible prefix.
+    // Inspect each of the three measured rows exactly once.
+    const measuredRows=app!.root.findAll(n=>typeof n.props.testID==='string'&&
+      /^fit-measure-(linked-column|plain-column|no-date-column):/.test(n.props.testID));
+    expect(measuredRows).toHaveLength(3);
+    const notes=measuredRows.map(n=>n.findByProps({testID:'task-note-column'}));
+    const dates=measuredRows.map(n=>n.findByProps({testID:'task-due-column'}));
     expect(notes).toHaveLength(3);expect(dates).toHaveLength(3);
     expect(new Set(notes.map(n=>n.props.style.width)).size).toBe(1);
     expect(new Set(dates.map(n=>n.props.style.width)).size).toBe(1);
