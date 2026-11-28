@@ -484,3 +484,27 @@ it('shows the linked notebook icon and sends its resolved page and stable ID to 
     read.mockResolvedValue({tasks:[],truncated:false});
   }
 });
+
+ it('reserves equal right-aligned due and note columns for linked, unlinked and undated tasks',async()=>{
+  const read=readNativeSupernoteTasks as jest.Mock;
+  read.mockResolvedValue({tasks:[
+    {id:'linked-column',title:'Linked dated fixture',due:'2026-11-24',detail:'',listId:'one',link:{fileId:'fixture'}},
+    {id:'plain-column',title:'Plain dated fixture',due:'2026-11-25',detail:'',listId:'one'},
+    {id:'no-date-column',title:'Undated fixture',due:null,detail:'',listId:'one'},
+  ],truncated:false});
+  load.mockResolvedValue(DEFAULT_PRETTY);
+  try{
+    await act(async()=>{app=create(<PrettyHome config={null} nonce={0} onSettings={()=>{}}/>);});
+    const notes=app!.root.findAllByProps({testID:'task-note-column'});
+    const dates=app!.root.findAllByProps({testID:'task-due-column'});
+    expect(notes).toHaveLength(3);expect(dates).toHaveLength(3);
+    expect(new Set(notes.map(n=>n.props.style.width)).size).toBe(1);
+    expect(new Set(dates.map(n=>n.props.style.width)).size).toBe(1);
+    for(const note of notes){
+      const siblings=note.parent!.children;
+      expect(siblings[siblings.length-1]).toBe(note);
+      expect((siblings[siblings.length-2] as any).props.testID).toBe('task-due-column');
+    }
+    expect(notes.flatMap(n=>n.findAllByType('TouchableOpacity' as any))).toHaveLength(1);
+  }finally{read.mockResolvedValue({tasks:[],truncated:false});}
+});

@@ -401,13 +401,17 @@ export function PrettyHome({config,nonce,onSettings}:{
       <TouchableOpacity disabled={taskBusy||taskLoading} delayLongPress={LONG_PRESS_MS} onLongPress={()=>editTask(item)} accessibilityLabel={'Open task '+item.title+'; long press to edit'} style={{flex:1,minWidth:0,marginLeft:4*s,marginRight:5*s}}>
         <Txt size={body} weight={500} lines={3} style={{lineHeight:rowLine}}>{item.title}</Txt>
       </TouchableOpacity>
-      {!!item.link&&<TouchableOpacity disabled={taskBusy} accessibilityLabel={'Open linked note for '+item.title} onPress={()=>openTaskNote(item)} style={{padding:4*s}}><Glyph name="task-notebook" size={22*s}/></TouchableOpacity>}
-      {!!item.due&&<View style={{alignItems:'flex-end',flexShrink:0}}>
-        {overdue&&<View style={{backgroundColor:INK,paddingHorizontal:5*s,paddingVertical:2*s,borderRadius:3,marginBottom:3*s}}>
-          <Text testID="overdue-label" style={{fontFamily:dashboardFont(700),fontSize:DESIGN.overdue*s,color:PAPER,fontWeight:'normal'}}>OVERDUE</Text>
-        </View>}
-        <Txt size={secondary} weight={500}>{dueShort(item.due)}</Txt>
-      </View>}
+      <View testID="task-due-column" style={{width:DESIGN.taskDueWidth*s,alignItems:'flex-end',flexShrink:0}}>
+        {!!item.due&&<>
+          {overdue&&<View style={{backgroundColor:INK,paddingHorizontal:5*s,paddingVertical:2*s,borderRadius:3,marginBottom:3*s}}>
+            <Text testID="overdue-label" style={{fontFamily:dashboardFont(700),fontSize:DESIGN.overdue*s,color:PAPER,fontWeight:'normal'}}>OVERDUE</Text>
+          </View>}
+          <Txt size={secondary} weight={500}>{dueShort(item.due)}</Txt>
+        </>}
+      </View>
+      <View testID="task-note-column" style={{width:DESIGN.taskNoteWidth*s,alignItems:'center',justifyContent:'center',flexShrink:0}}>
+        {!!item.link&&<TouchableOpacity disabled={taskBusy} accessibilityRole="button" accessibilityLabel={'Open linked note for '+item.title} onPress={()=>openTaskNote(item)} style={{padding:4*s}}><Glyph name="task-notebook" size={22*s}/></TouchableOpacity>}
+      </View>
     </View>;
   };
   const rowNote=(note:CreatedNote,i:number)=>(
