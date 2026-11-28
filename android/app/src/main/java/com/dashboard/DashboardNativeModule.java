@@ -323,26 +323,26 @@ public class DashboardNativeModule extends ReactContextBaseJavaModule {
     }
 
     /** Launch any activity by "package/activity" component string (Apps zone). */
-    /** Ask the installed Calendar to open the current time only if it advertises
-     * the standard Calendar ACTION_VIEW time URI. Otherwise normal launch. */
+    /** Explicit navigation experiment: an exported component can receive VIEW
+     * even without a matching manifest filter. Reset its activity task to avoid
+     * reusing the previous in-memory date. No calendar data is cleared.
+     * The vendor's handling of the date URI is not yet verified on-device. */
     @ReactMethod
     public void launchCalendarToday(Promise promise) {
         final String pkg = "com.ratta.supernote.calendar";
         try {
+            long now = System.currentTimeMillis();
             Intent today = new Intent(Intent.ACTION_VIEW,
-                android.net.Uri.parse("content://com.android.calendar/time/" + System.currentTimeMillis()));
-            today.setPackage(pkg);
-            today.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            PackageManager pm = getReactApplicationContext().getPackageManager();
-            ResolveInfo match = pm.resolveActivity(today, PackageManager.MATCH_DEFAULT_ONLY);
-            if (match != null && match.activityInfo != null && match.activityInfo.exported
-                    && pkg.equals(match.activityInfo.packageName)) {
-                getReactApplicationContext().startActivity(today);
-                promise.resolve(true);
-                return;
-            }
-        } catch (Exception ignored) { /* Safe normal launch fallback. */ }
-        launchActivity(pkg + "/com.ratta.supernote.calendar.MainActivity", promise);
+                android.net.Uri.parse("content://com.android.calendar/time/" + now));
+            today.setComponent(new android.content.ComponentName(pkg,
+                "com.ratta.supernote.calendar.MainActivity"));
+            today.putExtra(android.provider.CalendarContract.EXTRA_EVENT_BEGIN_TIME, now);
+            today.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+            getReactApplicationContext().startActivity(today);
+            promise.resolve(true);
+        } catch (Exception e) {
+            promise.reject("CALENDAR_TODAY", e.getMessage(), e);
+        }
     }
 
     /** Discover the firmware's native Settings launcher through PackageManager.
