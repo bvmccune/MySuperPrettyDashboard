@@ -100,6 +100,15 @@ function numericDate(s: string): number {
 function localDayOf(ms: number): string {
   return dateKey(new Date(ms));
 }
+function allDayBoundary(value: string): {day:string;midnight:boolean} | null {
+  // Read the date and wall-clock time as written in the feed. Converting an
+  // offset timestamp into an instant first can move an all-day boundary to a
+  // different calendar date. Date-only values retain exclusive-end semantics.
+  const match = /^(\d{4}-\d{2}-\d{2})(?:T([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d)(?:\.(\d+))?)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)?)?$/.exec(value);
+  if (!match || !validDate(match[1])) return null;
+  const [,day,hour='00',minute='00',second='00',fraction=''] = match;
+  return {day,midnight:hour==='00' && minute==='00' && second==='00' && !/[1-9]/.test(fraction)};
+}
 function parseAgendaEvent(event: FeedEvent, i: number): AgendaEvent | null {
   if (!event || typeof event.summary !== 'string' || typeof event.start !== 'string' ||
       typeof event.end !== 'string' || typeof event.calendar !== 'string' ||
@@ -111,9 +120,12 @@ function parseAgendaEvent(event: FeedEvent, i: number): AgendaEvent | null {
   if (event.all_day) {
     // All-day dates are calendar days, never converted via a UTC Date→local
     // Date pipeline (which would shift them backwards in US time zones).
-    startDay = event.start.slice(0,10);
-    endDayExclusive = event.end.slice(0,10);
-    if (!validDate(startDay) || !validDate(endDayExclusive)) return null;
+    const start = allDayBoundary(event.start), end = allDayBoundary(event.end);
+    if (!start || !end) return null;
+    startDay = start.day;
+    // iPhone feeds may end at 23:59:59 on the final included day. Any
+    // non-midnight end covers that date; midnight/date-only ends exclude it.
+    endDayExclusive = end.midnight ? end.day : addCalendarDays(end.day,1);
     if (endDayExclusive <= startDay) endDayExclusive = addCalendarDays(startDay,1);
     startMillis = numericDate(startDay + 'T00:00:00Z');
     endMillis = numericDate(endDayExclusive + 'T00:00:00Z');
@@ -143,7 +155,7 @@ export function normalizeFeed(input: unknown): PrettyCalendarFeed {
       throw new Error('Calendar event schema differs from the documented source');
     if (!e.all_day && (!Number.isFinite(numericDate(e.start)) || !Number.isFinite(numericDate(e.end))))
       throw new Error('Calendar returned an invalid event timestamp');
-    if (e.all_day && (!validDate(e.start.slice(0,10)) || !validDate(e.end.slice(0,10))))
+    if (e.all_day && (!allDayBoundary(e.start) || !allDayBoundary(e.end)))
       throw new Error('Calendar returned an invalid all-day date');
   }
   const polled_epoch = raw.polled_epoch === null || raw.polled_epoch === undefined ? null :

@@ -105,11 +105,11 @@ jobs:
           set -euo pipefail
           ./node_modules/.bin/tsc --noEmit --pretty false
 
-      - name: Test calendar, preferences, layout, task links and navigation
+      - name: Test calendar, preferences, Quick access, task links and navigation
         shell: bash
         run: |
           set -euo pipefail
-          npm test -- --runInBand src/prettyCalendar.test.ts src/prettyPrefs.test.ts src/prettyHomeNavigation.test.tsx src/prettyCloud.test.ts src/prettyCloud.noteLinks.test.ts src/prettyTaskLink.test.ts src/notepage.task.test.ts src/open.test.ts
+          npm test -- --runInBand src/prettyCalendar.test.ts src/prettyPrefs.test.ts src/prettyQuickEditor.test.tsx src/prettyHomeNavigation.test.tsx src/prettyCloud.test.ts src/prettyCloud.noteLinks.test.ts src/prettyTaskLink.test.ts src/notepage.task.test.ts src/open.test.ts
 
       - name: Test native Calendar selection and session cleanup
         run: bash scripts/test-calendar-navigation.sh

@@ -173,7 +173,7 @@ export function PrettyNoteCreate({onClose}:{onClose:()=>void}):React.JSX.Element
         <Radio text="Horizontal" selected={!portrait} onPress={()=>setPortrait(false)}/>
       </View>
       {tiles(viewAll?templates:featured)}
-      {!!templates.length&&<Text style={[text(15),{color:'#666'}]}>Illustrative previews of built-in templates. The original firmware template is used when creating a note.</Text>}
+      {!!templates.length&&<Text style={[text(16),{color:'#555'}]}>Previews are approximate.</Text>}
       {!templates.length&&<Text style={text(18)}>No system templates were returned. Please use native New Note if they remain unavailable.</Text>}
       {!!message&&<Text accessibilityRole="alert" style={[text(18),{marginTop:16}]}>{message}</Text>}
     </ScrollView>

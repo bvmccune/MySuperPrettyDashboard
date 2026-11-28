@@ -53,6 +53,19 @@ export async function loadPrettyPrefs(legacy?: DashboardConfig | null): Promise<
     .flatMap(z => z.type === 'shortcuts' ? z.items : []) ?? [];
   return {...DEFAULT_PRETTY, quick: old.filter(validPin).map(normalizeQuick)};
 }
+/** Read-back verification must fail if storage is unreadable. Startup's default
+ * fallback is useful there, but must never count as a successful empty save. */
+export async function loadPrettyPrefsStrict(): Promise<PrettyPrefs> {
+  const raw: string = await DashboardNative.readTextFile(PREFS);
+  const parsed = JSON.parse(raw);
+  if (!parsed || !Array.isArray(parsed.quick) || !Array.isArray(parsed.favorites) ||
+      !['normal','large','extra'].includes(parsed.size) ||
+      parsed.quick.length > 30 || parsed.favorites.length > 30 ||
+      !parsed.quick.every(validPin) || !parsed.favorites.every((pin:any)=>validPin(pin)&&pin.path.startsWith('/storage/'))) {
+    throw new Error('Invalid saved Quick access preferences.');
+  }
+  return normalPretty(parsed);
+}
 export async function savePrettyPrefs(next: PrettyPrefs): Promise<boolean> {
   try {
     await DashboardNative.writeFile(PREFS, JSON.stringify(normalPretty(next), null, 2));

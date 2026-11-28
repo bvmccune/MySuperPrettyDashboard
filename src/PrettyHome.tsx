@@ -30,7 +30,7 @@ import {PrettyNoteCreate} from './PrettyNoteCreate';
 import {PrettyScreenHeader} from './PrettyScreen';
 import {PrettyFitList} from './PrettyFitList';
 import {quickRows,hiddenQuickPins} from './prettyQuickLayout';
-import {DESIGN,dashboardFont,DashboardWeight} from './prettyDesign';
+import {DESIGN,dashboardFont,DashboardWeight,LONG_PRESS_MS} from './prettyDesign';
 import {DottedRule,HeavyRule} from './PrettyDivider';
 import {PrettyTaskDatePicker} from './PrettyTaskDatePicker';
 import {INK,PAPER,DARK_GRAY,LIGHT_GRAY} from './prettyPalette';
@@ -84,11 +84,11 @@ interface FileInfo {mtime?:number;createdAt?:number}
 const DATE_COLOR=INK;
 const RULE=DARK_GRAY;
 
-function Glyph({name,size=27,tintColor}:{
-  name:IconName;size?:number;tintColor?:string;
+function Glyph({name,size=27,tintColor,flipHorizontal=false}:{
+  name:IconName;size?:number;tintColor?:string;flipHorizontal?:boolean;
 }){
   return <Image source={IMAGES[name]} resizeMode="contain"
-    style={{width:size,height:size,tintColor}}/>;
+    style={{width:size,height:size,tintColor,transform:flipHorizontal?[{scaleX:-1}]:undefined}}/>;
 }
 function Txt({children,size=17,bold=false,muted=false,lines,style,weight}:{
   children:React.ReactNode;size?:number;bold?:boolean;muted?:boolean;
@@ -98,19 +98,19 @@ function Txt({children,size=17,bold=false,muted=false,lines,style,weight}:{
     style={[{fontFamily:weight?dashboardFont(weight):FONT,fontSize:size,fontWeight:weight?'normal':bold?'600':'400',
       color:muted?DATE_COLOR:INK,includeFontPadding:false},style]}>{children}</Text>;
 }
-function IconTap({icon,label,onPress,size=27}:{
-  icon:IconName;label:string;onPress:()=>void;size?:number;
+function IconTap({icon,label,onPress,size=27,flipHorizontal=false}:{
+  icon:IconName;label:string;onPress:()=>void;size?:number;flipHorizontal?:boolean;
 }){
   return <TouchableOpacity onPress={onPress} accessibilityRole="button"
     accessibilityLabel={label} hitSlop={{top:10,bottom:10,left:10,right:10}}
     style={{height:size+12,width:size+13,alignItems:'center',justifyContent:'center'}}>
-    <Glyph name={icon} size={size}/>
+    <Glyph name={icon} size={size} flipHorizontal={flipHorizontal}/>
   </TouchableOpacity>;
 }
 const CIRCLE=48;
-function SectionTitle({icon,label,scale,action,actionLabel,extra,actionAccessibilityLabel,calendarAction,aboveAction,extraAccessibilityLabel,extraAction}:{
+function SectionTitle({icon,label,scale,action,actionLabel,extra,actionAccessibilityLabel,calendarAction,aboveAction,extraAccessibilityLabel,extraAction,actionDisabled=false}:{
   icon:IconName;label:string;scale:number;action?:()=>void;
-  actionLabel?:string;extra?:string;actionAccessibilityLabel?:string;calendarAction?:()=>void;aboveAction?:string;extraAccessibilityLabel?:string;extraAction?:()=>void;
+  actionLabel?:string;extra?:string;actionAccessibilityLabel?:string;calendarAction?:()=>void;aboveAction?:string;extraAccessibilityLabel?:string;extraAction?:()=>void;actionDisabled?:boolean;
 }){
   const circle=CIRCLE*scale,fs=DESIGN.heading*scale;
   return <View style={{height:DESIGN.headingHeight*scale,flexDirection:'row',alignItems:'center',minWidth:0}}>
@@ -124,6 +124,7 @@ function SectionTitle({icon,label,scale,action,actionLabel,extra,actionAccessibi
     </TouchableOpacity>}
     <View style={{flex:1}}/>
     {!!action&&<TouchableOpacity accessibilityRole="button"
+      disabled={actionDisabled} accessibilityState={{disabled:actionDisabled}}
       accessibilityLabel={actionAccessibilityLabel??actionLabel+' '+label} onPress={action}
       hitSlop={{top:8,bottom:8,left:7,right:7}} style={{marginLeft:7*scale,alignItems:'flex-end'}}>
       {!!aboveAction&&<Txt size={(aboveAction.includes('+')?DESIGN.overflow:DESIGN.action)*scale} weight={aboveAction.includes('+')?700:600}>{aboveAction}</Txt>}
@@ -199,7 +200,9 @@ export function PrettyHome({config,nonce,onSettings}:{
   const [mutationError,setMutationError]=useState('');
   const [overlay,setOverlay]=useState<Overlay>(null);
   const [quickEditIndex,setQuickEditIndex]=useState<number|null>(null);
-  const openQuickEditor=(index:number|null)=>{setQuickEditIndex(index);setOverlay('quick-edit');};
+  const quickBack=useRef<(()=>void)|null>(null);
+  const setQuickBackHandler=useCallback((handler:(()=>void)|null)=>{quickBack.current=handler;},[]);
+  const openQuickEditor=(index:number|null)=>{if(!prefs)return;setQuickEditIndex(index);setOverlay('quick-edit');};
   const [selectedEvent,setSelectedEvent]=useState<AgendaEvent|null>(null);
   const [returnToAgenda,setReturnToAgenda]=useState(false);
   const [agendaVisit,setAgendaVisit]=useState(0);
@@ -394,7 +397,7 @@ export function PrettyHome({config,nonce,onSettings}:{
       <DottedRule scale={s}/><TouchableOpacity disabled={taskBusy||taskLoading} accessibilityLabel={'Complete '+item.title} onPress={()=>mutateTask(item,{complete:true})} style={{padding:3*s}}>
         <Glyph name="check-circle" size={25*s}/>
       </TouchableOpacity>
-      <TouchableOpacity disabled={taskBusy||taskLoading} onLongPress={()=>editTask(item)} accessibilityLabel={'Open task '+item.title+'; long press to edit'} style={{flex:1,minWidth:0,marginLeft:4*s,marginRight:5*s}}>
+      <TouchableOpacity disabled={taskBusy||taskLoading} delayLongPress={LONG_PRESS_MS} onLongPress={()=>editTask(item)} accessibilityLabel={'Open task '+item.title+'; long press to edit'} style={{flex:1,minWidth:0,marginLeft:4*s,marginRight:5*s}}>
         <Txt size={body} weight={500} lines={3} style={{lineHeight:rowLine}}>{item.title}</Txt>
       </TouchableOpacity>
       {!!item.link&&<TouchableOpacity disabled={taskBusy} accessibilityLabel={'Open linked note for '+item.title} onPress={()=>openTaskNote(item)} style={{padding:4*s}}><Glyph name="open-notebook" size={22*s}/></TouchableOpacity>}
@@ -525,14 +528,15 @@ export function PrettyHome({config,nonce,onSettings}:{
                 extra={count?'+'+count:addHidden?'+':undefined}
                 extraAccessibilityLabel={count?count+' additional shortcuts':'Add Quick access shortcut'}
                 extraAction={()=>count?setOverlay('quick-list'):openQuickEditor(-1)}
-                action={()=>openQuickEditor(null)} actionLabel="Edit"/>;
+                action={()=>openQuickEditor(null)} actionLabel={prefs?'Reorder':'Loading…'} actionDisabled={!prefs}/>;
             }}
             renderRow={(row,i)=><View style={{flexDirection:'row',alignItems:'stretch',minHeight:DESIGN.quickRow*s}}>
               {row.map((item,col)=>item===undefined?
-                <TouchableOpacity key={col} accessibilityLabel="Reorder quick access" onLongPress={()=>openQuickEditor(null)} style={{flex:1,minWidth:0,margin:DESIGN.quickGap*s}}/>:
+                <TouchableOpacity key={col} accessibilityLabel="Reorder quick access" disabled={!prefs} delayLongPress={LONG_PRESS_MS} onLongPress={()=>openQuickEditor(null)} style={{flex:1,minWidth:0,margin:DESIGN.quickGap*s}}/>:
                 <TouchableOpacity key={col} accessibilityRole="button" accessibilityLabel={item?'Quick access: '+item.label:'Add Quick access shortcut'}
+                  disabled={!prefs} accessibilityState={{disabled:!prefs}}
                   onPress={()=>item?doOpenPinned(item):openQuickEditor(-1)}
-                  onLongPress={()=>openQuickEditor(item?i*2+col:null)}
+                  delayLongPress={LONG_PRESS_MS} onLongPress={()=>openQuickEditor(item?i*2+col:null)}
                   style={{flex:1,minWidth:0,margin:DESIGN.quickGap*s,borderWidth:1,borderRadius:7*s,borderColor:INK,
                     flexDirection:'row',alignItems:'center',paddingHorizontal:DESIGN.quickPadX*s,paddingVertical:DESIGN.quickPadY*s}}>
                   {item===null?<Glyph name="plus" size={18*s}/>:<><Glyph name={quickIcon(item)} size={DESIGN.quickIcon*s}/>
@@ -559,9 +563,9 @@ export function PrettyHome({config,nonce,onSettings}:{
     </View>
 
     <Modal transparent={false} animationType="none" visible={overlay!==null}
-      onRequestClose={()=>{if(!taskBusy){if(datePickerOpen)setDatePickerOpen(false);else setOverlay(overlay==='event'&&returnToAgenda?'agenda':null);}}}>
+      onRequestClose={()=>{if(overlay==='quick-edit'){quickBack.current?.();return;}if(!taskBusy){if(datePickerOpen)setDatePickerOpen(false);else setOverlay(overlay==='event'&&returnToAgenda?'agenda':null);}}}>
       <View style={styles.screen}>
-          {overlay==='quick-edit'?<PrettyQuickEditor prefs={prefs} initialIndex={quickEditIndex} onSaved={next=>{setPrefs(next);setOverlay(null);}} onClose={()=>setOverlay(null)}/>:overlay==='task-link-help'&&linkFailure?<>
+          {overlay==='quick-edit'?<PrettyQuickEditor prefs={prefs} initialIndex={quickEditIndex} onBackHandler={setQuickBackHandler} onSaved={next=>{setPrefs(next);setOverlay(null);}} onClose={()=>setOverlay(null)}/>:overlay==='task-link-help'&&linkFailure?<>
             <PrettyScreenHeader title="Linked task" left={{label:'Close',onPress:()=>setOverlay(null)}}/>
             <View style={{padding:20*s,gap:12*s}}><Txt bold>{linkFailure.title}</Txt><Txt>Could not verify the linked notebook and page. The notebook was not opened.</Txt>{!!mutationError&&<Txt>{mutationError}</Txt>}</View>
           </>:overlay==='task-edit'&&editingTask?(datePickerOpen?<PrettyTaskDatePicker value={editDue} onCancel={()=>setDatePickerOpen(false)} onSave={value=>{setEditDue(value);setDatePickerOpen(false);}}/>:<>
@@ -625,10 +629,8 @@ export function PrettyHome({config,nonce,onSettings}:{
                   <TouchableOpacity accessibilityRole="button" accessibilityLabel="Today" onPress={()=>{setAgendaStart(dateKey(new Date()));setAgendaVisit(v=>v+1);}}>
                     <Txt size={16*s} bold>Today</Txt>
                   </TouchableOpacity>
-                  <TouchableOpacity accessibilityRole="button" accessibilityLabel="Next seven days" onPress={()=>setAgendaStart(addCalendarDays(agendaStart,7))}
-                    style={{paddingHorizontal:10*s}}>
-                    <Txt size={23*s}>›</Txt>
-                  </TouchableOpacity>
+                  <IconTap icon="back" label="Next seven days" size={22*s} flipHorizontal
+                    onPress={()=>setAgendaStart(addCalendarDays(agendaStart,7))}/>
                 </View>
                 <View style={{paddingBottom:8*s}}>
                   {calendar.snapshot&&<Txt size={13*s} muted>Last retrieved: {new Date(calendar.snapshot.fetchedAt).toLocaleString('en-US')}</Txt>}
@@ -660,7 +662,7 @@ export function PrettyHome({config,nonce,onSettings}:{
               </View>:
             overlay==='quick-list'?
               <ScrollView>{pinned.map((item,i)=><TouchableOpacity key={i+':'+item.path} accessibilityRole="button" accessibilityLabel={'Quick access list: '+item.label}
-                onPress={()=>doOpenPinned(item)} onLongPress={()=>openQuickEditor(i)}
+                onPress={()=>doOpenPinned(item)} delayLongPress={LONG_PRESS_MS} onLongPress={()=>openQuickEditor(i)}
                 style={{minHeight:rowMin,padding:8*s,flexDirection:'row',alignItems:'center',borderBottomWidth:1,borderColor:DARK_GRAY}}>
                 <Glyph name={quickIcon(item)} size={24*s}/><Txt size={body} weight={500} style={{flex:1,marginLeft:8*s}}>{item.label}</Txt>
               </TouchableOpacity>)}</ScrollView>:

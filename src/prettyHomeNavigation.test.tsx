@@ -136,6 +136,18 @@ it('keeps Settings open and displays an error when read-back fails verification'
     String(t.props.children).includes('Settings save failed: Saved settings differ'))).toBe(true);
 });
 
+it('waits for saved shortcuts before opening an editor that could replace them',async()=>{
+  load.mockImplementation(()=>new Promise<PrettyPrefs>(resolve=>{finishPrefs=resolve;}));
+  await act(async()=>{app=create(<PrettyHome config={null} nonce={0} onSettings={()=>{}}/>);});
+  const touch=(label:string)=>app!.root.findAllByType('TouchableOpacity' as any).find(n=>n.props.accessibilityLabel===label)!;
+  expect(touch('Add Quick access shortcut').props.disabled).toBe(true);
+  await act(async()=>{touch('Add Quick access shortcut').props.onPress();});
+  expect(app!.root.findByType('Modal' as any).props.visible).toBe(false);
+  await act(async()=>{finishPrefs({...DEFAULT_PRETTY,quick:[{kind:'folder',path:'/storage/emulated/0/Note/Saved',label:'Saved folder',icon:'files'}]});});
+  await act(async()=>{touch('Reorder Quick access').props.onPress();});
+  expect(touch('Select shortcut 1: Saved folder')).toBeTruthy();
+});
+
 it('shows native-style New Note controls and passes selected orientation and template to the SDK',async()=>{
   const onClose=jest.fn();
   await act(async()=>{app=create(<PrettyNoteCreate onClose={onClose}/>);});
@@ -404,12 +416,16 @@ it('separates add, edit and reorder shortcut interactions',async()=>{
   const hasText=(value:string)=>app!.root.findAllByType('Text' as any).some(n=>n.props.children===value);
   await act(async()=>{touch('Add Quick access shortcut').props.onPress();});
   expect(hasText('Add shortcut')).toBe(true);
+  await act(async()=>{touch('Choose Notebook').props.onPress();});
+  await act(async()=>{app!.root.findByType('Modal' as any).props.onRequestClose();});
+  expect(hasText('Add shortcut')).toBe(true);
+  expect(touch('Choose Notebook')).toBeTruthy();
   await act(async()=>{touch('Cancel').props.onPress();});
   await act(async()=>{touch('Quick access: Example').props.onLongPress();});
   expect(hasText('Edit shortcut')).toBe(true);
   expect(touch('Filled star')).toBeTruthy();
   await act(async()=>{touch('Cancel').props.onPress();});
-  await act(async()=>{touch('Edit Quick access').props.onPress();});
+  await act(async()=>{touch('Reorder Quick access').props.onPress();});
   expect(hasText('Reorder quick access')).toBe(true);
   expect(app!.root.findAllByType('TextInput' as any)).toHaveLength(0);
 });

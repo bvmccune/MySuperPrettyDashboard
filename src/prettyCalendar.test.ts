@@ -43,13 +43,46 @@ describe('Pretty Calendar — user-approved read-only agenda',()=>{
     expect(sevenDayKeys(new Date(2026,10,24))).toHaveLength(7);
     expect(dayLabel('2026-11-24')).toBe('Tue 11/24');
   });
-  test('multi-day all-day events occur on each day, with exclusive end',()=>{
-    const f=feed([event('Hotel stay','2026-11-25','2026-11-28',true,'Personal')]);
+  test.each([
+    ['inclusive timestamp','2026-11-25T00:00:00-05:00','2026-11-27T23:59:59-05:00'],
+    ['midnight-exclusive timestamp','2026-11-25T00:00:00-05:00','2026-11-28T00:00:00-05:00'],
+    ['date-only exclusive boundary','2026-11-25','2026-11-28'],
+    ['non-midnight positive offset','2026-11-25T00:00:00+14:00','2026-11-27T00:15:00+14:00'],
+    ['fractional midnight-exclusive timestamp','2026-11-25T00:00:00+14:00','2026-11-28T00:00:00.000+14:00'],
+  ])('multi-day all-day events retain every covered date with %s',(_label,start,end)=>{
+    const f=feed([event('All-day fixture',start,end,true)]);
     expect(eventsOnDay(f,'2026-11-24')).toHaveLength(0);
     expect(eventsOnDay(f,'2026-11-25')).toHaveLength(1);
     expect(eventsOnDay(f,'2026-11-26')).toHaveLength(1);
     expect(eventsOnDay(f,'2026-11-27')).toHaveLength(1);
     expect(eventsOnDay(f,'2026-11-28')).toHaveLength(0);
+    const row=agendaFromFeed(f)[0];
+    expect(row.endDayExclusive).toBe('2026-11-28');
+    expect(allDayRange(row)).toBe('25–27 Nov');
+    expect(eventTimeRange(row)).toBe('25–27 Nov');
+  });
+  test.each([
+    ['inclusive timestamp','2026-11-25T23:59:59-05:00'],
+    ['midnight-exclusive timestamp','2026-11-26T00:00:00-05:00'],
+    ['date-only exclusive boundary','2026-11-26'],
+    ['zero-length midnight timestamp','2026-11-25T00:00:00-05:00'],
+    ['zero-length date-only boundary','2026-11-25'],
+    ['earlier date-only boundary','2026-11-24'],
+  ])('single-day all-day events remain visible with %s',(_label,end)=>{
+    const f=feed([event('All-day fixture','2026-11-25T00:00:00-05:00',end,true)]);
+    expect(eventsOnDay(f,'2026-11-24')).toHaveLength(0);
+    expect(eventsOnDay(f,'2026-11-25')).toHaveLength(1);
+    expect(eventsOnDay(f,'2026-11-26')).toHaveLength(0);
+    expect(eventTimeRange(agendaFromFeed(f)[0])).toBe('All day');
+  });
+  test.each([
+    '2026-02-30T23:59:59-05:00',
+    '2026-11-27T25:00:00-05:00',
+    '2026-11-27T23:59:59+25:00',
+    '2026-11-27invalid',
+  ])('rejects an invalid all-day end during feed normalization: %s',end=>{
+    expect(()=>feed([event('Invalid boundary','2026-11-25',end,true)]))
+      .toThrow('Calendar returned an invalid all-day date');
   });
   test('all-day dates remain date-only, regardless of UTC offset',()=>{
     const f=feed([event('Thanksgiving','2026-11-26T00:00:00Z','2026-11-27T00:00:00Z',true)]);

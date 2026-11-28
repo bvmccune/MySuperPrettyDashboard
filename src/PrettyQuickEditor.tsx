@@ -1,73 +1,249 @@
-import React,{useEffect,useState} from 'react';
+import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {Image,NativeModules,ScrollView,Text,TextInput,TouchableOpacity,View} from 'react-native';
-import {ShortcutItem} from './config';
-import {PrettyPrefs,savePrettyPrefs,loadPrettyPrefs,QuickPin,QuickIcon,quickIcon} from './prettyPrefs';
+import {PrettyPrefs,savePrettyPrefs,loadPrettyPrefsStrict,normalPretty,QuickPin,QuickIcon,quickIcon} from './prettyPrefs';
 import {PrettyScreenHeader} from './PrettyScreen';
+import {MAX_QUICK_PINS} from './prettyQuickLayout';
+
 type Pin=QuickPin;
 type Entry={path:string;name:string;isDir:boolean};
+type BrowseKind='note'|'document'|'folder';
 const ROOT='/storage/emulated/0';
 const ROOTS=[ROOT+'/Note',ROOT+'/Document',ROOT+'/MyStyle'];
+const DOCUMENT=/\.(pdf|epub|cbz|xps|fb2)$/i;
 const ICONS:{key:QuickIcon;label:string;image:any}[]=[
+  {key:'notebook',label:'Notebook',image:require('../assets/pretty/notebook.png')},
+  {key:'files',label:'Folder',image:require('../assets/pretty/files.png')},
+  {key:'calendar',label:'Calendar',image:require('../assets/pretty/calendar.png')},
   {key:'stars',label:'Stars',image:require('../assets/pretty/stars.png')},
   {key:'stars-filled',label:'Filled star',image:require('../assets/pretty/stars-filled.png')},
   {key:'keywords',label:'Keyword',image:require('../assets/pretty/keywords.png')},
-  {key:'recent',label:'Planned',image:require('../assets/pretty/recent.png')},
+  {key:'recent',label:'Clock',image:require('../assets/pretty/recent.png')},
   {key:'refresh',label:'Refresh',image:require('../assets/pretty/refresh.png')},
-  {key:'calendar-dot',label:'Calendar Dot',image:require('../assets/pretty/calendar-dot.png')},
-  {key:'auto-refresh',label:'Auto Refresh',image:require('../assets/pretty/auto-refresh.png')},
-  {key:'new-note',label:'New Note',image:require('../assets/pretty/new-note.png')},
-  {key:'open-notebook',label:'Open Notebook',image:require('../assets/pretty/open-notebook.png')},
-  {key:'files',label:'Files',image:require('../assets/pretty/files.png')},
-  {key:'notebook',label:'Notebook',image:require('../assets/pretty/notebook.png')},
-  {key:'calendar',label:'Calendar',image:require('../assets/pretty/calendar.png')},
+  {key:'calendar-dot',label:'Calendar dot',image:require('../assets/pretty/calendar-dot.png')},
+  {key:'auto-refresh',label:'Auto refresh',image:require('../assets/pretty/auto-refresh.png')},
+  {key:'new-note',label:'New note',image:require('../assets/pretty/new-note.png')},
+  {key:'open-notebook',label:'Open book',image:require('../assets/pretty/open-notebook.png')},
 ];
 const font={fontFamily:'GoogleSansFlex',fontSize:20,color:'#000'};
-function Button({title,onPress,disabled=false}:{title:string;onPress:()=>void;disabled?:boolean}){
-  return <TouchableOpacity disabled={disabled} onPress={onPress} style={{padding:10,borderWidth:1,borderColor:'#777',margin:4,opacity:disabled?.5:1}}><Text style={font}>{title}</Text></TouchableOpacity>;
+const secondary={...font,fontSize:16};
+const section={marginTop:20};
+const input={...font,borderWidth:1,borderColor:'#777',paddingHorizontal:12,paddingVertical:10,minHeight:50};
+
+function iconImage(key:QuickIcon){return ICONS.find(icon=>icon.key===key)!.image;}
+function defaultIcon(pin:Pin):QuickIcon{
+  return pin.path==='app:calendar'?'calendar':pin.path==='app:stars'?'stars':pin.kind==='folder'?'files':/\.note$/i.test(pin.path)?'notebook':'open-notebook';
 }
-export function PrettyQuickEditor({prefs,initialIndex=null,onSaved,onClose}:{prefs:PrettyPrefs|null;initialIndex?:number|null;onSaved:(next:PrettyPrefs)=>void;onClose:()=>void}){
+function friendlyPath(path:string){
+  return (path.startsWith(ROOT+'/')?path.slice(ROOT.length+1):path).split('/').filter(Boolean).join(' › ');
+}
+function fileLabel(path:string){return path.split('/').pop()?.replace(/\.(note|pdf|epub|cbz|xps|fb2)$/i,'')||'Shortcut';}
+function destinationType(pin:Pin){
+  return pin.path==='app:calendar'?'Calendar':pin.path==='app:stars'?'Stars':pin.kind==='folder'?'Folder':/\.note$/i.test(pin.path)?'Notebook':'Document';
+}
+function targetKey(pin:Pin){return JSON.stringify([pin.path,pin.kind,pin.kind==='note-page'?pin.page:null]);}
+function moved(pins:Pin[],from:number,to:number){
+  if(from<0||to<0||from>=pins.length||to>=pins.length||from===to)return pins;
+  const next=[...pins];const [pin]=next.splice(from,1);next.splice(to,0,pin);return next;
+}
+function Button({title,onPress,disabled=false,label,selected=false}:{title:string;onPress:()=>void;disabled?:boolean;label?:string;selected?:boolean}){
+  return <TouchableOpacity accessibilityRole="button" accessibilityLabel={label||title} accessibilityState={{disabled,selected}} disabled={disabled} onPress={onPress}
+    style={{minHeight:48,paddingHorizontal:14,paddingVertical:11,borderWidth:1,borderColor:disabled?'#aaa':'#555',backgroundColor:selected?'#000':'#fff',alignItems:'center',justifyContent:'center'}}>
+    <Text style={{...font,fontSize:18,color:disabled?'#888':selected?'#fff':'#000'}}>{title}</Text>
+  </TouchableOpacity>;
+}
+function ShortcutPreview({pin}:{pin:Pin}){
+  return <View style={{flexDirection:'row',alignItems:'center',borderWidth:1,borderColor:'#555',borderRadius:8,paddingHorizontal:10,paddingVertical:9,minHeight:48}}>
+    <Image source={iconImage(quickIcon(pin))} style={{width:26,height:26,marginRight:8}} resizeMode="contain"/>
+    <Text style={{...font,flex:1}} numberOfLines={2}>{pin.label.trim()||'Shortcut name'}</Text>
+  </View>;
+}
+
+export function PrettyQuickEditor({prefs,initialIndex=null,onSaved,onClose,onBackHandler}:{prefs:PrettyPrefs|null;initialIndex?:number|null;onSaved:(next:PrettyPrefs)=>void;onClose:()=>void;onBackHandler?:(handler:(()=>void)|null)=>void}){
   const [pins,setPins]=useState<Pin[]>(()=>prefs?.quick??[]);
+  const [editIndex,setEditIndex]=useState<number|null>(initialIndex);
+  const [draft,setDraft]=useState<Pin|null>(()=>initialIndex!==null&&initialIndex>=0?prefs?.quick[initialIndex]??null:null);
+  const [pageText,setPageText]=useState(()=>draft?.kind==='note-page'?String(draft.page):'');
+  const [selecting,setSelecting]=useState(initialIndex===-1);
+  const [browseKind,setBrowseKind]=useState<BrowseKind>('note');
   const [dir,setDir]=useState<string|null>(null);
   const [entries,setEntries]=useState<Entry[]>([]);
+  const [loading,setLoading]=useState(false);
+  const [folderFailed,setFolderFailed]=useState(false);
+  const [reload,setReload]=useState(0);
   const [status,setStatus]=useState('');
   const [busy,setBusy]=useState(false);
-  const [draft,setDraft]=useState<Pin|null>(()=>initialIndex!==null&&initialIndex>=0?prefs?.quick[initialIndex]??null:null);
-  const [selecting,setSelecting]=useState(initialIndex===-1);
-  useEffect(()=>{if(!dir)return;let active=true;setEntries([]);
-    NativeModules.DashboardNative.listDir(dir).then((rows:Entry[])=>{if(active)setEntries(rows.filter(e=>e.isDir||/\.(note|pdf|epub|cbz|xps|fb2)$/i.test(e.name)).sort((a,b)=>Number(b.isDir)-Number(a.isDir)||a.name.localeCompare(b.name)));}).catch((e:unknown)=>{if(active)setStatus(String(e));});
+  const saving=useRef(false);
+  const [removing,setRemoving]=useState(false);
+  const [selectedIndex,setSelectedIndex]=useState<number|null>(null);
+  const scroll=useRef<ScrollView>(null);
+  const reorder=editIndex===null;
+  const adding=editIndex===-1;
+  const fromReorder=initialIndex===null&&!reorder;
+  const isFile=!!draft&&draft.kind!=='folder'&&!draft.path.startsWith('app:');
+  const activeRoot=dir?ROOTS.find(root=>dir===root||dir.startsWith(root+'/')):undefined;
+
+  useEffect(()=>{
+    if(!dir)return;
+    let active=true;
+    setEntries([]);setLoading(true);setFolderFailed(false);
+    // Only direct children of the chosen root are navigable; a returned path
+    // outside that folder must not create a route out of the chooser.
+    Promise.resolve().then(()=>NativeModules.DashboardNative.listDir(dir)).then((rows:Entry[])=>{
+      if(!active)return;
+      setEntries(rows.filter(e=>e.path.startsWith(dir+'/')&&!e.path.slice(dir.length+1).includes('/')&&!e.path.split('/').includes('..')&&
+        (e.isDir||browseKind==='note'&&/\.note$/i.test(e.name)||browseKind==='document'&&DOCUMENT.test(e.name)))
+        .sort((a,b)=>Number(b.isDir)-Number(a.isDir)||a.name.localeCompare(b.name)));
+    }).catch(()=>{if(active)setFolderFailed(true);}).finally(()=>{if(active)setLoading(false);});
     return()=>{active=false;};
-  },[dir]);
-  const move=(i:number,delta:number)=>setPins(old=>{const j=i+delta;if(j<0||j>=old.length)return old;const next=[...old];[next[i],next[j]]=[next[j],next[i]];return next;});
-  const choose=(pin:Pin)=>{setDraft(old=>old?{...pin,label:old.label,icon:old.icon}:pin);setDir(null);setSelecting(false);setStatus('');};
-  const chooseFile=(path:string,isDir:boolean)=>choose({kind:isDir?'folder':'note-last',path,label:path.split('/').pop()?.replace(/\.(note|pdf|epub)$/i,'')||path,icon:isDir?'files':'notebook'});
-  const save=async(nextPins:Pin[])=>{if(!prefs||busy)return;if(nextPins.some(p=>!p.label.trim())){setStatus('Every link needs a name.');return;}if(nextPins.length>30){setStatus('Maximum 30 stored links.');return;}if(new Set(nextPins.map(p=>p.path)).size!==nextPins.length){setStatus('Destination already pinned.');return;}setBusy(true);setStatus('');
-    try{const next={...prefs,quick:nextPins.map(p=>({...p,label:p.label.trim()}))};if(!await savePrettyPrefs(next))throw Error('Could not save Quick access.');const verified=await loadPrettyPrefs();if(JSON.stringify(verified.quick)!==JSON.stringify(next.quick))throw Error('Saved shortcuts did not match.');onSaved(verified);}
-    catch(e:any){setStatus(String(e?.message??e));}finally{setBusy(false);}
+  },[dir,browseKind,reload]);
+  useEffect(()=>{scroll.current?.scrollTo?.({y:0,animated:false});},[dir,selecting,removing]);
+
+  const showError=(message:string)=>{setStatus(message);scroll.current?.scrollTo?.({y:0,animated:false});};
+  const changeDraft=(next:Pin)=>{setDraft(next);setStatus('');};
+  const beginBrowse=(kind:BrowseKind)=>{
+    setBrowseKind(kind);setStatus('');setDir(kind==='document'?ROOTS[1]:ROOTS[0]);
   };
-  const saveDraft=()=>{if(draft)save(initialIndex===-1?[...pins,draft]:pins.map((p,i)=>i===initialIndex?draft:p));};
-  const title=dir?'Choose destination':initialIndex===null?'Reorder quick access':initialIndex===-1?'Add shortcut':'Edit shortcut';
-  const labelFor=(p:Pin)=>p.path==='app:calendar'?'Native Calendar':p.path==='app:stars'?'Stars':p.path;
-  const button=(key:QuickIcon)=>ICONS.find(icon=>icon.key===key)?.image;
+  const choose=(pin:Pin)=>{
+    setDraft(old=>old?{...pin,label:old.label,icon:quickIcon(old)===defaultIcon(old)?defaultIcon(pin):quickIcon(old)}:pin);
+    setPageText(pin.kind==='note-page'?String(pin.page):'');
+    setDir(null);setSelecting(false);setStatus('');
+  };
+  const chooseFile=(path:string,isDir:boolean)=>{
+    if(draft?.path===path&&draft.kind!=='folder'&&!isDir){setDir(null);setSelecting(false);setStatus('');return;}
+    const pin:Pin={kind:isDir?'folder':'note-last',path,label:fileLabel(path)};
+    choose({...pin,icon:defaultIcon(pin)});
+  };
+  const moveTo=(to:number)=>{
+    if(selectedIndex===null||busy)return;
+    setPins(old=>moved(old,selectedIndex,to));setSelectedIndex(to);setStatus('');
+  };
+  const save=async(nextPins:Pin[])=>{
+    if(!prefs||saving.current)return;
+    if(nextPins.some(pin=>!pin.label.trim())){showError('Enter a name for every shortcut.');return;}
+    if(nextPins.length>MAX_QUICK_PINS){showError('You can save up to 30 shortcuts. Remove one before adding another.');return;}
+    saving.current=true;setBusy(true);setStatus('');
+    try{
+      const next=normalPretty({...prefs,quick:nextPins.map(pin=>({...pin,label:pin.label.trim()}))});
+      if(!await savePrettyPrefs(next))throw Error('Could not save shortcuts. Your changes are still here. Please try Save again.');
+      let verified:PrettyPrefs;
+      try{verified=await loadPrettyPrefsStrict();}catch{throw Error('Could not verify the saved shortcuts. Your changes are still here. Please try Save again.');}
+      if(JSON.stringify(verified)!==JSON.stringify(next))throw Error('Could not verify the saved shortcuts. Your changes are still here. Please try Save again.');
+      onSaved(verified);
+    }catch(error:unknown){showError(error instanceof Error?error.message:'Could not save shortcuts. Your changes are still here. Please try again.');}
+    finally{saving.current=false;setBusy(false);}
+  };
+  const saveDraft=()=>{
+    if(!draft)return;
+    let next=draft;
+    if(!draft.label.trim()){showError('Enter a shortcut name.');return;}
+    if(isFile&&draft.kind==='note-page'){
+      const page=Number(pageText.trim());
+      if(!/^\d+$/.test(pageText.trim())||!Number.isSafeInteger(page)||page<1||page>2147483647){showError('Enter a whole page number of 1 or higher.');return;}
+      next={...draft,page};
+    }
+    const old=editIndex!==null&&editIndex>=0?pins[editIndex]:null;
+    if((!old||targetKey(old)!==targetKey(next))&&pins.some((pin,index)=>index!==editIndex&&targetKey(pin)===targetKey(next))){
+      showError('That destination already has a shortcut. Choose another destination or page.');return;
+    }
+    save(adding?[...pins,next]:pins.map((pin,index)=>index===editIndex?next:pin));
+  };
+  const back=useCallback(()=>{
+    if(saving.current)return;
+    setStatus('');
+    if(removing){setRemoving(false);return;}
+    if(dir){setDir(null);return;}
+    if(selecting&&draft){setSelecting(false);return;}
+    if(fromReorder){setEditIndex(null);setDraft(null);return;}
+    onClose();
+  },[dir,selecting,draft,removing,fromReorder,onClose]);
+  useEffect(()=>{onBackHandler?.(back);return()=>onBackHandler?.(null);},[onBackHandler,back]);
+  const title=removing?'Remove shortcut':dir?'Choose '+(browseKind==='note'?'notebook':browseKind):reorder?'Reorder quick access':adding?'Add shortcut':'Edit shortcut';
+  const canSave=!dir&&!selecting&&!removing&&(reorder||!!draft);
+  const leftLabel=dir||selecting&&draft||fromReorder?'Back':'Cancel';
+  const editSelected=()=>{
+    if(selectedIndex===null)return;
+    const pin=pins[selectedIndex];setDraft({...pin});setPageText(pin.kind==='note-page'?String(pin.page):'');
+    setEditIndex(selectedIndex);setSelecting(false);setStatus('');
+    scroll.current?.scrollTo?.({y:0,animated:false});
+  };
+  const fileMode=(specific:boolean)=>{
+    if(!draft)return;
+    const base={path:draft.path,label:draft.label,icon:quickIcon(draft)};
+    changeDraft(specific?{...base,kind:'note-page',page:Number(pageText)||1}:{...base,kind:'note-last'});
+    if(specific&&!pageText)setPageText('1');
+  };
+
   return <View style={{flex:1,backgroundColor:'#fff'}}>
-    <PrettyScreenHeader title={title} left={{label:dir||selecting&&draft?'Back':'Cancel',onPress:dir?()=>setDir(null):selecting&&draft?()=>setSelecting(false):onClose,disabled:busy}} right={dir||selecting?undefined:{label:'Done',onPress:initialIndex===null?()=>save(pins):saveDraft,disabled:busy||!prefs||initialIndex!==null&&!draft}}/>
-    <ScrollView style={{flex:1,padding:16}} keyboardShouldPersistTaps="handled">
-      {!!status&&<Text style={font}>{status}</Text>}
-      {dir?<><View style={{flexDirection:'row',flexWrap:'wrap'}}>{ROOTS.map(r=><Button key={r} title={r.split('/').pop()||r} onPress={()=>setDir(r)}/>)}<Button title="Up" onPress={()=>{if(!ROOTS.includes(dir))setDir(dir.substring(0,dir.lastIndexOf('/')));}}/></View>
-        <Text style={font}>{dir}</Text><Button title="Use this folder" onPress={()=>chooseFile(dir,true)}/>
-        {entries.map(e=><TouchableOpacity key={e.path} onPress={()=>e.isDir?setDir(e.path):chooseFile(e.path,false)} style={{paddingVertical:10,borderBottomWidth:1,borderColor:'#bbb'}}><Text style={font}>{e.isDir?'› ':''}{e.name}</Text></TouchableOpacity>)}</>:
-      initialIndex===null?<>{pins.map((p,i)=><View key={p.path} style={{flexDirection:'row',alignItems:'center',borderBottomWidth:1,borderColor:'#bbb',paddingVertical:4}}>
-          <Image source={button(quickIcon(p))} style={{width:24,height:24,marginRight:8}} resizeMode="contain"/><Text numberOfLines={2} style={{...font,flex:1}}>{p.label}</Text>
-          <Button title="↑" disabled={i===0||busy} onPress={()=>move(i,-1)}/><Button title="↓" disabled={i===pins.length-1||busy} onPress={()=>move(i,1)}/>
-        </View>)}{!pins.length&&<Text style={font}>No shortcuts yet. Tap + on Home to add one.</Text>}</>:
-      selecting||!draft?<><Text style={font}>Choose a shortcut destination</Text>
-        <Button title="Note, document or folder" disabled={busy} onPress={()=>setDir(ROOTS[0])}/>
-        <Button title="Calendar" disabled={busy} onPress={()=>choose({kind:'note-last',path:'app:calendar',label:'Calendar',icon:'calendar'})}/>
-        <Button title="Stars" disabled={busy} onPress={()=>choose({kind:'note-last',path:'app:stars',label:'Stars',icon:'stars'})}/>
+    <PrettyScreenHeader title={title} left={{label:leftLabel,onPress:back,disabled:busy}} right={canSave?{label:busy?'Saving…':adding?'Add':'Save',onPress:reorder?()=>save(pins):saveDraft,disabled:busy||!prefs}:undefined}/>
+    <ScrollView ref={scroll} style={{flex:1}} contentContainerStyle={{paddingHorizontal:22,paddingTop:18,paddingBottom:28}} keyboardShouldPersistTaps="handled">
+      {!!status&&<View accessibilityLiveRegion="polite" style={{padding:12,borderWidth:2,borderColor:'#000',marginBottom:16}}><Text style={{...font,fontSize:18}}>{status}</Text></View>}
+
+      {removing&&draft?<>
+        <Text style={{...font,fontSize:22,marginBottom:18}}>Remove this shortcut from Quick access?</Text>
+        <ShortcutPreview pin={draft}/>
+        <Text style={{...secondary,marginTop:14,marginBottom:20}}>This removes the shortcut only. The original notebook, document or folder is kept.</Text>
+        <View style={{flexDirection:'row',gap:12}}><Button title="Keep shortcut" onPress={()=>setRemoving(false)} disabled={busy}/><Button title={busy?'Removing…':'Remove shortcut'} label="Confirm remove shortcut" onPress={()=>save(pins.filter((_,index)=>index!==editIndex))} disabled={busy}/></View>
+      </>:dir?<>
+        <View style={{flexDirection:'row',gap:8,marginBottom:14}}>{ROOTS.map(root=><Button key={root} title={root.split('/').pop()!} label={'Browse '+root.split('/').pop()} selected={activeRoot===root} onPress={()=>setDir(root)} disabled={busy}/>)}</View>
+        <View style={{flexDirection:'row',alignItems:'center',gap:12,marginBottom:12}}>
+          <Button title="Up" label="Up one folder" disabled={dir===activeRoot||!activeRoot||busy} onPress={()=>setDir(dir.slice(0,dir.lastIndexOf('/')))}/>
+          <View accessibilityLabel="Current folder" style={{flex:1,flexDirection:'row',flexWrap:'wrap',alignItems:'center'}}>
+            {(activeRoot?[activeRoot.split('/').pop()!,...dir.slice(activeRoot.length).split('/').filter(Boolean)]:[]).map((part,index,parts)=>{
+              const path=activeRoot+(index?'/'+parts.slice(1,index+1).join('/'):'');
+              return <View key={path} style={{flexDirection:'row',alignItems:'center'}}>{index>0&&<Text style={{...secondary,marginHorizontal:4}}>›</Text>}<TouchableOpacity accessibilityRole="button" accessibilityLabel={'Go to folder '+part} onPress={()=>setDir(path)} style={{minHeight:44,justifyContent:'center',paddingHorizontal:4}}><Text style={{...font,fontSize:18,fontWeight:index===parts.length-1?'600':'400'}}>{part}</Text></TouchableOpacity></View>;
+            })}
+          </View>
+        </View>
+        {browseKind==='folder'&&<View style={{marginBottom:12}}><Button title={'Use '+(dir.split('/').pop()||'this folder')} label="Use this folder" onPress={()=>chooseFile(dir,true)} disabled={loading||folderFailed||busy}/></View>}
+        {loading?<Text style={{...secondary,paddingVertical:14}}>Loading folder…</Text>:folderFailed?<View><Text style={{...font,marginBottom:12}}>Could not read this folder.</Text><Button title="Retry" onPress={()=>setReload(value=>value+1)}/></View>:<>
+          {!entries.length&&<Text style={{...secondary,paddingVertical:16}}>{browseKind==='folder'?'No subfolders. You can use this folder or choose another location.':'No '+(browseKind==='note'?'notebooks':'documents')+' in this folder. Choose another location.'}</Text>}
+          {entries.map(entry=><TouchableOpacity key={entry.path} accessibilityRole="button" accessibilityLabel={(entry.isDir?'Open folder ':'Choose ')+entry.name} onPress={()=>entry.isDir?setDir(entry.path):chooseFile(entry.path,false)} style={{minHeight:58,flexDirection:'row',alignItems:'center',paddingVertical:10,borderBottomWidth:1,borderColor:'#ccc'}}>
+            <Image source={iconImage(entry.isDir?'files':browseKind==='note'?'notebook':'open-notebook')} style={{width:26,height:26,marginRight:12}} resizeMode="contain"/>
+            <Text style={{...font,flex:1}}>{entry.name}</Text>{entry.isDir&&<Text style={{...font,fontSize:28,paddingHorizontal:10}}>›</Text>}
+          </TouchableOpacity>)}
+        </>}
+      </>:reorder?<>
+        <Text style={{...font,marginBottom:7}}>Same order as your dashboard</Text>
+        <Text style={{...secondary,marginBottom:16}}>Tap a shortcut to select it, then tap where it should go. The order runs left to right, then down.</Text>
+        {!!pins.length&&<View style={{flexDirection:'row',flexWrap:'wrap',marginHorizontal:-4}}>{pins.map((pin,index)=>{
+          const selected=selectedIndex===index;
+          const label=selected?'Deselect '+pin.label:selectedIndex===null?'Select shortcut '+(index+1)+': '+pin.label:'Move '+pins[selectedIndex].label+' to position '+(index+1);
+          return <View key={index} style={{width:'50%',padding:4}}><TouchableOpacity accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected,disabled:busy}} disabled={busy} onPress={()=>{if(selected)setSelectedIndex(null);else if(selectedIndex===null)setSelectedIndex(index);else moveTo(index);}} style={{minHeight:76,borderWidth:selected?2:1,borderColor:selected?'#000':'#888',backgroundColor:selected?'#e5e5e5':'#fff',borderRadius:8,paddingHorizontal:11,paddingVertical:10}}>
+            <Text style={{...secondary,marginBottom:5}}>{index+1}{selected?' · Selected':selectedIndex!==null?' · Move here':''}</Text>
+            <View style={{flexDirection:'row',alignItems:'center'}}><Image source={iconImage(quickIcon(pin))} style={{width:25,height:25,marginRight:8}} resizeMode="contain"/><Text style={{...font,flex:1}} numberOfLines={2}>{pin.label}</Text></View>
+          </TouchableOpacity></View>;
+        })}</View>}
+        {selectedIndex!==null&&<View style={{marginTop:18}}><Text style={{...secondary,marginBottom:10}}>{pins[selectedIndex].label} — position {selectedIndex+1} of {pins.length}</Text><View style={{flexDirection:'row',gap:10,flexWrap:'wrap'}}><Button title="Move earlier" disabled={selectedIndex===0||busy} onPress={()=>moveTo(selectedIndex-1)}/><Button title="Move later" disabled={selectedIndex===pins.length-1||busy} onPress={()=>moveTo(selectedIndex+1)}/><Button title="Edit selected shortcut" disabled={busy} onPress={editSelected}/><Button title="Deselect" disabled={busy} onPress={()=>setSelectedIndex(null)}/></View></View>}
+        {!pins.length&&<Text style={font}>No shortcuts yet. Tap + on the dashboard to add one.</Text>}
+      </>:selecting||!draft?<>
+        <Text style={{...font,marginBottom:14}}>What should this shortcut open?</Text>
+        {([
+          {title:'Notebook',detail:'Open the last viewed page or a specific page',icon:'notebook',action:()=>beginBrowse('note')},
+          {title:'Document',detail:'Choose a document and its opening page',icon:'open-notebook',action:()=>beginBrowse('document')},
+          {title:'Folder',detail:'Open a folder in your files',icon:'files',action:()=>beginBrowse('folder')},
+          {title:'Calendar',detail:'Open the native calendar',icon:'calendar',action:()=>choose({kind:'note-last',path:'app:calendar',label:'Calendar',icon:'calendar'})},
+          {title:'Stars',detail:'Open your starred pages',icon:'stars',action:()=>choose({kind:'note-last',path:'app:stars',label:'Stars',icon:'stars'})},
+        ] as {title:string;detail:string;icon:QuickIcon;action:()=>void}[]).map(item=><TouchableOpacity key={item.title} accessibilityRole="button" accessibilityLabel={'Choose '+item.title} disabled={busy} onPress={item.action} style={{flexDirection:'row',alignItems:'center',paddingVertical:15,minHeight:78,borderBottomWidth:1,borderColor:'#bbb'}}>
+          <Image source={iconImage(item.icon)} style={{width:30,height:30,marginRight:16}} resizeMode="contain"/><View style={{flex:1}}><Text style={font}>{item.title}</Text><Text style={{...secondary,marginTop:4}}>{item.detail}</Text></View><Text style={{...font,fontSize:28,paddingLeft:12}}>›</Text>
+        </TouchableOpacity>)}
       </>:<>
-        <Text style={font}>Name</Text><TextInput editable={!busy} value={draft.label} onChangeText={label=>setDraft({...draft,label})} style={{...font,borderWidth:1,padding:8,marginVertical:6}}/>
-        <Text style={{...font,fontSize:16}}>{labelFor(draft)}</Text><Button title="Change destination" disabled={busy} onPress={()=>setSelecting(true)}/>
-        <Text style={font}>Icon</Text><View style={{flexDirection:'row',flexWrap:'wrap'}}>{ICONS.map(icon=><TouchableOpacity key={icon.key} disabled={busy} onPress={()=>setDraft({...draft,icon:icon.key})} accessibilityLabel={icon.label} style={{padding:9,margin:3,borderWidth:quickIcon(draft)===icon.key?2:1,borderColor:'#777'}}><Image source={icon.image} style={{width:28,height:28}} resizeMode="contain"/></TouchableOpacity>)}</View>
-        {initialIndex!==null&&initialIndex>=0&&<Button title="Remove shortcut" disabled={busy} onPress={()=>save(pins.filter((_,i)=>i!==initialIndex))}/>}
+        {fromReorder&&<Text style={{...secondary,marginBottom:14}}>Save keeps this shortcut and the current order.</Text>}
+        <Text style={{...font,marginBottom:7}}>Name</Text><TextInput accessibilityLabel="Shortcut name" editable={!busy} value={draft.label} onChangeText={label=>changeDraft({...draft,label})} style={input}/>
+        <View style={section}>
+          <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',marginBottom:5}}><Text style={font}>Destination</Text><Button title="Change" label="Change destination" disabled={busy} onPress={()=>{setSelecting(true);setStatus('');}}/></View>
+          <Text style={{...secondary,fontWeight:'600',marginBottom:4}}>{destinationType(draft)}</Text>
+          <Text style={{...font,fontSize:18}}>{draft.path==='app:calendar'?'Native Calendar':draft.path==='app:stars'?'Starred pages':friendlyPath(draft.path)}</Text>
+        </View>
+        {isFile&&<View style={section}>
+          <Text style={{...font,marginBottom:9}}>Open to</Text><View style={{flexDirection:'row',gap:10}}><Button title="Last viewed page" disabled={busy} selected={draft.kind==='note-last'} onPress={()=>fileMode(false)}/><Button title="Specific page" disabled={busy} selected={draft.kind==='note-page'} onPress={()=>fileMode(true)}/></View>
+          {draft.kind==='note-page'&&<View style={{marginTop:12,flexDirection:'row',alignItems:'center',gap:12}}><Text style={{...font,fontSize:18}}>Page</Text><TextInput accessibilityLabel="Page number" editable={!busy} keyboardType="number-pad" value={pageText} onChangeText={value=>{setPageText(value);setStatus('');}} style={{...input,width:100}}/><Text style={{...secondary,flex:1}}>First page is 1.</Text></View>}
+        </View>}
+        <View style={section}><Text style={{...font,marginBottom:9}}>Icon</Text><View style={{flexDirection:'row',flexWrap:'wrap',marginHorizontal:-4}}>{ICONS.map(icon=>{
+          const selected=quickIcon(draft)===icon.key;
+          return <View key={icon.key} style={{width:'25%',padding:4}}><TouchableOpacity accessibilityRole="radio" accessibilityLabel={icon.label} accessibilityState={{checked:selected,disabled:busy}} disabled={busy} onPress={()=>changeDraft({...draft,icon:icon.key})} style={{minHeight:78,alignItems:'center',justifyContent:'center',paddingHorizontal:4,paddingVertical:9,borderWidth:1,borderColor:selected?'#000':'#aaa',backgroundColor:selected?'#000':'#fff',borderRadius:4}}><Image source={icon.image} style={{width:29,height:29,tintColor:selected?'#fff':'#000',marginBottom:6}} resizeMode="contain"/><Text numberOfLines={2} style={{...secondary,textAlign:'center',color:selected?'#fff':'#000'}}>{icon.label}</Text></TouchableOpacity></View>;
+        })}</View></View>
+        <View style={section}><Text style={{...secondary,marginBottom:8}}>Preview</Text><View style={{width:'50%',minWidth:240}}><ShortcutPreview pin={draft}/></View></View>
+        {!adding&&<View style={{...section,marginTop:25,paddingTop:18,borderTopWidth:1,borderColor:'#bbb',alignItems:'flex-start'}}><Button title="Remove shortcut" disabled={busy} onPress={()=>{setRemoving(true);setStatus('');}}/></View>}
       </>}
     </ScrollView>
   </View>;
