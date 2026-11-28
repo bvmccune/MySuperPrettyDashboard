@@ -9,6 +9,6 @@ export const DESIGN={
 } as const;
 export type DashboardWeight=400|500|600|650|700;
 /** Deliberate hold, shortened from React Native's 500 ms default. */
-export const LONG_PRESS_MS=350;
+export const LONG_PRESS_MS=200;
 /** Explicit static weights prevent Android from approximating a variable 650 face. */
 export const dashboardFont=(weight:DashboardWeight)=>'GoogleSansFlex'+weight;
