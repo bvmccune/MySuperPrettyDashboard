@@ -106,6 +106,15 @@ test('actual workerd: authentication and existing feed behavior with local KV', 
       assert.equal(feed.polled_epoch, Math.floor(Date.parse(feed.polled_at) / 1000));
     });
 
+    await t.test('rich fields remain private to the distinct SmartyNote reader', async () => {
+      const base = stored.events[0];
+      const rich = {...base, description:'Fixture agenda',location:'Room 4'};
+      const response = await call('POST', bindings.IPHONE_WRITE_TOKEN, endpoint, JSON.stringify({events:[rich]}));
+      assert.equal(response.status,200);
+      assert.deepEqual((await (await call('GET',bindings.TRMNL_READ_TOKEN)).json()).events,[base]);
+      assert.deepEqual((await (await call('GET',bindings.SMARTYNOTE_READ_TOKEN)).json()).events,[rich]);
+    });
+
     await t.test('identical read-only credentials remain usable without write access', async () => {
       await mf.setOptions({
         ...options,

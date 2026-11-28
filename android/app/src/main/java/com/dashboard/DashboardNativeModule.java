@@ -353,43 +353,6 @@ public class DashboardNativeModule extends ReactContextBaseJavaModule {
         }
     }
 
-    /** Preflight before the plugin overlay closes; creates no automation session. */
-    @ReactMethod
-    public void preflightCalendarToday(Promise promise) {
-        CalendarTodayNavigator.prepare(getReactApplicationContext(),
-                new CalendarTodayNavigator.Callback() {
-                    @Override public void onSuccess(String requestId, String viewMode) {
-                        promise.resolve(requestId);
-                    }
-                    @Override public void onFailure(String code, String message) {
-                        promise.reject(code, message);
-                    }
-                });
-    }
-
-    /** Activate the verified native Today control after the host closes its view. */
-    @ReactMethod
-    public void launchCalendarToday(String requestId, Promise promise) {
-        CalendarTodayNavigator.navigate(getReactApplicationContext(), requestId,
-                new CalendarTodayNavigator.Callback() {
-                    @Override public void onSuccess(String id, String viewMode) {
-                        WritableMap result = Arguments.createMap();
-                        result.putBoolean("actionAccepted", true);
-                        result.putString("viewMode", viewMode);
-                        promise.resolve(result);
-                    }
-                    @Override public void onFailure(String code, String message) {
-                        promise.reject(code, message);
-                    }
-                });
-    }
-
-    @ReactMethod
-    public void cancelCalendarToday(String requestId, Promise promise) {
-        CalendarTodayNavigator.cancelPrepared(requestId);
-        promise.resolve(true);
-    }
-
     /** Discover the firmware's native Settings launcher through PackageManager.
      * Restrict discovery to Ratta/Supernote system packages, not third-party
      * apps named Settings; do not guess an unexported activity or open Android

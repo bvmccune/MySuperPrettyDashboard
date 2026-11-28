@@ -13,9 +13,9 @@
  * device where openFile is absent or refuses.
  */
 import {NativeModules} from 'react-native';
-import {NativeUIUtils, PluginFileAPI, PluginManager} from 'sn-plugin-lib';
+import {NativeUIUtils, PluginFileAPI} from 'sn-plugin-lib';
 
-import {leavePlugin, showBubbleFromConfig} from './bubble';
+import {leavePlugin} from './bubble';
 
 const {DashboardNative} = NativeModules;
 
@@ -115,34 +115,6 @@ export async function openVerifiedTaskPage(path:string,page:number,pageId?:strin
     if(dispatched!==true)return false;
     leavePlugin();return true;
   }catch{return false;}
-}
-
-let calendarNavigation:Promise<void>|undefined;
-/** Dismiss the plugin before waiting for Calendar's native Today control.
- * closePluginView posts to the host UI queue; the native helper launches on
- * that same queue and waits for the actual Calendar window, not a fixed delay. */
-export function openCalendarToday():Promise<void>{
-  if(calendarNavigation)return calendarNavigation;
-  calendarNavigation=navigateCalendarToday().finally(()=>{calendarNavigation=undefined;});
-  return calendarNavigation;
-}
-
-async function navigateCalendarToday():Promise<void>{
-  let requestId:string|undefined;
-  try{
-    requestId=await DashboardNative.preflightCalendarToday();
-    if(typeof requestId!=='string'||!requestId)throw new Error('Calendar navigation could not start.');
-    await showBubbleFromConfig();
-    if(await PluginManager.closePluginView()!==true)throw new Error('Could not close SmartyNote to open Calendar.');
-    const result=await DashboardNative.launchCalendarToday(requestId);
-    if(result?.actionAccepted!==true)throw new Error('Calendar did not accept the Today action.');
-  }catch(error:any){
-    if(requestId){try{await DashboardNative.cancelCalendarToday(requestId);}catch{/* already released */}}
-    // The helper returns fixed, user-facing messages, never window contents.
-    const known=String(error?.code??'').startsWith('CALENDAR_');
-    const detail=known?String(error.message):'Could not open Calendar to today. Please try again.';
-    try{await NativeUIUtils.showRattaDialog(detail,'','OK',false);}catch{/* host may be closing */}
-  }
 }
 
 /** Open the device's own Settings, never the SmartyNote settings route. */
