@@ -216,11 +216,18 @@ jobs:
           print("Package structure and release asset exclusions verified")
           PY
 
+      - name: Name verified release package
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp build/outputs/SmartyNote.snplg "build/outputs/SmartyNote-${SMARTYNOTE_VERSION}.snplg"
+          cmp build/outputs/SmartyNote.snplg "build/outputs/SmartyNote-${SMARTYNOTE_VERSION}.snplg"
+
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
           name: SmartyNote-development
-          path: build/outputs/SmartyNote.snplg
+          path: build/outputs/SmartyNote-${{ env.SMARTYNOTE_VERSION }}.snplg
           if-no-files-found: error
           retention-days: 14
 
@@ -252,7 +259,7 @@ jobs:
         run: |
           set -euo pipefail
           gh release create "v${SMARTYNOTE_VERSION}" \
-            build/outputs/SmartyNote.snplg \
+            "build/outputs/SmartyNote-${SMARTYNOTE_VERSION}.snplg" \
             --repo "${{ github.repository }}" \
             --target "${{ github.sha }}" \
             --title "SmartyNote ${SMARTYNOTE_VERSION} (build $GITHUB_RUN_NUMBER)" \
