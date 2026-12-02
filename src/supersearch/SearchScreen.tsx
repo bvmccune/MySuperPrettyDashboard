@@ -539,6 +539,8 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
     (async () => {
       const s = await loadSettings();
       if(!alive.current)return;
+      const initial=props.initialQuery?.trim();
+      if(initial){s.recent=[initial,...s.recent.filter(x=>x.toLowerCase()!==initial.toLowerCase())].slice(0,8);saveSettings(s).catch(()=>{});}
       settingsRef.current = s;
       setSettingsState(s);
       props.headings?.().then(setHeads).catch(() => {});

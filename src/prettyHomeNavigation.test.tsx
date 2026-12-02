@@ -53,6 +53,7 @@ jest.mock('./prettyPrefs',()=>({
 }));
 
 jest.mock('./supersearch/SearchScreen',()=>({SearchScreen:'SearchScreen'}));
+jest.mock('./PrettyRecentPages',()=>({PrettyRecentPages:'PrettyRecentPages'}));
 import React from 'react';
 import {act,create,ReactTestRenderer} from 'react-test-renderer';
 import {NativeModules} from 'react-native';
@@ -161,7 +162,7 @@ it('shows native-style New Note controls and passes selected orientation and tem
   await act(async()=>{touch('View All ›').props.onPress();});
   await act(async()=>{touch('5 mm grid').props.onPress();});
   await act(async()=>{touch('Horizontal').props.onPress();});
-  await act(async()=>{app!.root.findByType('TextInput' as any).props.onChangeText('Test-native');});
+  await act(async()=>{app!.root.findAllByType('TextInput' as any).find(n=>n.props.accessibilityLabel!=='Search query')!.props.onChangeText('Test-native');});
   await act(async()=>{await touch('Create').props.onPress();});
   expect(PluginFileAPI.createNote).toHaveBeenCalledWith({notePath:'/storage/emulated/0/Note/Test-native.note',
     template:'style_5mm_grid',mode:1,isPortrait:false});
@@ -519,4 +520,18 @@ it('shows the linked notebook icon and sends its resolved page and stable ID to 
     }
     expect(notes.flatMap(n=>n.findAllByType('TouchableOpacity' as any))).toHaveLength(1);
   }finally{read.mockResolvedValue({tasks:[],truncated:false});}
+});
+
+it('opens Recent notes with selected date and exact page callback',async()=>{
+  load.mockResolvedValue(DEFAULT_PRETTY);
+  await act(async()=>{app=create(<PrettyHome config={null} nonce={0} onSettings={()=>{}}/>);});
+  const title=app!.root.findAllByType('TouchableOpacity' as any).find(n=>n.props.accessibilityLabel==='View all Recent notes');
+  // SectionTitle exposes the action through its label; find by text if accessibility wording differs.
+  const button=title??app!.root.findAllByType('TouchableOpacity' as any).filter(n=>n.findAllByType('Text' as any).some(t=>t.props.children==='View all')).slice(-1)[0];
+  expect(button).toBeTruthy();
+  await act(async()=>{button.props.onPress();});
+  const recent=app!.root.findByType('PrettyRecentPages' as any);
+  expect(recent.props.day).toBe(dateKey(new Date()));
+  await act(async()=>{recent.props.onOpen('/storage/emulated/0/Note/Example.note',3);});
+  expect(openFile).toHaveBeenCalledWith('/storage/emulated/0/Note/Example.note',3);
 });

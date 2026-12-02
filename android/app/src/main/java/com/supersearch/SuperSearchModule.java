@@ -114,7 +114,7 @@ public class SuperSearchModule extends ReactContextBaseJavaModule {
     private File indexFile(String path) throws Exception {
         File root = new File(getReactApplicationContext().getFilesDir(), "smartynote-search").getCanonicalFile();
         File file = new File(path).getCanonicalFile();
-        if (!root.equals(file.getParentFile()) || !(file.getName().equals("index.json") || file.getName().equals("settings.json"))) throw new SecurityException("Invalid search cache path");
+        if (!root.equals(file.getParentFile()) || !(file.getName().equals("index.json") || file.getName().equals("settings.json") || file.getName().equals("recent-view.json"))) throw new SecurityException("Invalid search cache path");
         return file;
     }
 
@@ -155,6 +155,44 @@ public class SuperSearchModule extends ReactContextBaseJavaModule {
         } catch (Exception e) {
             promise.reject("WRITE_FAILED", "Could not save local search cache");
         }
+    }
+
+    // Only render into our own cache. Keys contain no user-visible filenames.
+    @ReactMethod
+    public void thumbnailPaths(String note, double page, Promise promise) {
+        try {
+            File source = new File(note).getCanonicalFile();
+            if (!source.getPath().startsWith("/storage/") || !source.getName().toLowerCase(Locale.ROOT).endsWith(".note") || !source.isFile() || page < 0 || page != Math.floor(page))
+                throw new IllegalArgumentException("Invalid page");
+            File dir = new File(getReactApplicationContext().getCacheDir(), "smartynote-page-previews");
+            if (!dir.isDirectory() && !dir.mkdirs()) throw new Exception("Cache unavailable");
+            String raw = source.getPath() + ":" + source.lastModified() + ":" + source.length() + ":" + (int) page;
+            byte[] digest = java.security.MessageDigest.getInstance("SHA-256").digest(raw.getBytes(StandardCharsets.UTF_8));
+            StringBuilder key = new StringBuilder();
+            for (byte v : digest) key.append(String.format(Locale.ROOT,"%02x",v & 255));
+            File ink = new File(dir,key + "_ink.png"), template = new File(dir,key + "_template.png");
+            // Evict only files in this dedicated cache; never touch the source notebook.
+            File[] entries = dir.listFiles((d,n)->n.matches("[0-9a-f]{64}_(ink|template)\\.png"));
+            if (entries != null) {
+                java.util.Arrays.sort(entries, (a,b)->Long.compare(a.lastModified(),b.lastModified()));
+                long size = 0;
+                for (File f:entries) size += f.length();
+                int count=entries.length;
+                for (File f:entries) {
+                    if (count <= 70 && size <= 24L*1024L*1024L) break;
+                    if (f.equals(ink)||f.equals(template)) continue;
+                    long len=f.length();
+                    if (f.delete()) {size-=len;count--;}
+                }
+            }
+            boolean hasInk=ink.isFile()&&ink.length()>0, hasTemplate=template.isFile()&&template.length()>0;
+            if(hasInk)ink.setLastModified(System.currentTimeMillis());
+            if(hasTemplate)template.setLastModified(System.currentTimeMillis());
+            WritableMap out=Arguments.createMap();
+            out.putString("ink",ink.getAbsolutePath());out.putString("template",template.getAbsolutePath());
+            out.putBoolean("hasInk",hasInk);out.putBoolean("hasTemplate",hasTemplate);
+            promise.resolve(out);
+        } catch(Exception e){promise.reject("PREVIEW_FAILED","Page preview cache unavailable");}
     }
 
     /** SD cards, e.g. ["/storage/1C04-5DD5"] ([] when none). The plugin host's view of /storage does
