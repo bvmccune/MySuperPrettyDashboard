@@ -729,6 +729,7 @@ main() {
     outputs_dir="$(ensure_build_outputs_directory "$project_root")"
     mkdir -p "$gen_dir/licenses"
     cp "$project_root/LICENSE" "$gen_dir/licenses/SuperDashboard-MIT.txt"
+    cp "$project_root/licenses/SuperSearch-MIT.txt" "$gen_dir/licenses/SuperSearch-MIT.txt"
     cp "$project_root/android/app/src/main/assets/fonts/OFL.txt" "$gen_dir/licenses/GoogleSansFlex-OFL.txt"
     local zip_path="$outputs_dir/${PACKAGE_NAME}.zip"
     if new_zip_package "$gen_dir" "$zip_path"; then

@@ -52,6 +52,7 @@ jest.mock('./prettyPrefs',()=>({
   savePrettyPrefs:jest.fn(async()=>true),
 }));
 
+jest.mock('./supersearch/SearchScreen',()=>({SearchScreen:'SearchScreen'}));
 import React from 'react';
 import {act,create,ReactTestRenderer} from 'react-test-renderer';
 import {NativeModules} from 'react-native';
@@ -278,7 +279,7 @@ it('routes completion and long press editing to the real-task write bridge',asyn
   await act(async()=>{app=create(<PrettyHome config={null} nonce={0} onSettings={()=>{}}/>);});
   const touch=(label:string)=>app!.root.findAllByType('TouchableOpacity' as any).find(n=>n.props.accessibilityLabel===label)!;
   await act(async()=>{touch('Open task Test task; long press to edit').props.onLongPress();});
-  const input=app!.root.findAllByType('TextInput' as any)[0];
+  const input=app!.root.findAllByType('TextInput' as any).find(n=>n.props.accessibilityLabel!=='Search query')!;
   await act(async()=>{input.props.onChangeText('Changed task');});
   await act(async()=>{await touch('Save').props.onPress();});
   expect(updateNativeTodo).toHaveBeenCalledWith('abc',{title:'Changed task'});
@@ -314,7 +315,7 @@ it('puts the black OVERDUE badge above the due date in each task row',async()=>{
   }finally{bucket.mockReturnValue('none');read.mockResolvedValue({tasks:[],truncated:false});}
 });
 
-it('uses an icon-only Search button that launches native Global Search',async()=>{
+it('submits a dashboard query to enhanced search and long press opens native search',async()=>{
   load.mockResolvedValue(DEFAULT_PRETTY);
   await act(async()=>{app=create(<PrettyHome config={null} nonce={0} onSettings={()=>{}}/>);});
   const buttons=app!.root.findAllByType('TouchableOpacity' as any);
@@ -323,7 +324,13 @@ it('uses an icon-only Search button that launches native Global Search',async()=
   expect(search).toBeTruthy();expect(note).toBeTruthy();
   expect(buttons.indexOf(search)).toBeLessThan(buttons.indexOf(note));
   expect(search.findAllByType('Text' as any)).toHaveLength(0);
+  const input=app!.root.findAllByType('TextInput' as any).find(n=>n.props.accessibilityLabel==='Search query')!;
+  await act(async()=>{input.props.onChangeText('configuration');});
   await act(async()=>{search.props.onPress();});
+  const result=app!.root.findByType('SearchScreen' as any);
+  expect(result.props.initialQuery).toBe('configuration');
+  await act(async()=>{result.props.onBack();});
+  await act(async()=>{search.props.onLongPress();});
   expect(launchApp).toHaveBeenCalledWith('com.ratta.search/com.ratta.search.MainActivity');
 });
 
@@ -364,7 +371,7 @@ it('calendar picker month cells include Monday-first and leap day',()=>{
   expect(cells).toHaveLength(42);
 });
 
-it('places Stardust native Settings before Search, distinct from plugin Settings',async()=>{
+it('places Search before Stardust native Settings, distinct from plugin Settings',async()=>{
   load.mockResolvedValue(DEFAULT_PRETTY);
   const onSettings=jest.fn();
   await act(async()=>{app=create(<PrettyHome config={null} nonce={0} onSettings={onSettings}/>);});
@@ -372,7 +379,7 @@ it('places Stardust native Settings before Search, distinct from plugin Settings
   const profile=buttons.find(n=>n.props.accessibilityLabel==='Supernote Settings')!;
   const search=buttons.find(n=>n.props.accessibilityLabel==='Search')!;
   const gear=buttons.find(n=>n.props.accessibilityLabel==='Settings')!;
-  expect(profile).toBeTruthy();expect(buttons.indexOf(profile)).toBeLessThan(buttons.indexOf(search));
+  expect(profile).toBeTruthy();expect(buttons.indexOf(search)).toBeLessThan(buttons.indexOf(profile));
   await act(async()=>{profile.props.onPress();});
   expect(openNativeSettings).toHaveBeenCalled();expect(onSettings).not.toHaveBeenCalled();
   await act(async()=>{gear.props.onPress();});
@@ -428,7 +435,7 @@ it('separates add, edit and reorder shortcut interactions',async()=>{
   await act(async()=>{touch('Cancel').props.onPress();});
   await act(async()=>{touch('Reorder Quick access').props.onPress();});
   expect(hasText('Reorder quick access')).toBe(true);
-  expect(app!.root.findAllByType('TextInput' as any)).toHaveLength(0);
+  expect(app!.root.findAllByType('TextInput' as any).filter(n=>n.props.accessibilityLabel!=='Search query')).toHaveLength(0);
 });
 
 it('places conflicting duration and marker together below the complete time range',async()=>{

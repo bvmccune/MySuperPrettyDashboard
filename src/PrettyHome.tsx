@@ -37,6 +37,7 @@ import {INK,PAPER,DARK_GRAY,LIGHT_GRAY} from './prettyPalette';
 import {scanKeywords,KeywordHit,scanStars,StarNote} from './scanner';
 import {PrettyQuickEditor} from './PrettyQuickEditor';
 import {BUILD_LABEL} from './prettyBuild';
+import {SearchScreen} from './supersearch/SearchScreen';
 
 const {DashboardNative}=NativeModules;
 const NOTE_ROOT='/storage/emulated/0/Note';
@@ -79,7 +80,7 @@ const IMAGES:Record<IconName,ImageSourcePropType>={
   'open-notebook':require('../assets/pretty/open-notebook.png'),
   'auto-refresh':require('../assets/pretty/auto-refresh.png'),
 };
-type Overlay='favorites'|'recent'|'stars'|'keywords'|'agenda'|'event'|'new-note'|'quick-edit'|'quick-list'|'task-edit'|'task-link-help'|null;
+type Overlay='search'|'favorites'|'recent'|'stars'|'keywords'|'agenda'|'event'|'new-note'|'quick-edit'|'quick-list'|'task-edit'|'task-link-help'|null;
 type Task=NativeTodo;
 interface CreatedNote {path:string;createdAt:number}
 interface FileInfo {mtime?:number;createdAt?:number}
@@ -200,6 +201,10 @@ export function PrettyHome({config,nonce,onSettings}:{
   const [datePickerOpen,setDatePickerOpen]=useState(false);
   const [mutationError,setMutationError]=useState('');
   const [overlay,setOverlay]=useState<Overlay>(null);
+  const [searchText,setSearchText]=useState('');
+  const [searchQuery,setSearchQuery]=useState('');
+  const openSearch=()=>{setSearchQuery(searchText.trim());setOverlay('search');};
+  const nativeSearch=()=>{setOverlay(null);launchApp(APPS.search);};
   const [quickEditIndex,setQuickEditIndex]=useState<number|null>(null);
   const quickBack=useRef<(()=>void)|null>(null);
   const setQuickBackHandler=useCallback((handler:(()=>void)|null)=>{quickBack.current=handler;},[]);
@@ -454,13 +459,19 @@ export function PrettyHome({config,nonce,onSettings}:{
         <View style={{flex:1,minWidth:0}}><Txt size={DESIGN.clock*s} weight={DESIGN.clockWeight}>{timeLong(now)}</Txt></View>
         <View style={{width:1,marginHorizontal:7*s}}/>
         <View style={{flex:1,minWidth:0,flexDirection:'row',alignItems:'center',justifyContent:'flex-end',paddingLeft:4*s}}>
+        <View testID="dashboard-search-box" style={{flex:1,minWidth:0,height:43.5*s,borderWidth:1,borderColor:INK,borderRadius:5*s,flexDirection:'row',alignItems:'center'}}>
+          <TextInput accessibilityLabel="Search query" value={searchText} onChangeText={setSearchText} onSubmitEditing={openSearch}
+            placeholder="Search..." placeholderTextColor="#777777" returnKeyType="search" autoCorrect={false} autoCapitalize="none"
+            style={{flex:1,minWidth:0,color:INK,fontFamily:FONT,fontSize:17*s,paddingHorizontal:7*s,paddingVertical:0}}/>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Search" onPress={openSearch}
+            delayLongPress={LONG_PRESS_MS} onLongPress={nativeSearch}
+            style={{width:39*s,height:43.5*s,alignItems:'center',justifyContent:'center'}}>
+            <Glyph name="search" size={27*s}/>
+          </TouchableOpacity>
+        </View>
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Supernote Settings" onPress={openNativeSettings}
           style={{width:67*s,height:67*s,alignItems:'center',justifyContent:'center'}}>
           <Glyph name="profile" size={43.5*s}/>
-        </TouchableOpacity>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Search" onPress={()=>launchApp(APPS.search)}
-          style={{width:67*s,height:67*s,alignItems:'center',justifyContent:'center'}}>
-          <Glyph name="search" size={43.5*s}/>
         </TouchableOpacity>
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Choose note name, type, template"
           onPress={()=>setOverlay('new-note')}
@@ -570,7 +581,10 @@ export function PrettyHome({config,nonce,onSettings}:{
     <Modal transparent={false} animationType="none" visible={overlay!==null}
       onRequestClose={()=>{if(overlay==='quick-edit'){quickBack.current?.();return;}if(!taskBusy){if(datePickerOpen)setDatePickerOpen(false);else setOverlay(overlay==='event'&&returnToAgenda?'agenda':null);}}}>
       <View style={styles.screen}>
-          {overlay==='quick-edit'?<PrettyQuickEditor prefs={prefs} initialIndex={quickEditIndex} onBackHandler={setQuickBackHandler} onSaved={next=>{setPrefs(next);setOverlay(null);}} onClose={()=>setOverlay(null)}/>:overlay==='task-link-help'&&linkFailure?<>
+          {overlay==='search'?<SearchScreen initialQuery={searchQuery} onClose={()=>setOverlay(null)} onBack={()=>setOverlay(null)} onNativeSearch={nativeSearch}
+            openFile={(path,page)=>{setOverlay(null);openFile(path,page);}} openFolder={path=>{setOverlay(null);openFolder(path);}}
+            openDocument={path=>{setOverlay(null);openFile(path);}}
+            version={BUILD_LABEL} credit="Based on SuperSearch by weedwhitesandwine · MIT license"/>:overlay==='quick-edit'?<PrettyQuickEditor prefs={prefs} initialIndex={quickEditIndex} onBackHandler={setQuickBackHandler} onSaved={next=>{setPrefs(next);setOverlay(null);}} onClose={()=>setOverlay(null)}/>:overlay==='task-link-help'&&linkFailure?<>
             <PrettyScreenHeader title="Linked task" left={{label:'Close',onPress:()=>setOverlay(null)}}/>
             <View style={{padding:20*s,gap:12*s}}><Txt bold>{linkFailure.title}</Txt><Txt>Could not verify the linked notebook and page. The notebook was not opened.</Txt>{!!mutationError&&<Txt>{mutationError}</Txt>}</View>
           </>:overlay==='task-edit'&&editingTask?(datePickerOpen?<PrettyTaskDatePicker value={editDue} onCancel={()=>setDatePickerOpen(false)} onSave={value=>{setEditDue(value);setDatePickerOpen(false);}}/>:<>

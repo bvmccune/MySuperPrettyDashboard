@@ -212,6 +212,7 @@ jobs:
                       for text in (b"Dashboard Clip", b"Dashboard To-do", b"Weather Iconic", b"Amaze! Amaze! Amaze!", b"api.open-meteo.com"):
                           assert text not in payload, "Retired runtime feature: "+repr(text)
               assert "licenses/SuperDashboard-MIT.txt" in files
+              assert "licenses/SuperSearch-MIT.txt" in files
               assert "licenses/GoogleSansFlex-OFL.txt" in files
           print("Package structure and release asset exclusions verified")
           PY
