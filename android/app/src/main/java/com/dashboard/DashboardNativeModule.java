@@ -1270,7 +1270,7 @@ public class DashboardNativeModule extends ReactContextBaseJavaModule {
                     + "." + android.util.Base64.encodeToString(encrypted, android.util.Base64.NO_WRAP);
             boolean ok = getReactApplicationContext()
                     .getSharedPreferences(TODO_PREFS, Context.MODE_PRIVATE)
-                    .edit().putString(TODO_TOKEN, value).commit();
+                    .edit().putString(TODO_TOKEN, value).remove("todo-snapshot-v1").commit();
             if (!ok) throw new IllegalStateException("Unable to persist session");
             promise.resolve(true);
         } catch (Exception e) {
@@ -1302,11 +1302,46 @@ public class DashboardNativeModule extends ReactContextBaseJavaModule {
     public void secureClearTodoToken(Promise promise) {
         try {
             getReactApplicationContext().getSharedPreferences(TODO_PREFS, Context.MODE_PRIVATE)
-                    .edit().remove(TODO_TOKEN).apply();
+                    .edit().remove(TODO_TOKEN).remove("todo-snapshot-v1").apply();
             promise.resolve(true);
         } catch (Exception e) {
             promise.reject("TODO_SESSION_CLEAR_FAILED", "Could not clear Supernote session", e);
         }
+    }
+
+    // Encrypted, session-bound read-only task snapshot. Never a second task database.
+    // The token is authenticated as associated data, so another account cannot read it.
+    @ReactMethod
+    public void readPrivateTodoSnapshot(String token, Promise promise) {
+        try {
+            if (token == null || token.isEmpty()) {promise.resolve("");return;}
+            String value = getReactApplicationContext().getSharedPreferences(TODO_PREFS, Context.MODE_PRIVATE)
+                    .getString("todo-snapshot-v1", "");
+            if (value == null || value.isEmpty() || value.length() > 750000) {promise.resolve("");return;}
+            String[] pieces=value.split("\\.",2);
+            if(pieces.length!=2){promise.resolve("");return;}
+            javax.crypto.Cipher cipher=javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(javax.crypto.Cipher.DECRYPT_MODE,todoSecretKey(),new javax.crypto.spec.GCMParameterSpec(128,android.util.Base64.decode(pieces[0],android.util.Base64.DEFAULT)));
+            cipher.updateAAD(token.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            byte[] plain=cipher.doFinal(android.util.Base64.decode(pieces[1],android.util.Base64.DEFAULT));
+            promise.resolve(new String(plain,java.nio.charset.StandardCharsets.UTF_8));
+        } catch(Exception e){promise.resolve("");}
+    }
+
+    @ReactMethod
+    public void savePrivateTodoSnapshot(String token,String json,Promise promise) {
+        try {
+            byte[] bytes=json.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            if(token==null||token.isEmpty()||bytes.length>512*1024){promise.resolve(false);return;}
+            javax.crypto.Cipher cipher=javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(javax.crypto.Cipher.ENCRYPT_MODE,todoSecretKey());
+            cipher.updateAAD(token.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            byte[] encrypted=cipher.doFinal(bytes);
+            String value=android.util.Base64.encodeToString(cipher.getIV(),android.util.Base64.NO_WRAP)+"."+android.util.Base64.encodeToString(encrypted,android.util.Base64.NO_WRAP);
+            boolean saved=getReactApplicationContext().getSharedPreferences(TODO_PREFS,Context.MODE_PRIVATE)
+                .edit().putString("todo-snapshot-v1",value).commit();
+            promise.resolve(saved);
+        }catch(Exception e){promise.resolve(false);}
     }
 
     @ReactMethod

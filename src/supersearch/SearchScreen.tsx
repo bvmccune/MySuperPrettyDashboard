@@ -73,7 +73,8 @@ export interface SearchScreenProps {
 async function grant(): Promise<boolean> {
   const p = 'plugin.permission.FILE:READ';
   try {
-    if ((await PluginManager.hasPermission(p)) === 1) return true;
+    const existing=await PluginManager.hasPermission(p);
+    if (existing===1||existing===2) return true;
     const r = await PluginManager.requestPermission(p, 'SmartyNote Search reads your notebooks, documents and file names to search them. It never changes them.');
     return r === 1 || r === 2;
   } catch {
@@ -522,7 +523,7 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
       // a short first read of PDF handwriting needs no question: it is simply on from now
       if (alive.current && settingsRef.current.pdfInk === null && inkCounts(next).total) setSettings({...settingsRef.current, pdfInk: true});
     } catch (e: any) {
-      if(alive.current)setError('Could not read your files. Check file permission and retry.');
+      if(alive.current)setError(e?.message==='Search engine unavailable in this build.'?e.message:'Could not index files. Try Refresh in Settings.');
     } finally {
       if(alive.current)setProgress(null);
       running.current = false;
@@ -754,7 +755,7 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
                 Your handwriting on PDFs: {(inkLeft.total - inkLeft.left).toLocaleString()} of {pl(inkLeft.total, 'page')} read so far. Results from the rest will follow.
               </Text>
             ) : null}
-            <Text style={st.p}>{counts!.all ? `${pl(counts!.all, 'result')}. Tap one to open it.` : 'Nothing found. Settings explains what SuperSearch can and cannot see.'}</Text>
+            <Text style={st.p}>{counts!.all ? `${pl(counts!.all, 'result')}. Tap one to open it.` : error?'Search incomplete.':progress?'Searching the current index…':'Nothing found. Settings explains which content can be searched.'}</Text>
             <ResultList res={res} filter={filter} open={open} onScope={searchIn} />
           </>
         ) : (

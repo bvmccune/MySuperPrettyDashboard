@@ -2,6 +2,7 @@ package com.dashboard
 
 import android.app.Application
 import com.facebook.react.PackageList
+import com.supersearch.SuperSearchPackage
 import com.facebook.react.ReactApplication
 import com.facebook.react.ReactHost
 import com.facebook.react.ReactNativeHost
@@ -19,6 +20,7 @@ class MainApplication : Application(), ReactApplication {
         override fun getPackages(): List<ReactPackage> =
             PackageList(this).packages.apply {
               add(DashboardPackage())
+              add(SuperSearchPackage())
             }
 
         override fun getJSMainModuleName(): String = "index"

@@ -186,6 +186,8 @@ jobs:
               assert config.get("jsMainPath"), \
                   "Missing JS entry point"
 
+              assert "com.dashboard.DashboardPackage" in config.get("reactPackages", []), "Dashboard native package not registered"
+              assert "com.supersearch.SuperSearchPackage" in config.get("reactPackages", []), "Search native package not registered"
               assert config.get("nativeCodePackage") == "/app.npk", \
                   "Missing native package reference"
 

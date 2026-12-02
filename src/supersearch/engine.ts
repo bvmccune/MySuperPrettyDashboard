@@ -145,7 +145,11 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {added: true, fuzzy: false, pdfInk: null, monthFirst: true, sort: 'best', recent: []};
 
 let dir: Promise<string> | null = null;
-const dataDir = () => (dir ??= N.dataDir());
+export function requireSearchBridge(): void {
+  if(!N||['dataDir','readText','writeText','listAll','scanNote','scanMark'].some(name=>typeof N[name]!=='function'))
+    throw new Error('Search engine unavailable in this build.');
+}
+const dataDir = () => {requireSearchBridge();return (dir ??= N.dataDir());};
 
 async function readJson<T>(name: string): Promise<T | null> {
   try {
@@ -155,7 +159,7 @@ async function readJson<T>(name: string): Promise<T | null> {
     return null;
   }
 }
-const writeJson = async (name: string, v: unknown) => N.writeText(`${await dataDir()}/${name}`, JSON.stringify(v));
+const writeJson = async (name: string, v: unknown) => {const root=await dataDir();return N.writeText(`${root}/${name}`, JSON.stringify(v));};
 
 export async function loadSettings(): Promise<Settings> {
   const s = {...DEFAULT_SETTINGS, ...((await readJson<Settings>('settings.json')) ?? {})};
@@ -211,6 +215,7 @@ export function updateIndex(index: Index, s: Settings, o: UpdateOptions): Promis
   return next;
 }
 async function updateIndexInternal(index: Index, s: Settings, o: UpdateOptions): Promise<Index> {
+  requireSearchBridge();
   const fresh = !!o.fresh;
   const sd: string[] = (await Promise.resolve(N.storageVolumes?.()).catch(() => null)) ?? [];
   const list: string = (await N.listAll([...ROOTS, ...sd], SKIP_DIRS)) ?? '';

@@ -114,6 +114,18 @@ export async function hasSupernoteLogin(): Promise<boolean> {
 export async function disconnectSupernote(): Promise<void> {
   await DashboardNative.secureClearTodoToken();
 }
+export async function readCachedNativeSupernoteTasks():Promise<NativeTaskResult|null>{
+  try{
+    const token:string=await DashboardNative.secureLoadTodoToken();
+    if(!token)return null;
+    const raw:string=await DashboardNative.readPrivateTodoSnapshot?.(token);
+    if(!raw)return null;
+    const c=JSON.parse(raw);
+    if(c?.v!==1||!Number.isFinite(c.at)||Date.now()-c.at>7*86400000||c.at>Date.now()+60000||!Array.isArray(c.tasks)||typeof c.truncated!=='boolean')return null;
+    if(!c.tasks.every((x:any)=>x&&typeof x.id==='string'&&typeof x.title==='string'&&(x.due===null||typeof x.due==='string')&&typeof x.listId==='string'&&typeof x.detail==='string'))return null;
+    return {tasks:c.tasks,truncated:c.truncated};
+  }catch{return null;}
+}
 export async function readNativeSupernoteTasks(): Promise<NativeTaskResult> {
   const token: string = await DashboardNative.secureLoadTodoToken();
   if (!token) throw new Error('Connect your Supernote Cloud account in Settings to show your native To-do list.');
@@ -132,6 +144,8 @@ export async function readNativeSupernoteTasks(): Promise<NativeTaskResult> {
   }
   const page = String(data.nextPageToken ?? '').trim();
   const truncated = page !== '' && page !== 'null' && page !== 'undefined';
+  // Do not delay painting fresh data for a disk write; encrypted snapshot is only a cache.
+  try{Promise.resolve(DashboardNative.savePrivateTodoSnapshot?.(token,JSON.stringify({v:1,at:Date.now(),tasks,truncated}))).catch(()=>{});}catch{}
   return {tasks,truncated};
 }
 

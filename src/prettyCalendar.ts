@@ -285,13 +285,11 @@ async function internetPermission():Promise<void>{
 export function refreshCalendar():Promise<CalendarResult>{
   if(pending)return pending;
   pending=(async()=>{
-    const last=latest.snapshot;
     let controller:AbortController|null=null;
     let timeout:ReturnType<typeof setTimeout>|undefined;
     try {
-      const source:string=await DashboardNative.secureLoadCalendarUrl();
+      const [source,token]:[string,string]=await Promise.all([DashboardNative.secureLoadCalendarUrl(),DashboardNative.secureLoadCalendarToken()]);
       if(!source)throw new Error('Configure your Pretty Calendar feed URL once in Settings.');
-      const token:string=await DashboardNative.secureLoadCalendarToken();
       await internetPermission();
       controller=new AbortController();
       timeout=setTimeout(()=>controller?.abort(),15000);
@@ -312,6 +310,7 @@ export function refreshCalendar():Promise<CalendarResult>{
     }catch(e:any){
       const error=e?.name==='AbortError'?'Calendar request timed out':
         String(e?.message||'Calendar is unavailable');
+      const last=latest.snapshot;
       return latest={snapshot:last,status:last?'cached':'unavailable',error,lastAttemptAt:Date.now()};
     }finally{if(timeout)clearTimeout(timeout);}
   })().finally(()=>{pending=null;});

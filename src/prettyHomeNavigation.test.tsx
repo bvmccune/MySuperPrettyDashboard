@@ -43,6 +43,7 @@ jest.mock('./recent',()=>({readRecentDetailed:jest.fn(async()=>({
 }))}));
 jest.mock('./prettyCloud',()=>({
   hasSupernoteLogin:jest.fn(async()=>false),
+  readCachedNativeSupernoteTasks:jest.fn(async()=>null),
   readNativeSupernoteTasks:jest.fn(async()=>({tasks:[],truncated:false})),
   updateNativeTodo:jest.fn(async()=>{}),
 }));

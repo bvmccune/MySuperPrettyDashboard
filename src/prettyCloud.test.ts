@@ -1,6 +1,6 @@
-jest.mock('react-native',()=>({NativeModules:{DashboardNative:{secureLoadTodoToken:jest.fn(async()=> 'session')}}}));
+jest.mock('react-native',()=>({NativeModules:{DashboardNative:{secureLoadTodoToken:jest.fn(async()=> 'session'),readPrivateTodoSnapshot:jest.fn(async()=>''),savePrivateTodoSnapshot:jest.fn(async()=>true)}}}));
 jest.mock('sn-plugin-lib',()=>({PluginManager:{hasPermission:jest.fn(async()=>1)}}));
-import {readNativeSupernoteTasks,updateNativeTodo,noteLink,inspectTaskLinkSchema} from './prettyCloud';
+import {readCachedNativeSupernoteTasks,readNativeSupernoteTasks,updateNativeTodo,noteLink,inspectTaskLinkSchema} from './prettyCloud';
 import {resolveTaskNote} from './prettyTaskLink';
 const row={taskId:'one',taskListId:'list',title:'Old',detail:'Keep',dueTime:0,status:'needsAction',completedTime:123,links:[{fileName:'Old.note',fileId:'F123',pageId:'P123',pageNo:3}],reminder:{type:'unchanged'},recurrence:{rule:'unknown'},isDeleted:'N'};
 const ok=(body:unknown)=>Promise.resolve({ok:true,status:200,json:async()=>body});
@@ -77,4 +77,15 @@ it('decodes native Base64 notebook links including nested arrays',()=>{
  expect(noteLink([encoded])).toEqual(expected);
  expect(noteLink(JSON.stringify([encoded]))).toEqual(expected);
  expect(noteLink('%%%')).toBeUndefined();
+});
+
+it('shows only a valid fresh-enough encrypted snapshot before network refresh',async()=>{
+  const {NativeModules}=require('react-native');
+  const n=NativeModules.DashboardNative;
+  n.readPrivateTodoSnapshot.mockResolvedValueOnce(JSON.stringify({v:1,at:Date.now(),tasks:[{id:'1',title:'Fixture',due:null,listId:'l',detail:''}],truncated:false}));
+  expect(await readCachedNativeSupernoteTasks()).toMatchObject({tasks:[{id:'1'}]});
+  expect(n.readPrivateTodoSnapshot).toHaveBeenCalledWith('session');
+  n.readPrivateTodoSnapshot.mockResolvedValueOnce(JSON.stringify({v:1,at:Date.now()-8*86400000,tasks:[],truncated:false}));
+  expect(await readCachedNativeSupernoteTasks()).toBeNull();
+  expect(fetcher).not.toHaveBeenCalled();
 });

@@ -17,7 +17,7 @@ import {launchApp,openNativeSettings,openFile,openFolder,openVerifiedTaskPage} f
 import {readRecentDetailed} from './recent';
 import {dayKey,dueBucket} from './relay';
 import {loadPrettyPrefs,PrettyPrefs,quickIcon} from './prettyPrefs';
-import {readNativeSupernoteTasks,updateNativeTodo,NativeTodo} from './prettyCloud';
+import {readCachedNativeSupernoteTasks,readNativeSupernoteTasks,updateNativeTodo,NativeTodo} from './prettyCloud';
 import {noteStableFileId,taskPageIndex} from './notepage';
 import {resolveTaskNote} from './prettyTaskLink';
 import {
@@ -187,7 +187,11 @@ export function PrettyHome({config,nonce,onSettings}:{
   const [recent,setRecent]=useState<string[]>([]);
   const [tasks,setTasks]=useState<Task[]>([]);
   const [taskError,setTaskError]=useState('');
-  const [taskLoading,setTaskLoading]=useState(false);
+  const [taskLoading,setTaskLoading]=useState(true);
+  const [taskFresh,setTaskFresh]=useState(false);
+  const taskReadPending=useRef(false);
+  const scanPending=useRef(false);
+  const refreshGeneration=useRef(0);
   const [fileInfo,setFileInfo]=useState<Record<string,FileInfo>>({});
   const [createdNotes,setCreatedNotes]=useState<CreatedNote[]>([]);
   const [createdDays,setCreatedDays]=useState<Set<string>>(new Set());
@@ -236,6 +240,9 @@ export function PrettyHome({config,nonce,onSettings}:{
   },[config,nonce]);
 
   const scanCreated=useCallback(async()=>{
+    if(scanPending.current)return;
+    scanPending.current=true;
+    try{
     const queue=[NOTE_ROOT],seen=new Set<string>(),notes:CreatedNote[]=[];
     while(queue.length&&seen.size<250){
       const dir=queue.shift()!;
@@ -255,6 +262,7 @@ export function PrettyHome({config,nonce,onSettings}:{
     notes.sort((a,b)=>b.createdAt-a.createdAt);
     setCreatedNotes(notes);
     setCreatedDays(new Set(notes.map(n=>dateKey(new Date(n.createdAt)))));
+    }finally{scanPending.current=false;}
   },[]);
 
   const refresh=useCallback(()=>{
@@ -262,18 +270,32 @@ export function PrettyHome({config,nonce,onSettings}:{
     setNow(today);
     DashboardNative.getBattery().then(setBattery).catch(()=>{});
     DashboardNative.getNetworkStatus().then(setNetwork).catch(()=>{});
-    refreshCalendar().then(setCalendar).catch(()=>{});
-    readRecentDetailed().then(r=>setRecent(r.paths.filter(p=>FILE_RE.test(p)))).catch(()=>{});
-    scanCreated().catch(()=>{});
-    if(taskMutation.current)return;
+    const refreshId=++refreshGeneration.current;
+    const calendarRead=refreshCalendar().then(setCalendar).catch(()=>{});
+    // Start network and encrypted cache reads ahead of the full recursive note scan.
+    const recentRead=readRecentDetailed().then(r=>setRecent(r.paths.filter(p=>FILE_RE.test(p)))).catch(()=>{});
+    if(taskMutation.current||taskReadPending.current){
+      Promise.allSettled([calendarRead,recentRead]).then(()=>{if(refreshId===refreshGeneration.current&&!taskReadPending.current)scanCreated().catch(()=>{});});
+      return;
+    }
+    taskReadPending.current=true;
     const generation=++taskReadGeneration.current;
-    setTaskLoading(true);
-    readNativeSupernoteTasks().then(result=>{
+    setTaskLoading(true);setTaskFresh(false);
+    let resolved=false;
+    const cached=readCachedNativeSupernoteTasks().then(result=>{
+      if(!resolved&&generation===taskReadGeneration.current&&result){
+        setTasks(result.tasks);
+        setTaskError(result.truncated?'Saved task list is incomplete.':'');
+      }
+    }).catch(()=>{});
+    const fresh=readNativeSupernoteTasks().then(result=>{
+      resolved=true;
       if(generation!==taskReadGeneration.current)return;
-      setTasks(result.tasks);
+      setTasks(result.tasks);setTaskFresh(true);
       setTaskError(result.truncated?'Supernote returned an incomplete task list.':'');
-    }).catch(e=>{if(generation===taskReadGeneration.current){setTasks([]);setTaskError(String(e?.message||'Supernote To-do unavailable'));}})
-      .finally(()=>{if(generation===taskReadGeneration.current)setTaskLoading(false);});
+    }).catch(e=>{if(generation===taskReadGeneration.current){setTaskFresh(false);setTaskError(String(e?.message||'Supernote To-do unavailable'));}})
+      .finally(()=>{taskReadPending.current=false;if(generation===taskReadGeneration.current)setTaskLoading(false);});
+    Promise.allSettled([calendarRead,recentRead,cached,fresh]).then(()=>scanCreated().catch(()=>{}));
   },[scanCreated]);
 
   useEffect(()=>{
@@ -347,7 +369,7 @@ export function PrettyHome({config,nonce,onSettings}:{
   });
   const mutateTask=async(item:Task,change:{complete?:true;title?:string;due?:string|null})=>{
     if(taskMutation.current)return;taskMutation.current=true;++taskReadGeneration.current;setTaskLoading(false);setTaskBusy(true);setMutationError('');
-    try{await updateNativeTodo(item.id,change);const result=await readNativeSupernoteTasks();setTasks(result.tasks);setTaskError(result.truncated?'Supernote returned an incomplete task list.':'');setOverlay(null);}
+    try{await updateNativeTodo(item.id,change);const result=await readNativeSupernoteTasks();setTasks(result.tasks);setTaskFresh(true);setTaskError(result.truncated?'Supernote returned an incomplete task list.':'');setOverlay(null);}
     catch(e:any){setMutationError(String(e?.message??e));}finally{taskMutation.current=false;setTaskBusy(false);}
   };
   const editTask=(item:Task)=>{setDatePickerOpen(false);setEditingTask(item);setEditTitle(item.title);setEditDue(item.due??'');setMutationError('');setOverlay('task-edit');};
@@ -401,10 +423,10 @@ export function PrettyHome({config,nonce,onSettings}:{
   const rowTask=(item:Task,i:number)=>{
     const overdue=dueBucket(item.due,now)==='overdue';
     return <View key={item.id+i} style={{minHeight:rowMin,paddingVertical:DESIGN.rowPadY*s,flexShrink:0,flexDirection:'row',alignItems:'center',paddingHorizontal:DESIGN.rowPadX*s,backgroundColor:i%2===0?LIGHT_GRAY:PAPER,...listRule}}>
-      <DottedRule scale={s}/><TouchableOpacity disabled={taskBusy||taskLoading} accessibilityLabel={'Complete '+item.title} onPress={()=>mutateTask(item,{complete:true})} style={{padding:3*s}}>
+      <DottedRule scale={s}/><TouchableOpacity disabled={taskBusy||taskLoading||!taskFresh} accessibilityLabel={'Complete '+item.title} onPress={()=>mutateTask(item,{complete:true})} style={{padding:3*s}}>
         <Glyph name="check-circle" size={25*s}/>
       </TouchableOpacity>
-      <TouchableOpacity disabled={taskBusy||taskLoading} delayLongPress={LONG_PRESS_MS} onLongPress={()=>editTask(item)} accessibilityLabel={'Open task '+item.title+'; long press to edit'} style={{flex:1,minWidth:0,marginLeft:4*s,marginRight:5*s}}>
+      <TouchableOpacity disabled={taskBusy||taskLoading||!taskFresh} delayLongPress={LONG_PRESS_MS} onLongPress={()=>editTask(item)} accessibilityLabel={'Open task '+item.title+'; long press to edit'} style={{flex:1,minWidth:0,marginLeft:4*s,marginRight:5*s}}>
         <Txt size={body} weight={500} lines={3} style={{lineHeight:rowLine}}>{item.title}</Txt>
       </TouchableOpacity>
       <View testID="task-due-column" style={{width:DESIGN.taskDueWidth*s,alignItems:'flex-end',flexShrink:0}}>
@@ -416,7 +438,7 @@ export function PrettyHome({config,nonce,onSettings}:{
         </>}
       </View>
       <View testID="task-note-column" style={{width:DESIGN.taskNoteWidth*s,alignItems:'center',justifyContent:'center',flexShrink:0}}>
-        {!!item.link&&<TouchableOpacity disabled={taskBusy} accessibilityRole="button" accessibilityLabel={'Open linked note for '+item.title} onPress={()=>openTaskNote(item)} style={{padding:4*s}}><Glyph name="task-notebook" size={22*s}/></TouchableOpacity>}
+        {!!item.link&&<TouchableOpacity disabled={taskBusy||!taskFresh} accessibilityRole="button" accessibilityLabel={'Open linked note for '+item.title} onPress={()=>openTaskNote(item)} style={{padding:4*s}}><Glyph name="task-notebook" size={22*s}/></TouchableOpacity>}
       </View>
     </View>;
   };
@@ -514,15 +536,16 @@ export function PrettyHome({config,nonce,onSettings}:{
                 setAgendaStart(selectedDay);setAgendaVisit(v=>v+1);setOverlay('agenda');
               }}/>}
             onEvent={event=>openEvent(event)}
-            empty={!calendar.snapshot?<TouchableOpacity onPress={onSettings}>
+            empty={!calendar.snapshot?(calendar.status==='loading'?<Txt size={body} muted>Loading calendar…</Txt>:<TouchableOpacity onPress={onSettings}>
               <Txt size={body} muted>Connect the existing calendar feed in Settings.</Txt>
-            </TouchableOpacity>:<Txt size={body} muted>{calendar.status==='cached'?'No events in saved snapshot.':'No events in current feed for this day.'}</Txt>}/>
+            </TouchableOpacity>):<Txt size={body} muted>{calendar.status==='cached'?'No events in saved snapshot.':'No events in current feed for this day.'}</Txt>}/>
         </View>
         <View style={[styles.splitter,{marginHorizontal:7*s,marginVertical:9*s}]}/>
         <View style={[styles.cell,{paddingLeft:4*s}]}>
           <SectionTitle icon="plants" label="To-do" scale={s} actionLabel="View all"
             action={()=>launchApp(APPS.todo)}/>
           {!!mutationError&&overlay!=='task-edit'&&<Txt size={secondary}>{mutationError}</Txt>}
+          {!taskFresh&&tasks.length>0&&<Txt size={secondary} muted>{taskLoading?'Saved tasks · updating…':'Saved tasks · refresh required'}</Txt>}
           {!!taskError&&tasks.length>0&&<Txt size={secondary}>{taskError}</Txt>}
           <PrettyFitList key={'tasks:'+fitKey} items={activeTasks}
             keyOf={(item,i)=>item.id+':'+i+':'+item.title+':'+item.due}
@@ -582,7 +605,7 @@ export function PrettyHome({config,nonce,onSettings}:{
     <Modal transparent={false} animationType="none" visible={overlay!==null}
       onRequestClose={()=>{if(overlay==='quick-edit'){quickBack.current?.();return;}if(!taskBusy){if(datePickerOpen)setDatePickerOpen(false);else setOverlay(overlay==='event'&&returnToAgenda?'agenda':null);}}}>
       <View style={styles.screen}>
-          {overlay==='recent'?<PrettyRecentPages day={selectedDay} onDay={setSelectedDay} onClose={()=>setOverlay(null)} opened={recent} onOpen={(path,page)=>{setOverlay(null);openFile(path,page);}}/>:overlay==='search'?<SearchScreen initialQuery={searchQuery} onClose={()=>setOverlay(null)} onBack={()=>setOverlay(null)} onNativeSearch={nativeSearch}
+          {overlay==='recent'?<PrettyRecentPages day={selectedDay} onDay={setSelectedDay} onClose={()=>setOverlay(null)} opened={recent} bodySize={body} secondarySize={secondary} scale={s} openedRows={recent.filter(p=>!notes.some(n=>n.path===p)).map((p,i)=>rowFile(p,i,fileInfo[p]?.mtime))} createdRows={notes.map(rowNote)} onOpen={(path,page)=>{setOverlay(null);openFile(path,page);}}/>:overlay==='search'?<SearchScreen initialQuery={searchQuery} onClose={()=>setOverlay(null)} onBack={()=>setOverlay(null)} onNativeSearch={nativeSearch}
             openFile={(path,page)=>{setOverlay(null);openFile(path,page);}} openFolder={path=>{setOverlay(null);openFolder(path);}}
             openDocument={path=>{setOverlay(null);openFile(path);}}
             version={BUILD_LABEL} credit="Based on SuperSearch by weedwhitesandwine · MIT license"/>:overlay==='quick-edit'?<PrettyQuickEditor prefs={prefs} initialIndex={quickEditIndex} onBackHandler={setQuickBackHandler} onSaved={next=>{setPrefs(next);setOverlay(null);}} onClose={()=>setOverlay(null)}/>:overlay==='task-link-help'&&linkFailure?<>
