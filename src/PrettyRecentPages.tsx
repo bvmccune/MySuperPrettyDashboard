@@ -1,72 +1,59 @@
-/** Date-aware Recent notes. Read-only notebook navigation; share SuperSearch index. */
-import React,{useEffect,useMemo,useState} from 'react';
+/** Recent notes: three distinct sources and native Pages-style gallery. */
+import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {Image,NativeModules,ScrollView,Text,TouchableOpacity,View,useWindowDimensions} from 'react-native';
-import {PluginFileAPI,PluginManager} from 'sn-plugin-lib';
-import {PrettyScreenHeader,SCREEN_FONT} from './PrettyScreen';
+import {PluginManager} from 'sn-plugin-lib';
+import {PrettyScreenHeader,PrettyDateNav,PrettyNavArrow} from './PrettyScreen';
 import {dashboardFont,DESIGN} from './prettyDesign';
 import {DottedRule,HeavyRule} from './PrettyDivider';
-import {addDays,longDay} from './supersearch/dates';
-import {loadIndex,loadSettings,updateIndex,unwrap,stem,Index,requireSearchBridge} from './supersearch/engine';
-import {ActivityPage,pagesOnDay} from './recentPageActivity';
+import {addDays,longDay,keyOf} from './supersearch/dates';
+import {loadIndex,loadSettings,updateIndex,stem,Index,requireSearchBridge} from './supersearch/engine';
+import {ActivityPage,newPagesOnDay} from './recentPageActivity';
+import {Preview,renderPagePreview} from './prettyPagePreview';
 const N=NativeModules.SuperSearchNative;
 type ViewMode='list'|'grid';
-type Preview={ink:string;template?:string};
-const FONT=SCREEN_FONT;
-const label={fontFamily:dashboardFont(500),color:'#000',fontSize:22} as const;
-const small={fontFamily:dashboardFont(500),color:'#555',fontSize:17} as const;
+type Category='opened'|'notes'|'pages';
 const modePath=async()=>`${await N.dataDir()}/recent-view.json`;
-let previewQueue:Promise<unknown>=Promise.resolve();
-async function renderPreview(row:ActivityPage,alive:()=>boolean):Promise<Preview|null>{
-  const work=previewQueue.catch(()=>{}).then(async()=>{
-    if(!alive())return null;
-    try{
-      const page=row.page-1;
-      const p=await N.thumbnailPaths(row.path,page);
-      const api=PluginFileAPI as any;
-      if(!p.hasInk){
-        const result=unwrap<boolean>(await api.generateNotePng({notePath:row.path,page,times:1,pngPath:p.ink,type:0}));
-        if(result!==true)return null;
-      }
-      if(!alive())return null;
-      let template=p.hasTemplate;
-      if(!template){
-        try{template=unwrap<boolean>(await api.generateNoteTemplatePng(row.path,page,p.template))===true;}catch{}
-      }
-      return {ink:'file://'+p.ink,...(template?{template:'file://'+p.template}:{})};
-    }catch{return null;}
-  });
-  previewQueue=work;
-  return work;
-}
-function Tile({row,onOpen,width}:{row:ActivityPage;onOpen:()=>void;width:number}){
+const ICONS={opened:require('../assets/pretty/notebook.png'),notes:require('../assets/pretty/recent.png'),pages:require('../assets/pretty/page.png')};
+function Tile({row,onOpen,width,previewWidth,scale,visit}:{row:ActivityPage;onOpen:()=>void;width:number;previewWidth:number;scale:number;visit:number}){
   const [preview,setPreview]=useState<Preview|null>(null);
-  const [loading,setLoading]=useState(true);
-  useEffect(()=>{let live=true;setLoading(true);setPreview(null);renderPreview(row,()=>live).then(p=>{if(live){setPreview(p);setLoading(false);}});return()=>{live=false;};},[row.path,row.page,row.mtime]);
-  return <TouchableOpacity accessibilityRole="button" accessibilityLabel={'Open '+stem(row.path)+' page '+row.page} onPress={onOpen} style={{width,marginBottom:12,alignItems:'center'}}>
-    <View style={{width:'100%',aspectRatio:3/4,borderWidth:1,borderColor:'#777',backgroundColor:'#fff',justifyContent:'center',alignItems:'center'}}>
+  const [message,setMessage]=useState('Loading…');
+  useEffect(()=>{let live=true;setMessage('Loading…');setPreview(null);
+    renderPagePreview(row,()=>live).then(p=>{if(live){setPreview(p);setMessage(p?'':'Preview unavailable');}}).catch(e=>{if(live)setMessage(e instanceof Error?e.message:'Preview unavailable');});
+    return()=>{live=false;};
+  },[row.path,row.page,row.mtime,visit]);
+  const meta={fontFamily:dashboardFont(500),fontSize:DESIGN.secondary*scale,color:'#000',textAlign:'center' as const};
+  return <TouchableOpacity accessibilityRole="button" accessibilityLabel={'Open '+stem(row.path)+' page '+row.page} onPress={onOpen} style={{width,alignItems:'center',marginBottom:10*scale}}>
+    <View style={{width:previewWidth,aspectRatio:3/4,borderWidth:.8,borderColor:'#777',backgroundColor:'#fff',justifyContent:'center',alignItems:'center'}}>
       {preview?.template&&<Image source={{uri:preview.template}} resizeMode="contain" style={{position:'absolute',width:'100%',height:'100%'}}/>}
-      {preview?<Image source={{uri:preview.ink}} resizeMode="contain" onError={()=>setPreview(null)} style={{position:'absolute',width:'100%',height:'100%'}}/>:<Text style={small}>{loading?'Loading…':'Preview unavailable'}</Text>}
-      {row.starred&&<Text style={{...label,position:'absolute',right:5,top:3}}>☆</Text>}
+      {preview?<Image source={{uri:preview.ink}} resizeMode="contain" fadeDuration={0} onError={()=>{setPreview(null);setMessage('Image display failed');}} style={{position:'absolute',width:'100%',height:'100%'}}/>:<Text style={meta}>{message}</Text>}
     </View>
-    <Text style={label}>{row.page}</Text><Text numberOfLines={1} style={{...small,maxWidth:width}}>{stem(row.path)}</Text>
-    <Text style={{...small,fontSize:12}}>{row.reason}</Text>
+    <Text style={{...meta,fontSize:16*scale,marginTop:6*scale}}>Page {row.page}</Text>
+    <Text numberOfLines={1} style={{...meta,maxWidth:width-8*scale}}>{stem(row.path)}</Text>
   </TouchableOpacity>;
 }
-export function PrettyRecentPages({day,onDay,onClose,onOpen,opened,bodySize,secondarySize,scale,openedRows,createdRows}:{day:string;onDay:(day:string)=>void;onClose:()=>void;onOpen:(path:string,page:number)=>void;opened:string[];bodySize:number;secondarySize:number;scale:number;openedRows:React.ReactNode;createdRows:React.ReactNode}){
+export function PrettyRecentPages({day,onDay,onClose,onOpen,opened,recentMode,bodySize,secondarySize,scale,openedRows,createdRows,createdCount}:{day:string;onDay:(day:string)=>void;onClose:()=>void;onOpen:(path:string,page:number)=>void;opened:string[];recentMode:'opened'|'modified';bodySize:number;secondarySize:number;scale:number;openedRows:React.ReactNode;createdRows:React.ReactNode;createdCount:number}){
   const {width,height}=useWindowDimensions();
   const [index,setIndex]=useState<Index|null>(null);
+  const [category,setCategory]=useState<Category>('opened');
   const [mode,setMode]=useState<ViewMode>('list');
   const [page,setPage]=useState(0);
-  const [progress,setProgress]=useState('Reading notebook pages…');
+  const [progress,setProgress]=useState('');
   const [error,setError]=useState('');
   const [preferenceError,setPreferenceError]=useState('');
-  const rowText={fontFamily:dashboardFont(500),fontSize:bodySize,color:'#000'} as const;
-  const rowMeta={fontFamily:dashboardFont(500),fontSize:secondarySize,color:'#000'} as const;
   const [visit,setVisit]=useState(0);
+  const userChanged=useRef(false);
+  const rowText={fontFamily:dashboardFont(500),fontSize:bodySize,color:'#000',includeFontPadding:false} as const;
+  const rowMeta={fontFamily:dashboardFont(500),fontSize:secondarySize,color:'#000',includeFontPadding:false} as const;
   useEffect(()=>{let live=true;(async()=>{
-    try{const value=await N.readText(await modePath());if(live&&(value==='grid'||value==='list'))setMode(value);}catch{}
+    try{
+      const raw=await N.readText(await modePath());
+      if(!live||userChanged.current)return;
+      if(raw==='grid'||raw==='list'){setMode(raw);if(raw==='grid')setCategory('pages');return;}
+      const p=JSON.parse(raw??'null');
+      if(p&&['opened','notes','pages'].includes(p.category)&&['list','grid'].includes(p.mode)){setCategory(p.category);setMode(p.mode);}
+    }catch{}
   })();return()=>{live=false;};},[]);
-  useEffect(()=>{let live=true;setError('');setProgress('Reading notebook pages…');(async()=>{
+  useEffect(()=>{if(category!=='pages')return;let live=true;setError('');setProgress('Reading notebook pages…');(async()=>{
     try{
       requireSearchBridge();
       const perm='plugin.permission.FILE:READ';
@@ -82,34 +69,62 @@ export function PrettyRecentPages({day,onDay,onClose,onOpen,opened,bodySize,seco
       const result=await updateIndex(old,{...settings,pdfInk:false},{isCancelled:()=>!live,onReady:i=>{if(live)setIndex(i);},onProgress:(what,done,total)=>{if(live)setProgress(total?what+' '+done+'/'+total:'');}});
       if(live){setIndex(result);setProgress('');}
     }catch(e:any){if(live){setError(e?.message==='Search engine unavailable in this build.'?e.message:'Could not index notebook activity. Refresh to retry.');setProgress('');}}
-  })();return()=>{live=false;};},[visit]);
-  const rows=useMemo(()=>pagesOnDay(index,day),[index,day]);
-  const columns=3,tileWidth=(width-64)/columns;
-  const perPage=height>tileWidth*8/3+200?6:3;
-  const total=Math.max(1,Math.ceil(rows.length/perPage));
-  const shown=Math.min(page,total-1);
-  const visible=rows.slice(shown*perPage,(shown+1)*perPage);
-  const switchMode=(next:ViewMode)=>{setMode(next);setPage(0);setPreferenceError('');modePath().then(path=>N.writeText(path,next)).catch(()=>setPreferenceError('Could not save view preference.'));};
+  })();return()=>{live=false;};},[visit,category]);
+
+  const rows=useMemo(()=>newPagesOnDay(index,day),[index,day]);
+  const gutter=15*scale,cellWidth=(width-2*gutter)/3;
+  const [gridHeight,setGridHeight]=useState(Math.max(200,height-250*scale));
+  const previewWidth=Math.max(36,Math.min(cellWidth*.64,(gridHeight/3-48*scale)*.75));
+  const total=Math.max(1,Math.ceil(rows.length/9)),shown=Math.min(page,total-1);
+  const visible=rows.slice(shown*9,(shown+1)*9);
+  const save=(c:Category,m:ViewMode)=>{userChanged.current=true;setCategory(c);setMode(m);setPage(0);setPreferenceError('');
+    modePath().then(path=>N.writeText(path,JSON.stringify({category:c,mode:m}))).catch(()=>setPreferenceError('Could not save view preference.'));
+  };
   const chooseDay=(delta:number)=>{onDay(addDays(day,delta));setPage(0);};
-  const button=(text:string,action:()=>void,active=false,disabled=false,accessibilityLabel=text)=><TouchableOpacity accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={{disabled,selected:active}} disabled={disabled} onPress={action} style={{minWidth:48,minHeight:44,justifyContent:'center',alignItems:'center',paddingHorizontal:10,borderWidth:1,borderColor:'#000',backgroundColor:active?'#000':'#fff',opacity:disabled?.35:1}}><Text style={{...label,color:active?'#fff':'#000'}}>{text}</Text></TouchableOpacity>;
+  const filters:{key:Category;name:string}[]=[{key:'opened',name:recentMode==='modified'?'Modified':'Opened'},{key:'notes',name:'New notes'},{key:'pages',name:'New pages'}];
+  const count=category==='opened'?opened.length:category==='notes'?createdCount:rows.length;
   return <View style={{flex:1,backgroundColor:'#fff'}}>
-    <PrettyScreenHeader title="Recent notes" left={{label:'Close',onPress:onClose}} right={{label:'Refresh',onPress:()=>setVisit(v=>v+1)}}/>
-    <View style={{paddingHorizontal:18,paddingVertical:12,flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}>
-      {button('‹',()=>chooseDay(-1),false,false,'Previous day')}
-      <View style={{flex:1,alignItems:'center'}}><Text style={{...label,fontSize:21,fontWeight:'600'}}>{longDay(day)}</Text><Text style={small}>{error?'Activity unavailable':!index?'Reading activity…':rows.length+' pages · '+new Set(rows.map(r=>r.path)).size+' notebooks'}</Text></View>
-      {button('›',()=>chooseDay(1),false,false,'Next day')}
+    <PrettyScreenHeader title="Recent notes" left={{label:'Close',onPress:onClose}} right={category==='pages'?{label:'Refresh',onPress:()=>setVisit(v=>v+1)}:undefined}/>
+    <View style={{paddingHorizontal:gutter,paddingTop:10*scale}}>
+      <View style={{flexDirection:'row',marginBottom:10*scale}}>
+        {filters.map(f=><TouchableOpacity key={f.key} accessibilityRole="button" accessibilityLabel={f.name} accessibilityState={{selected:category===f.key}} onPress={()=>save(f.key,mode)} style={{flex:1,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:5*scale,paddingVertical:8*scale,borderWidth:1,borderColor:'#111',backgroundColor:category===f.key?'#111':'#fff'}}>
+          <Image source={ICONS[f.key]} resizeMode="contain" style={{width:24*scale,height:24*scale,tintColor:category===f.key?'#fff':'#111'}}/><Text style={{...rowText,color:category===f.key?'#fff':'#111'}}>{f.name}</Text>
+        </TouchableOpacity>)}
+      </View>
+      {category!=='opened'&&<PrettyDateNav title={longDay(day)} scale={scale} previousLabel="Previous day" nextLabel="Next day" previous={()=>chooseDay(-1)} next={()=>chooseDay(1)} today={()=>{onDay(keyOf(new Date()));setPage(0);}}/>}
+      <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingBottom:8*scale}}>
+        <Text style={rowMeta}>{category==='pages'&&error?'Activity unavailable':category==='pages'&&!index?'Reading activity…':count+' '+(category==='pages'?'pages':category==='notes'?'notebooks':'files')+(category==='opened'?' · all dates':'')}</Text>
+        {category==='pages'&&<View style={{flexDirection:'row',gap:4*scale}}>
+          {(['list','grid'] as const).map(m=><TouchableOpacity key={m} accessibilityRole="button" accessibilityLabel={m==='list'?'List view':'Page view'} accessibilityState={{selected:mode===m}} onPress={()=>save(category,m)} style={{paddingHorizontal:12*scale,paddingVertical:7*scale,borderWidth:1,borderColor:'#111',backgroundColor:mode===m?'#111':'#fff'}}>
+            <View style={{width:20*scale,height:20*scale,justifyContent:'space-between'}}>{Array.from({length:3},(_,i)=><View key={i} style={{flexDirection:'row',justifyContent:'space-between'}}>{Array.from({length:m==='grid'?3:1},(_,j)=><View key={j} style={{width:(m==='grid'?5:20)*scale,height:(m==='grid'?5:2)*scale,backgroundColor:mode===m?'#fff':'#111'}}/>)}</View>)}</View>
+          </TouchableOpacity>)}
+        </View>}
+      </View>
+      {category==='opened'&&recentMode==='modified'&&<Text style={{...rowMeta,marginBottom:6*scale}}>Open history unavailable; showing recently modified files.</Text>}
+      {category==='pages'&&!!progress&&<Text style={rowMeta}>{progress}</Text>}{category==='pages'&&!!error&&<Text style={rowMeta}>{error}</Text>}{!!preferenceError&&<Text style={rowMeta}>{preferenceError}</Text>}
+      <HeavyRule scale={scale}/>
     </View>
-    <View style={{paddingHorizontal:18,flexDirection:'row',justifyContent:'flex-end',gap:4}}>{button('☰',()=>switchMode('list'),mode==='list',false,'List view')}{button('▦',()=>switchMode('grid'),mode==='grid',false,'Page view')}</View>
-    {!!progress&&<Text style={{...small,paddingHorizontal:18}}>{progress}</Text>}{!!error&&<Text style={{...small,paddingHorizontal:18}}>{error}</Text>}{!!preferenceError&&<Text style={{...small,paddingHorizontal:18}}>{preferenceError}</Text>}
-    <ScrollView style={{flex:1}} contentContainerStyle={{padding:18}}>
-      {!rows.length&&!progress&&!error&&<Text style={small}>No saved page activity for this date.</Text>}
-      {mode==='grid'?<View style={{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between'}}>{visible.map(row=><Tile key={row.path+':'+row.page+':'+row.mtime} row={row} width={tileWidth} onOpen={()=>onOpen(row.path,row.page)}/>)}</View>:rows.map(row=><TouchableOpacity key={row.path+':'+row.page} accessibilityRole="button" accessibilityLabel={'Open '+stem(row.path)+' page '+row.page} onPress={()=>onOpen(row.path,row.page)} style={{position:'relative',minHeight:DESIGN.rowMin*scale,paddingVertical:DESIGN.rowPadY*scale,paddingHorizontal:4*scale,flexDirection:'row',alignItems:'center'}}>
-        <DottedRule scale={scale}/><Image source={require('../assets/pretty/notebook.png')} resizeMode="contain" style={{width:24*scale,height:24*scale}}/>
-        <View style={{flex:1,minWidth:0,marginHorizontal:DESIGN.iconGap*scale}}><Text style={rowText}>{stem(row.path)}{row.starred?' ☆':''}</Text><Text style={rowMeta}>Page {row.page} · {row.reason}</Text></View><Text style={rowMeta}>{new Date(row.at).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}).toLowerCase()}</Text></TouchableOpacity>)}
-      {mode==='list'&&!rows.length&&createdRows}
-      {mode==='list'&&opened.length>0&&<View style={{marginTop:rows.length?12:4}}><HeavyRule scale={scale}/><Text style={{...rowMeta,marginVertical:8*scale}}>Recently opened · all dates</Text>{openedRows}</View>}
-      <Text style={{...rowMeta,color:'#555',marginTop:12}}>Standard notebooks may show added dates only.</Text>
-    </ScrollView>
-    {mode==='grid'&&<View style={{flexDirection:'row',justifyContent:'center',alignItems:'center',gap:18,padding:10}}>{button('‹',()=>setPage(shown-1),false,shown===0,'Previous page group')}<Text style={label}>{shown+1} / {total}</Text>{button('›',()=>setPage(shown+1),false,shown>=total-1,'Next page group')}</View>}
+    {category==='pages'&&mode==='grid'?<>
+      <View onLayout={e=>setGridHeight(e.nativeEvent.layout.height)} style={{flex:1,paddingHorizontal:gutter,paddingTop:8*scale}}>
+        <ScrollView contentContainerStyle={{flexDirection:'row',flexWrap:'wrap',alignContent:'flex-start'}}>
+          {visible.map(row=><Tile key={row.path+':'+row.page+':'+row.mtime} row={row} width={cellWidth} previewWidth={previewWidth} scale={scale} visit={visit} onOpen={()=>onOpen(row.path,row.page)}/>)}
+          {!rows.length&&!progress&&!error&&<Text style={rowText}>No new pages on this date.</Text>}
+        </ScrollView>
+      </View>
+      <HeavyRule scale={scale}/>
+      <View style={{flexDirection:'row',justifyContent:'center',alignItems:'center',gap:14*scale,paddingVertical:10*scale}}>
+        <PrettyNavArrow label="First page group" scale={scale} edge disabled={shown===0} onPress={()=>setPage(0)}/>
+        <PrettyNavArrow label="Previous page group" scale={scale} disabled={shown===0} onPress={()=>setPage(shown-1)}/>
+        <Text style={rowText}>{shown+1} / {total}</Text>
+        <PrettyNavArrow label="Next page group" scale={scale} forward disabled={shown>=total-1} onPress={()=>setPage(shown+1)}/>
+        <PrettyNavArrow label="Last page group" scale={scale} forward edge disabled={shown>=total-1} onPress={()=>setPage(total-1)}/>
+      </View>
+    </>:<ScrollView style={{flex:1}} contentContainerStyle={{paddingHorizontal:gutter}}>
+      {category==='opened'?openedRows:category==='notes'?createdRows:rows.map(row=><TouchableOpacity key={row.path+':'+row.page} accessibilityRole="button" accessibilityLabel={'Open '+stem(row.path)+' page '+row.page} onPress={()=>onOpen(row.path,row.page)} style={{position:'relative',minHeight:DESIGN.rowMin*scale,paddingVertical:DESIGN.rowPadY*scale,paddingHorizontal:4*scale,flexDirection:'row',alignItems:'center'}}>
+        <DottedRule scale={scale}/><Image source={ICONS.pages} resizeMode="contain" style={{width:24*scale,height:24*scale}}/>
+        <View style={{flex:1,minWidth:0,marginHorizontal:DESIGN.iconGap*scale}}><Text style={rowText}>{stem(row.path)}</Text><Text style={rowMeta}>Page {row.page}</Text></View><Text style={rowMeta}>{new Date(row.at).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}).toLowerCase()}</Text>
+      </TouchableOpacity>)}
+      {!count&&!(category==='pages'&&(progress||error))&&<Text style={{...rowText,paddingVertical:12*scale}}>{category==='opened'?'No recent files.':category==='notes'?'No new notebooks on this date.':'No new pages on this date.'}</Text>}
+    </ScrollView>}
   </View>;
 }
