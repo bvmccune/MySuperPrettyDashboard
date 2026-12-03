@@ -160,6 +160,8 @@ it('shows native-style New Note controls and passes selected orientation and tem
   expect(templateLabel('style_arabic_line_ruling')).toBe('Arabic lined ruling');
   expect(touch('Cancel')).toBeTruthy();
   expect(touch('Create')).toBeTruthy();
+  await act(async()=>{touch('Clear notebook name').props.onPress();});
+  expect(app!.root.findAllByType('TextInput' as any).find(n=>n.props.accessibilityLabel==='Notebook name')!.props.value).toBe('');
   await act(async()=>{touch('View All ›').props.onPress();});
   await act(async()=>{touch('5 mm grid').props.onPress();});
   await act(async()=>{touch('Horizontal').props.onPress();});
@@ -332,6 +334,8 @@ it('submits a dashboard query to enhanced search and long press opens native sea
   const result=app!.root.findByType('SearchScreen' as any);
   expect(result.props.initialQuery).toBe('configuration');
   await act(async()=>{result.props.onBack();});
+  expect(app!.root.findAllByType('TextInput' as any).find(n=>n.props.accessibilityLabel==='Search query')!.props.value).toBe('');
+  expect(search.props.delayLongPress).toBe(200);
   await act(async()=>{search.props.onLongPress();});
   expect(launchApp).toHaveBeenCalledWith('com.ratta.search/com.ratta.search.MainActivity');
 });

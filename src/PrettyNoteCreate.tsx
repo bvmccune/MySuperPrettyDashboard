@@ -3,7 +3,7 @@
  * Supernote SDK exposes createNote, not a "show native new-note dialog" API).
  * It uses documented getNoteSystemTemplates and createNote calls.
  */
-import React,{useEffect,useState} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
 import {NativeModules,ScrollView,Text,TextInput,TouchableOpacity,View} from 'react-native';
 import {PluginCommAPI,PluginFileAPI} from 'sn-plugin-lib';
 import {openFile} from './open';
@@ -71,6 +71,7 @@ function TemplatePreview({kind,portrait}:{kind:string;portrait:boolean}){
 }
 export function PrettyNoteCreate({onClose}:{onClose:()=>void}):React.JSX.Element{
   const [name,setName]=useState(()=>defaultNoteName());
+  const nameInput=useRef<TextInput>(null);
   const [mode,setMode]=useState<0|1>(1);
   const [portrait,setPortrait]=useState(true);
   const [viewAll,setViewAll]=useState(false);
@@ -128,7 +129,7 @@ export function PrettyNoteCreate({onClose}:{onClose:()=>void}):React.JSX.Element
     finally{setBusy(false);}
   };
   const text=(size:number,weight:'400'|'600'='400')=>({fontFamily:FONT,fontSize:size,fontWeight:weight,color:'#000'} as const);
-  const preferred=['white','list_format','arabic_line_ruling','task_list'];
+  const preferred=['white','task_list','list_format','arabic_line_ruling'];
   const first=preferred.map(key=>templates.find(t=>templateKey(t.name)===key)).filter((t):t is Template=>!!t);
   const chosen=templates.find(t=>t.vUri===selected);
   const featured=[...first,...templates.filter(t=>!first.includes(t))].slice(0,4);
@@ -152,9 +153,13 @@ export function PrettyNoteCreate({onClose}:{onClose:()=>void}):React.JSX.Element
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:24,paddingBottom:30}}>
       {!viewAll&&<>
         <Text style={text(22,'600')}>Name</Text>
-        <TextInput accessibilityLabel="Notebook name" value={name} onChangeText={setName} placeholder="Enter a notebook name"
-          autoCorrect={false} maxLength={110} style={{fontFamily:FONT,fontSize:SCREEN_BODY,
-            paddingHorizontal:14,paddingVertical:12,borderWidth:1,borderColor:'#777',color:'#000',marginTop:10}}/>
+        <View style={{flexDirection:'row',alignItems:'center',borderWidth:1,borderColor:'#777',marginTop:10}}>
+          <TextInput ref={nameInput} accessibilityLabel="Notebook name" value={name} onChangeText={setName} placeholder="Enter a notebook name"
+            autoCorrect={false} maxLength={110} style={{flex:1,minWidth:0,fontFamily:FONT,fontSize:SCREEN_BODY,paddingHorizontal:14,paddingVertical:12,color:'#000'}}/>
+          {!!name&&<TouchableOpacity accessibilityRole="button" accessibilityLabel="Clear notebook name" disabled={busy} onPress={()=>{setName('');nameInput.current?.focus();}} style={{width:52,height:48,alignItems:'center',justifyContent:'center'}}>
+            <View style={{width:25,height:25,borderWidth:1.5,borderColor:'#111',borderRadius:13,alignItems:'center',justifyContent:'center'}}><Text style={{fontFamily:FONT,fontSize:20,lineHeight:23,color:'#111',includeFontPadding:false}}>×</Text></View>
+          </TouchableOpacity>}
+        </View>
         <Rule/>
         <Text style={text(22,'600')}>Type</Text>
         <Radio text="Standard" selected={mode===0} onPress={()=>setMode(0)}/>
