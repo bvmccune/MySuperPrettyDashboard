@@ -82,9 +82,11 @@ it('decodes native Base64 notebook links including nested arrays',()=>{
 it('shows only a valid fresh-enough encrypted snapshot before network refresh',async()=>{
   const {NativeModules}=require('react-native');
   const n=NativeModules.DashboardNative;
+  n.secureLoadTodoToken.mockResolvedValueOnce('snapshot-session');
   n.readPrivateTodoSnapshot.mockResolvedValueOnce(JSON.stringify({v:1,at:Date.now(),tasks:[{id:'1',title:'Fixture',due:null,listId:'l',detail:''}],truncated:false}));
   expect(await readCachedNativeSupernoteTasks()).toMatchObject({tasks:[{id:'1'}]});
-  expect(n.readPrivateTodoSnapshot).toHaveBeenCalledWith('session');
+  expect(n.readPrivateTodoSnapshot).toHaveBeenCalledWith('snapshot-session');
+  n.secureLoadTodoToken.mockResolvedValueOnce('snapshot-session');
   n.readPrivateTodoSnapshot.mockResolvedValueOnce(JSON.stringify({v:1,at:Date.now()-8*86400000,tasks:[],truncated:false}));
   expect(await readCachedNativeSupernoteTasks()).toBeNull();
   expect(fetcher).not.toHaveBeenCalled();
