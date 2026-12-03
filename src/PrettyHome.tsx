@@ -27,7 +27,8 @@ import {
 } from './prettyCalendar';
 import {AgendaRow,Conflict,HomeAgendaList,hasTimeConflict} from './PrettyAgenda';
 import {PrettyNoteCreate} from './PrettyNoteCreate';
-import {PrettyScreenHeader} from './PrettyScreen';
+import {PrettyScreenHeader,PrettyDateNav} from './PrettyScreen';
+import {ready} from './perf';
 import {PrettyFitList} from './PrettyFitList';
 import {quickRows,hiddenQuickPins} from './prettyQuickLayout';
 import {DESIGN,dashboardFont,DashboardWeight,LONG_PRESS_MS} from './prettyDesign';
@@ -185,6 +186,7 @@ export function PrettyHome({config,nonce,onSettings}:{
   const [battery,setBattery]=useState<{level:number;charging:boolean}|null>(null);
   const [network,setNetwork]=useState<{wifi:boolean}|null>(null);
   const [recent,setRecent]=useState<string[]>([]);
+  const [recentMode,setRecentMode]=useState<'opened'|'modified'>('opened');
   const [tasks,setTasks]=useState<Task[]>([]);
   const [taskError,setTaskError]=useState('');
   const [taskLoading,setTaskLoading]=useState(true);
@@ -271,9 +273,10 @@ export function PrettyHome({config,nonce,onSettings}:{
     DashboardNative.getBattery().then(setBattery).catch(()=>{});
     DashboardNative.getNetworkStatus().then(setNetwork).catch(()=>{});
     const refreshId=++refreshGeneration.current;
-    const calendarRead=refreshCalendar().then(setCalendar).catch(()=>{});
+    const started=Date.now();
+    const calendarRead=refreshCalendar().then(value=>{setCalendar(value);ready('calendar refresh',String(Date.now()-started)+'ms');}).catch(()=>{});
     // Start network and encrypted cache reads ahead of the full recursive note scan.
-    const recentRead=readRecentDetailed().then(r=>setRecent(r.paths.filter(p=>FILE_RE.test(p)))).catch(()=>{});
+    const recentRead=readRecentDetailed().then(r=>{setRecentMode(r.mode);const next=r.paths.filter(p=>FILE_RE.test(p));setRecent(old=>old.length===next.length&&old.every((v,i)=>v===next[i])?old:next);}).catch(()=>{});
     if(taskMutation.current||taskReadPending.current){
       Promise.allSettled([calendarRead,recentRead]).then(()=>{if(refreshId===refreshGeneration.current&&!taskReadPending.current)scanCreated().catch(()=>{});});
       return;
@@ -284,14 +287,16 @@ export function PrettyHome({config,nonce,onSettings}:{
     let resolved=false;
     const cached=readCachedNativeSupernoteTasks().then(result=>{
       if(!resolved&&generation===taskReadGeneration.current&&result){
-        setTasks(result.tasks);
+        setTasks(old=>JSON.stringify(old)===JSON.stringify(result.tasks)?old:result.tasks);
+        ready('tasks cached',String(Date.now()-started)+'ms');
         setTaskError(result.truncated?'Saved task list is incomplete.':'');
       }
     }).catch(()=>{});
     const fresh=readNativeSupernoteTasks().then(result=>{
       resolved=true;
       if(generation!==taskReadGeneration.current)return;
-      setTasks(result.tasks);setTaskFresh(true);
+      setTasks(old=>JSON.stringify(old)===JSON.stringify(result.tasks)?old:result.tasks);setTaskFresh(true);
+      ready('tasks live',String(Date.now()-started)+'ms');
       setTaskError(result.truncated?'Supernote returned an incomplete task list.':'');
     }).catch(e=>{if(generation===taskReadGeneration.current){setTaskFresh(false);setTaskError(String(e?.message||'Supernote To-do unavailable'));}})
       .finally(()=>{taskReadPending.current=false;if(generation===taskReadGeneration.current)setTaskLoading(false);});
@@ -605,7 +610,7 @@ export function PrettyHome({config,nonce,onSettings}:{
     <Modal transparent={false} animationType="none" visible={overlay!==null}
       onRequestClose={()=>{if(overlay==='quick-edit'){quickBack.current?.();return;}if(!taskBusy){if(datePickerOpen)setDatePickerOpen(false);else setOverlay(overlay==='event'&&returnToAgenda?'agenda':null);}}}>
       <View style={styles.screen}>
-          {overlay==='recent'?<PrettyRecentPages day={selectedDay} onDay={setSelectedDay} onClose={()=>setOverlay(null)} opened={recent} bodySize={body} secondarySize={secondary} scale={s} openedRows={recent.filter(p=>!notes.some(n=>n.path===p)).map((p,i)=>rowFile(p,i,fileInfo[p]?.mtime))} createdRows={notes.map(rowNote)} onOpen={(path,page)=>{setOverlay(null);openFile(path,page);}}/>:overlay==='search'?<SearchScreen initialQuery={searchQuery} onClose={()=>setOverlay(null)} onBack={()=>setOverlay(null)} onNativeSearch={nativeSearch}
+          {overlay==='recent'?<PrettyRecentPages day={selectedDay} onDay={setSelectedDay} onClose={()=>setOverlay(null)} opened={recent} recentMode={recentMode} bodySize={body} secondarySize={secondary} scale={s} openedRows={recent.map((p,i)=>rowFile(p,i,fileInfo[p]?.mtime))} createdRows={notes.map(rowNote)} createdCount={notes.length} onOpen={(path,page)=>{setOverlay(null);openFile(path,page);}}/>:overlay==='search'?<SearchScreen initialQuery={searchQuery} onClose={()=>setOverlay(null)} onBack={()=>setOverlay(null)} onNativeSearch={nativeSearch}
             openFile={(path,page)=>{setOverlay(null);openFile(path,page);}} openFolder={path=>{setOverlay(null);openFolder(path);}}
             openDocument={path=>{setOverlay(null);openFile(path);}}
             version={BUILD_LABEL} credit="Based on SuperSearch by weedwhitesandwine · MIT license"/>:overlay==='quick-edit'?<PrettyQuickEditor prefs={prefs} initialIndex={quickEditIndex} onBackHandler={setQuickBackHandler} onSaved={next=>{setPrefs(next);setOverlay(null);}} onClose={()=>setOverlay(null)}/>:overlay==='task-link-help'&&linkFailure?<>
@@ -670,17 +675,9 @@ export function PrettyHome({config,nonce,onSettings}:{
               </ScrollView>:
             overlay==='agenda'?
               <View style={{flex:1}}>
-                <View style={{flexDirection:'row',alignItems:'center',
-                  justifyContent:'space-between',marginBottom:10*s}}>
-                  <IconTap icon="back" label="Previous seven days" size={22*s}
-                    onPress={()=>setAgendaStart(addCalendarDays(agendaStart,-7))}/>
-                  <Txt size={19*s} bold>{dayLabel(agendaStart)} – {dayLabel(addCalendarDays(agendaStart,6))}</Txt>
-                  <TouchableOpacity accessibilityRole="button" accessibilityLabel="Today" onPress={()=>{setAgendaStart(dateKey(new Date()));setAgendaVisit(v=>v+1);}}>
-                    <Txt size={16*s} bold>Today</Txt>
-                  </TouchableOpacity>
-                  <IconTap icon="back" label="Next seven days" size={22*s} flipHorizontal
-                    onPress={()=>setAgendaStart(addCalendarDays(agendaStart,7))}/>
-                </View>
+                <PrettyDateNav scale={s} title={dayLabel(agendaStart)+' – '+dayLabel(addCalendarDays(agendaStart,6))} previousLabel="Previous seven days" nextLabel="Next seven days"
+                  previous={()=>setAgendaStart(addCalendarDays(agendaStart,-7))} next={()=>setAgendaStart(addCalendarDays(agendaStart,7))}
+                  today={()=>{setAgendaStart(dateKey(new Date()));setAgendaVisit(v=>v+1);}}/>
                 <View style={{paddingBottom:8*s}}>
                   {calendar.snapshot&&<Txt size={13*s} muted>Last retrieved: {new Date(calendar.snapshot.fetchedAt).toLocaleString('en-US')}</Txt>}
                   {calendar.error&&<Txt size={13*s} muted>{calendar.error}</Txt>}

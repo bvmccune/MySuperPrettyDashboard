@@ -17,3 +17,16 @@ export function pagesOnDay(index:Index|null,day:string):ActivityPage[]{
   }
   return out.sort((a,b)=>b.at-a.at||a.path.localeCompare(b.path)||a.page-b.page);
 }
+
+/** New pages, not older pages with recent changes. */
+export function newPagesOnDay(index:Index|null,day:string):ActivityPage[]{
+  if(!index)return [];
+  const out:ActivityPage[]=[];
+  for(const [path,note] of Object.entries(index.notes)){
+    for(const p of note.pages){
+      const at=stampTime(p.created)?.getTime()??0;
+      if(Number.isInteger(p.p)&&p.p>0&&at>0&&keyOf(new Date(at))===day)out.push({path,page:p.p,at,reason:'Added',starred:!!p.stars,mtime:note.mtime});
+    }
+  }
+  return out.sort((a,b)=>b.at-a.at||a.path.localeCompare(b.path)||a.page-b.page);
+}

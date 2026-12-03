@@ -685,8 +685,8 @@ export function countOf(r: Results): Record<Filter, number> {
   return c;
 }
 
-const hm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-const dm = (d: Date) => `${d.getDate()} ${MONTH_NAMES[d.getMonth()].slice(0, 3)}`;
+const hm = (d: Date) => `${d.getHours()%12||12}:${String(d.getMinutes()).padStart(2,'0')} ${d.getHours()<12?'AM':'PM'}`;
+const dm = (d: Date) => `${d.getMonth()+1}/${d.getDate()}`;
 /** "14:05" when the search is for that one day, else "21 Nov, 14:05". */
 const when = (d: Date, r: Range | null) => (r && r.from === r.to && keyOf(d) === r.from ? hm(d) : `${dm(d)}, ${hm(d)}`);
 
