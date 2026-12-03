@@ -10,7 +10,9 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
 import {PluginManager, PluginNoteAPI} from 'sn-plugin-lib';
-import {PrettyScreenHeader} from '../PrettyScreen';
+import {PrettyScreenHeader,PrettyNavArrow} from '../PrettyScreen';
+import {dashboardFont} from '../prettyDesign';
+import {DottedRule,HeavyRule} from '../PrettyDivider';
 
 import {addDays, DayKey, firstOfMonth, keyOf, longDay, MONTH_NAMES, shortDay, splitQuery} from './dates';
 import {
@@ -135,7 +137,7 @@ function Header({title, right}: {title: string; right: React.ReactNode}) {
 function Label({left, right}: {left: string; right?: string}) {
   return (
     <View style={st.lbl}>
-      <Text style={st.lblText}>{left.toUpperCase()}</Text>
+      <Text style={st.lblText}>{left}</Text>
       {right ? <Text style={st.lblText}>{right}</Text> : null}
     </View>
   );
@@ -170,11 +172,11 @@ function MonthCalendar({month, setMonth, from, to, busy, onPick}: {month: Date; 
   return (
     <View style={st.cal}>
       <View style={st.calHead}>
-        <Btn small label="‹" onPress={() => setMonth(new Date(y, m - 1, 1))} />
+        <PrettyNavArrow label="Previous month" onPress={() => setMonth(new Date(y, m - 1, 1))}/>
         <Text style={st.calTitle}>
           {MONTH_NAMES[m]} {y}
         </Text>
-        <Btn small label="›" onPress={() => setMonth(new Date(y, m + 1, 1))} />
+        <PrettyNavArrow label="Next month" forward onPress={() => setMonth(new Date(y, m + 1, 1))}/>
       </View>
       <View style={st.calRow}>
         {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((l, i) => (
@@ -211,7 +213,7 @@ function NameRow({h, onPress, onScope}: {h: NameHit; onPress: () => void; onScop
         {h.kind === 'picture' ? (
           <Image source={{uri: 'file://' + h.path}} style={st.thumb} resizeMode="cover" resizeMethod="resize" fadeDuration={0} />
         ) : (
-          <Text style={st.ic}>{GLYPH[h.kind]}</Text>
+          <Image source={h.kind==='folder'?require('../../assets/pretty/files.png'):h.kind==='note'?require('../../assets/pretty/notebook.png'):require('../../assets/pretty/page.png')} resizeMode="contain" style={{width:26,height:26,marginRight:10}}/>
         )}
         <View style={{flex: 1}}>
           <Text style={[st.rowName, h.rank === 0 && {fontWeight: '700'}]} numberOfLines={1}>
@@ -233,23 +235,19 @@ function FileCard({h, res, onOpen}: {h: FileHit; res: Results; onOpen: (p: numbe
   const pages = all ? h.pages : h.pages.slice(0, PAGES_SHOWN);
   return (
     <View style={st.card}>
-      <Pressable onPress={() => onOpen(0)}>
-        <Text style={st.noteName}>{h.name}</Text>
-        <Text style={st.folder}>
-          {h.folder}
-          {h.note ? ` · ${h.note}` : ''}
-        </Text>
+      <HeavyRule/>
+      <Pressable onPress={() => onOpen(0)} style={{flexDirection:'row',alignItems:'center',paddingVertical:8}}>
+        <Image source={require('../../assets/pretty/notebook.png')} resizeMode="contain" style={{width:26,height:26,marginRight:10}}/>
+        <View style={{flex:1,minWidth:0}}><Text style={st.noteName}>{h.name}</Text>
+        <Text style={st.folder}>{h.folder}{h.note ? ` · ${h.note}` : ''}</Text></View>
       </Pressable>
       {pages.map(pg => (
         <Pressable key={pg.p} onPress={() => onOpen(pg.p)} style={st.pageRow}>
-          <View style={{flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap'}}>
+          <DottedRule/>
+          <View style={{flexDirection:'row',alignItems:'flex-start'}}>
+            <Image source={require('../../assets/pretty/page.png')} resizeMode="contain" style={{width:20,height:20,marginRight:8}}/>
             <Text style={st.pageNo}>Page {pg.p}</Text>
-            {pg.chips.map((c, i) => (
-              <Text key={i} style={[st.why, c.strong ? st.whyStrong : null]}>
-                {c.t}
-              </Text>
-            ))}
-            {pg.close ? <Text style={st.why}>Close match</Text> : null}
+            <View style={{flex:1,alignItems:'flex-end'}}>{pg.chips.map((c,i)=><Text key={i} style={[st.why,c.strong?st.whyStrong:null]}>{c.t}</Text>)}{pg.close&&<Text style={st.why}>Close match</Text>}</View>
           </View>
           <Snip segs={snippet(pg.body, res.match, res.dayWords)} />
         </Pressable>
@@ -737,9 +735,9 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
           <>
             {res.day ? (
               <View style={[st.rowWrap, {alignItems: 'center', flexWrap: 'nowrap', marginTop: 12}]}>
-                <Btn small label="‹" onPress={() => stepDay(-1)} />
+                <PrettyNavArrow label="Previous day" onPress={() => stepDay(-1)}/>
                 <Text style={st.dayTitle}>{longDay(res.day)}</Text>
-                <Btn small label="›" onPress={() => stepDay(1)} />
+                <PrettyNavArrow label="Next day" forward onPress={() => stepDay(1)}/>
               </View>
             ) : res.range ? (
               <Text style={st.h2}>{res.range.from === res.range.to ? longDay(res.range.from) : `${shortDay(res.range.from)} – ${shortDay(res.range.to)}`}</Text>
@@ -802,24 +800,24 @@ const st = StyleSheet.create({
   small: {fontFamily: 'GoogleSansFlex', fontSize: 17, color: GREY, lineHeight: 25, marginBottom: 8},
   more: {fontFamily: 'GoogleSansFlex', fontSize: 19, color: INK, fontWeight: '600', textDecorationLine: 'underline'},
   rowWrap: {flexDirection: 'row', flexWrap: 'wrap', marginTop: 8},
-  btn: {minHeight: 58, minWidth: 58, paddingHorizontal: 20, justifyContent: 'center', alignItems: 'center', borderWidth: 2, borderColor: INK, borderRadius: 12, backgroundColor: '#ffffff', marginRight: 10, marginBottom: 10},
+  btn: {minHeight: 44, minWidth: 44, paddingHorizontal: 12, justifyContent: 'center', alignItems: 'center', borderWidth: 2, borderColor: INK, borderRadius: 4, backgroundColor: '#ffffff', marginRight: 10, marginBottom: 10},
   btnSmall: {minHeight: 48, minWidth: 48, paddingHorizontal: 14, marginBottom: 0},
   btnText: {fontFamily: 'GoogleSansFlex', fontSize: 21, fontWeight: '600', color: INK},
-  input: {flex: 1, minHeight: 64, fontFamily: 'GoogleSansFlex', fontSize: 23, borderWidth: 2, borderColor: INK, borderRadius: 12, paddingHorizontal: 16, color: INK, marginRight: 10, marginBottom: 10},
-  chip: {borderWidth: 1.5, borderColor: '#888888', borderRadius: 24, paddingHorizontal: 16, paddingVertical: 8, marginRight: 10, marginBottom: 10, backgroundColor: '#ffffff'},
+  input: {flex: 1, minHeight: 48, fontFamily: dashboardFont(500), fontSize: 21, borderWidth: 2, borderColor: INK, borderRadius: 4, paddingHorizontal: 16, color: INK, marginRight: 10, marginBottom: 10},
+  chip: {borderWidth: 1.5, borderColor: '#888888', borderRadius: 4, paddingHorizontal: 16, paddingVertical: 8, marginRight: 10, marginBottom: 10, backgroundColor: '#ffffff'},
   chipText: {fontFamily: 'GoogleSansFlex', fontSize: 18, color: INK},
-  dd: {minHeight: 54, borderWidth: 2, borderColor: INK, borderRadius: 12, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, marginRight: 14, marginBottom: 10},
+  dd: {minHeight: 44, borderWidth: 2, borderColor: INK, borderRadius: 4, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, marginRight: 14, marginBottom: 10},
   ddLabel: {fontFamily: 'GoogleSansFlex', fontSize: 19, color: GREY, marginRight: 12},
   ddValue: {fontFamily: 'GoogleSansFlex', fontSize: 20, fontWeight: '700', color: INK},
   tick: {flexDirection: 'row', alignItems: 'center', minHeight: 54, marginBottom: 10, marginRight: 22},
   box: {width: 32, height: 32, borderWidth: 2, borderColor: INK, borderRadius: 6, alignItems: 'center', justifyContent: 'center', marginRight: 10},
   tickText: {fontFamily: 'GoogleSansFlex', fontSize: 20, color: INK},
-  menu: {borderWidth: 2, borderColor: INK, borderRadius: 12, marginBottom: 12, maxWidth: 460},
+  menu: {borderWidth: 2, borderColor: INK, borderRadius: 4, marginBottom: 12, maxWidth: 460},
   menuRow: {paddingHorizontal: 18, paddingVertical: 12, borderBottomWidth: 1, borderColor: '#cccccc'},
   menuText: {fontFamily: 'GoogleSansFlex', fontSize: 21, color: INK},
   lbl: {flexDirection: 'row', justifyContent: 'space-between', marginTop: 20, marginBottom: 6},
-  lblText: {fontFamily: 'GoogleSansFlex', fontSize: 16, letterSpacing: 2, color: GREY, fontWeight: '600'},
-  cal: {borderWidth: 2, borderColor: INK, borderRadius: 14, padding: 14, marginTop: 6, marginBottom: 10},
+  lblText: {fontFamily: 'GoogleSansFlex', fontSize: 16, letterSpacing: 0, color: GREY, fontWeight: '600'},
+  cal: {borderWidth: 2, borderColor: INK, borderRadius: 4, padding: 14, marginTop: 6, marginBottom: 10},
   calHead: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8},
   calTitle: {fontFamily: 'GoogleSansFlex', fontSize: 24, fontWeight: '700', color: INK},
   calRow: {flexDirection: 'row'},
@@ -830,14 +828,14 @@ const st = StyleSheet.create({
   row: {flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1, borderColor: '#dddddd'},
   ic: {width: 44, textAlign: 'center', fontFamily: 'GoogleSansFlex', fontSize: 24, color: INK, marginRight: 10},
   thumb: {width: 44, height: 58, borderWidth: 1, borderColor: LINE, marginRight: 10},
-  rowName: {fontFamily: 'GoogleSansFlex', fontSize: 21, fontWeight: '500', color: INK},
+  rowName: {fontFamily: dashboardFont(500), fontSize: 21, fontWeight: 'normal', color: INK},
   rowPath: {fontFamily: 'GoogleSansFlex', fontSize: 16, color: GREY, marginTop: 2},
-  card: {borderWidth: 2, borderColor: INK, borderRadius: 14, padding: 16, marginBottom: 14},
-  noteName: {fontFamily: 'GoogleSansFlex', fontSize: 23, fontWeight: '700', color: INK},
+  card: {marginBottom: 12},
+  noteName: {fontFamily: dashboardFont(600), fontSize: 22, fontWeight: 'normal', color: INK},
   folder: {fontFamily: 'GoogleSansFlex', fontSize: 16, color: GREY, marginBottom: 6},
-  pageRow: {borderTopWidth: 1, borderColor: LINE, paddingVertical: 12},
+  pageRow: {position:'relative',paddingVertical:8,paddingLeft:36},
   pageNo: {fontFamily: 'GoogleSansFlex', fontSize: 20, fontWeight: '700', color: INK, marginRight: 12},
-  why: {fontFamily: 'GoogleSansFlex', fontSize: 16, color: INK, borderWidth: 1.5, borderColor: '#888888', borderRadius: 14, paddingHorizontal: 10, paddingVertical: 3, marginRight: 8, marginTop: 4, overflow: 'hidden'},
+  why: {fontFamily:dashboardFont(500),fontSize:16,color:INK,textAlign:'right'},
   whyStrong: {borderColor: INK, fontWeight: '700'},
   snip: {fontFamily: 'GoogleSansFlex', fontSize: 18, color: GREY, lineHeight: 26, marginTop: 6},
   hit: {color: INK, fontWeight: '700', textDecorationLine: 'underline'},
