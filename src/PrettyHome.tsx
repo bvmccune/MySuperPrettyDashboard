@@ -208,8 +208,8 @@ export function PrettyHome({config,nonce,onSettings}:{
   const [overlay,setOverlay]=useState<Overlay>(null);
   const [searchText,setSearchText]=useState('');
   const [searchQuery,setSearchQuery]=useState('');
-  const openSearch=()=>{setSearchQuery(searchText.trim());setOverlay('search');};
-  const nativeSearch=()=>{setOverlay(null);launchApp(APPS.search);};
+  const openSearch=()=>{setSearchQuery(searchText.trim());setSearchText('');setOverlay('search');};
+  const nativeSearch=()=>{setSearchText('');setSearchQuery('');setOverlay(null);launchApp(APPS.search);};
   const [quickEditIndex,setQuickEditIndex]=useState<number|null>(null);
   const quickBack=useRef<(()=>void)|null>(null);
   const setQuickBackHandler=useCallback((handler:(()=>void)|null)=>{quickBack.current=handler;},[]);
