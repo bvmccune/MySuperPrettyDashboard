@@ -79,6 +79,7 @@ export async function startSupernoteLogin(email: string, password: string): Prom
   });
   const login: any = await response.json();
   if (typeof login?.token === 'string' && login.token) {
+    taskMemory=null;
     await DashboardNative.secureSaveTodoToken(login.token);
     return {kind:'complete'};
   }
@@ -105,6 +106,7 @@ export async function verifySupernoteLogin(
   });
   const token = String(result.token ?? '');
   if (!token) throw new Error('Supernote did not return a session. Request a new verification code.');
+  taskMemory=null;
   await DashboardNative.secureSaveTodoToken(token);
 }
 export async function hasSupernoteLogin(): Promise<boolean> {
@@ -112,12 +114,15 @@ export async function hasSupernoteLogin(): Promise<boolean> {
   return Boolean(token);
 }
 export async function disconnectSupernote(): Promise<void> {
+  taskMemory=null;
   await DashboardNative.secureClearTodoToken();
 }
+let taskMemory:{token:string;at:number;result:NativeTaskResult}|null=null;
 export async function readCachedNativeSupernoteTasks():Promise<NativeTaskResult|null>{
   try{
     const token:string=await DashboardNative.secureLoadTodoToken();
-    if(!token)return null;
+    if(!token){taskMemory=null;return null;}
+    if(taskMemory?.token===token&&Date.now()-taskMemory.at<5*60*1000)return taskMemory.result;
     const raw:string=await DashboardNative.readPrivateTodoSnapshot?.(token);
     if(!raw)return null;
     const c=JSON.parse(raw);
@@ -144,6 +149,7 @@ export async function readNativeSupernoteTasks(): Promise<NativeTaskResult> {
   }
   const page = String(data.nextPageToken ?? '').trim();
   const truncated = page !== '' && page !== 'null' && page !== 'undefined';
+  taskMemory={token,at:Date.now(),result:{tasks,truncated}};
   // Do not delay painting fresh data for a disk write; encrypted snapshot is only a cache.
   try{Promise.resolve(DashboardNative.savePrivateTodoSnapshot?.(token,JSON.stringify({v:1,at:Date.now(),tasks,truncated}))).catch(()=>{});}catch{}
   return {tasks,truncated};
@@ -240,6 +246,7 @@ export async function updateNativeTodo(id:string, change:{complete?:true;title?:
   if(!Object.keys(patch).length)return;
   // Preserve the server's entire row including link, recurrence and reminder metadata.
   // PUT only: POST creates a duplicate even if taskId is supplied.
+  taskMemory=null;
   await cloudCall('/file/schedule/task',{...row,...patch,lastModified:Date.now()},token,'PUT');
   const after=await read();
   const confirmed=Array.isArray(after.scheduleTask)&&after.scheduleTask.find((r:any)=>String(r?.taskId)===id&&String(r.isDeleted).toUpperCase()!=='Y');
