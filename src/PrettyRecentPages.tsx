@@ -1,6 +1,6 @@
 /** Recent notes: three distinct sources and native Pages-style gallery. */
-import React,{useEffect,useMemo,useRef,useState} from 'react';
-import {Image,NativeModules,ScrollView,Text,TouchableOpacity,View,useWindowDimensions} from 'react-native';
+import React,{useEffect,useMemo,useState} from 'react';
+import {Image,ScrollView,Text,TouchableOpacity,View,useWindowDimensions} from 'react-native';
 import {PluginManager} from 'sn-plugin-lib';
 import {PrettyScreenHeader,PrettyDateNav,PrettyNavArrow} from './PrettyScreen';
 import {dashboardFont,DESIGN} from './prettyDesign';
@@ -9,10 +9,8 @@ import {addDays,longDay,keyOf} from './supersearch/dates';
 import {loadIndex,loadSettings,updateIndex,stem,Index,requireSearchBridge} from './supersearch/engine';
 import {RecentItem,RecentCategory,RecentFile,RecentCreated,recentItems,newPagesOnDay} from './recentPageActivity';
 import {Preview,renderPagePreview} from './prettyPagePreview';
-const N=NativeModules.SuperSearchNative;
 type ViewMode='list'|'grid';
 type Category=RecentCategory;
-const modePath=async()=>`${await N.dataDir()}/recent-view.json`;
 const ICONS={opened:require('../assets/pretty/notebook.png'),notes:require('../assets/pretty/recent.png'),pages:require('../assets/pretty/page.png')};
 function Tile({row,onOpen,width,previewWidth,scale,visit}:{row:RecentItem;onOpen:()=>void;width:number;previewWidth:number;scale:number;visit:number}){
   const [preview,setPreview]=useState<Preview|null>(null);
@@ -39,20 +37,9 @@ export function PrettyRecentPages({day,onDay,onClose,onOpen,opened,created,recen
   const [page,setPage]=useState(0);
   const [progress,setProgress]=useState('');
   const [error,setError]=useState('');
-  const [preferenceError,setPreferenceError]=useState('');
   const [visit,setVisit]=useState(0);
-  const userChanged=useRef(false);
   const rowText={fontFamily:dashboardFont(500),fontSize:bodySize,color:'#000',includeFontPadding:false} as const;
   const rowMeta={fontFamily:dashboardFont(500),fontSize:secondarySize,color:'#000',includeFontPadding:false} as const;
-  useEffect(()=>{let live=true;(async()=>{
-    try{
-      const raw=await N.readText(await modePath());
-      if(!live||userChanged.current)return;
-      if(raw==='grid'||raw==='list'){setMode(raw);if(raw==='grid')setCategory('pages');return;}
-      const p=JSON.parse(raw??'null');
-      if(p&&['opened','notes','pages'].includes(p.category)&&['list','grid'].includes(p.mode)){setCategory(p.category);setMode(p.mode);}
-    }catch{}
-  })();return()=>{live=false;};},[]);
   useEffect(()=>{if(category!=='pages')return;let live=true;setError('');setProgress('Reading notebook pages…');(async()=>{
     try{
       requireSearchBridge();
@@ -78,9 +65,9 @@ export function PrettyRecentPages({day,onDay,onClose,onOpen,opened,created,recen
   const previewWidth=Math.max(36,Math.min(cellWidth*.64,(gridHeight/3-48*scale)*.75));
   const total=Math.max(1,Math.ceil(rows.length/9)),shown=Math.min(page,total-1);
   const visible=rows.slice(shown*9,(shown+1)*9);
-  const save=(c:Category,m:ViewMode)=>{userChanged.current=true;setCategory(c);setMode(m);setPage(0);setPreferenceError('');
-    modePath().then(path=>N.writeText(path,JSON.stringify({category:c,mode:m}))).catch(()=>setPreferenceError('Could not save view preference.'));
-  };
+  // Every visit starts in the first (Modified on Manta) category and List.
+  // Switching modes is local to this visit; old saved preferences are ignored.
+  const save=(c:Category,m:ViewMode)=>{setCategory(c);setMode(m);setPage(0);};
   const chooseDay=(delta:number)=>{onDay(addDays(day,delta));setPage(0);};
   const filters:{key:Category;name:string}[]=[{key:'opened',name:recentMode==='modified'?'Modified':'Opened'},{key:'notes',name:'New notes'},{key:'pages',name:'New pages'}];
   const count=rows.length;
@@ -104,7 +91,7 @@ export function PrettyRecentPages({day,onDay,onClose,onOpen,opened,created,recen
         </View>
       </View>
       {category==='opened'&&recentMode==='modified'&&<Text style={{...rowMeta,marginBottom:6*scale}}>Open history unavailable; showing recently modified files.</Text>}
-      {category==='pages'&&!!progress&&<Text style={rowMeta}>{progress}</Text>}{category==='pages'&&!!error&&<Text style={rowMeta}>{error}</Text>}{!!preferenceError&&<Text style={rowMeta}>{preferenceError}</Text>}
+      {category==='pages'&&!!progress&&<Text style={rowMeta}>{progress}</Text>}{category==='pages'&&!!error&&<Text style={rowMeta}>{error}</Text>}
       <HeavyRule scale={scale}/>
     </View>
     {mode==='grid'?<>
