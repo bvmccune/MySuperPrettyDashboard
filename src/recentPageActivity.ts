@@ -30,3 +30,15 @@ export function newPagesOnDay(index:Index|null,day:string):ActivityPage[]{
   }
   return out.sort((a,b)=>b.at-a.at||a.path.localeCompare(b.path)||a.page-b.page);
 }
+
+/** A notebook preview shows the first page, but opens at the last-viewed page.
+ * A New pages preview shows and opens the exact added page. */
+export type RecentCategory='opened'|'notes'|'pages';
+export type RecentFile={path:string;mtime:number};
+export type RecentCreated=RecentFile&{createdAt:number};
+export type RecentItem={path:string;page:number;openPage:number;mtime:number;at:number;exact:boolean};
+export function recentItems(category:RecentCategory,opened:RecentFile[],created:RecentCreated[],pages:ActivityPage[]):RecentItem[]{
+  if(category==='pages')return pages.map(p=>({path:p.path,page:p.page,openPage:p.page,mtime:p.mtime,at:p.at,exact:true}));
+  if(category==='notes')return created.map(n=>({path:n.path,page:1,openPage:0,mtime:n.mtime,at:n.createdAt,exact:false}));
+  return opened.map(n=>({path:n.path,page:1,openPage:0,mtime:n.mtime,at:n.mtime,exact:false}));
+}

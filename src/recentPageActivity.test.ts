@@ -1,4 +1,4 @@
-import {pagesOnDay,newPagesOnDay} from './recentPageActivity';
+import {pagesOnDay,newPagesOnDay,recentItems} from './recentPageActivity';
 import type {Index} from './supersearch/engine';
 const at=(d:number)=>new Date(2026,11,d,14).getTime();
 it('matches page activity, including older notes, once per page and not text dates',()=>{
@@ -6,4 +6,11 @@ it('matches page activity, including older notes, once per page and not text dat
   expect(pagesOnDay(index,'2026-12-02').map(p=>[p.page,p.reason])).toEqual([[1,'Updated'],[2,'Added']]);
   expect(pagesOnDay(index,'2026-12-03')).toEqual([]);
   expect(newPagesOnDay(index,'2026-12-02').map(p=>p.page)).toEqual([2]);
+});
+
+it('uses first-page previews for both file filters while retaining last-viewed navigation',()=>{
+ const file={path:'/storage/emulated/0/Note/Fixture.note',mtime:100};
+ expect(recentItems('opened',[file],[],[])[0]).toMatchObject({page:1,openPage:0,exact:false,at:100});
+ expect(recentItems('notes',[],[{...file,createdAt:50}],[])[0]).toMatchObject({page:1,openPage:0,exact:false,at:50});
+ expect(recentItems('pages',[],[],[{...file,page:3,at:75,reason:'Added',starred:false}])[0]).toMatchObject({page:3,openPage:3,exact:true,at:75});
 });

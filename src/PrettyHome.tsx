@@ -84,7 +84,7 @@ const IMAGES:Record<IconName,ImageSourcePropType>={
 };
 type Overlay='search'|'favorites'|'recent'|'stars'|'keywords'|'agenda'|'event'|'new-note'|'quick-edit'|'quick-list'|'task-edit'|'task-link-help'|null;
 type Task=NativeTodo;
-interface CreatedNote {path:string;createdAt:number}
+interface CreatedNote {path:string;createdAt:number;mtime?:number}
 interface FileInfo {mtime?:number;createdAt?:number}
 const DATE_COLOR=INK;
 const RULE=DARK_GRAY;
@@ -251,13 +251,13 @@ export function PrettyHome({config,nonce,onSettings}:{
       if(seen.has(dir))continue;
       seen.add(dir);
       try{
-        const list:Array<{path:string;name:string;isDir:boolean;createdAt?:number}>
+        const list:Array<{path:string;name:string;isDir:boolean;createdAt?:number;mtime?:number}>
           =await DashboardNative.listDir(dir);
         for(const item of list||[]){
           if(item.isDir&&!item.name.startsWith('.'))queue.push(item.path);
           else if(/\.note$/i.test(item.name)&&typeof item.createdAt==='number'&&
             Number.isFinite(item.createdAt)&&item.createdAt>0)
-            notes.push({path:item.path,createdAt:item.createdAt});
+            notes.push({path:item.path,createdAt:item.createdAt,mtime:item.mtime});
         }
       }catch{}
     }
@@ -611,7 +611,7 @@ export function PrettyHome({config,nonce,onSettings}:{
     <Modal transparent={false} animationType="none" visible={overlay!==null}
       onRequestClose={()=>{if(overlay==='quick-edit'){quickBack.current?.();return;}if(!taskBusy){if(datePickerOpen)setDatePickerOpen(false);else setOverlay(overlay==='event'&&returnToAgenda?'agenda':null);}}}>
       <View style={styles.screen}>
-          {overlay==='recent'?<PrettyRecentPages day={selectedDay} onDay={setSelectedDay} onClose={()=>setOverlay(null)} opened={recent} recentMode={recentMode} bodySize={body} secondarySize={secondary} scale={s} openedRows={recent.map((p,i)=>rowFile(p,i,fileInfo[p]?.mtime))} createdRows={notes.map(rowNote)} createdCount={notes.length} onOpen={(path,page)=>{setOverlay(null);openFile(path,page);}}/>:overlay==='search'?<SearchScreen initialQuery={searchQuery} onClose={()=>setOverlay(null)} onBack={()=>setOverlay(null)} onNativeSearch={nativeSearch}
+          {overlay==='recent'?<PrettyRecentPages day={selectedDay} onDay={setSelectedDay} onClose={()=>setOverlay(null)} opened={recent.map(path=>({path,mtime:fileInfo[path]?.mtime??0}))} created={notes.map(n=>({path:n.path,createdAt:n.createdAt,mtime:n.mtime??fileInfo[n.path]?.mtime??0}))} recentMode={recentMode} bodySize={body} secondarySize={secondary} scale={s} onRefresh={refreshAll} onOpen={(path,page)=>{setOverlay(null);openFile(path,page);}}/>:overlay==='search'?<SearchScreen initialQuery={searchQuery} onClose={()=>setOverlay(null)} onBack={()=>setOverlay(null)} onNativeSearch={nativeSearch}
             openFile={(path,page)=>{setOverlay(null);openFile(path,page);}} openFolder={path=>{setOverlay(null);openFolder(path);}}
             openDocument={path=>{setOverlay(null);openFile(path);}}
             version={BUILD_LABEL} credit="Based on SuperSearch by weedwhitesandwine · MIT license"/>:overlay==='quick-edit'?<PrettyQuickEditor prefs={prefs} initialIndex={quickEditIndex} onBackHandler={setQuickBackHandler} onSaved={next=>{setPrefs(next);setOverlay(null);}} onClose={()=>setOverlay(null)}/>:overlay==='task-link-help'&&linkFailure?<>
