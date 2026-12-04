@@ -353,6 +353,39 @@ public class DashboardNativeModule extends ReactContextBaseJavaModule {
         }
     }
 
+    /** Resolve a dedicated native file-manager Favorites activity only when
+     * firmware exposes one. Never probe unexported activities or modify files. */
+    @ReactMethod
+    public void launchNativeFavorites(Promise promise) {
+        try {
+            android.content.Context ctx = getReactApplicationContext();
+            PackageManager pm = ctx.getPackageManager();
+            java.util.LinkedHashSet<ComponentName> matches = new java.util.LinkedHashSet<>();
+            for (String pkgName : new String[]{"com.ratta.supernote.inbox", "com.ratta.supernote.explorer"}) {
+                PackageInfo pkg;
+                try { pkg = pm.getPackageInfo(pkgName, PackageManager.GET_ACTIVITIES); }
+                catch (PackageManager.NameNotFoundException absent) { continue; }
+                if (pkg.activities == null) continue;
+                for (ActivityInfo ai : pkg.activities) {
+                    if (!ai.enabled || !ai.exported || ai.applicationInfo == null) continue;
+                    if ((ai.applicationInfo.flags & (android.content.pm.ApplicationInfo.FLAG_SYSTEM | android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) == 0) continue;
+                    String simple = ai.name.substring(ai.name.lastIndexOf('.') + 1);
+                    if (!simple.matches("(?i)(My)?(File)?Favou?rites?(File|List|Main)?Activity")) continue;
+                    matches.add(new ComponentName(ai.packageName, ai.name));
+                }
+            }
+            if (matches.size() != 1) { promise.resolve(false); return; }
+            Intent intent = new Intent(Intent.ACTION_MAIN);
+            intent.setComponent(matches.iterator().next());
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(intent);
+            promise.resolve(true);
+        } catch (Exception e) {
+            // No speculative extras or repeated launches; JavaScript offers Files instead.
+            promise.resolve(false);
+        }
+    }
+
     /** Discover the firmware's native Settings launcher through PackageManager.
      * Restrict discovery to Ratta/Supernote system packages, not third-party
      * apps named Settings; do not guess an unexported activity or open Android

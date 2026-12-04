@@ -186,3 +186,11 @@ it('routes device Back through destination navigation and ignores Back during a 
   await act(async()=>{finish(false);});await act(async()=>{back?.();});
   expect(onClose).toHaveBeenCalledTimes(1);
 });
+
+it('adds native Favorites with filled star and no page option',async()=>{
+ await render(-1);await press('Choose Favorites');
+ expect(input('Shortcut name').props.value).toBe('Favorites');
+ expect(touch('Filled star').props.accessibilityState.checked).toBe(true);
+ expect(touch('Specific page')).toBeUndefined();await press('Add');
+ expect(disk.quick[0]).toEqual({kind:'note-last',path:'app:favorites',label:'Favorites',icon:'stars-filled'});
+});

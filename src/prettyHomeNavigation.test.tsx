@@ -35,7 +35,7 @@ jest.mock('sn-plugin-lib',()=>({PluginManager:{},
 jest.mock('./config',()=>({loadConfig:jest.fn(async()=>({zones:[]}))}));
 jest.mock('./perf',()=>({markOpen:jest.fn(),ready:jest.fn()}));
 jest.mock('./bubble',()=>({leavePlugin:jest.fn()}));
-jest.mock('./open',()=>({openFile:jest.fn(),openVerifiedTaskPage:jest.fn(async()=>true),openFolder:jest.fn(),launchApp:jest.fn(),openNativeSettings:jest.fn()}));
+jest.mock('./open',()=>({openFile:jest.fn(),openVerifiedTaskPage:jest.fn(async()=>true),openFolder:jest.fn(),launchApp:jest.fn(),openNativeSettings:jest.fn(),openNativeFavorites:jest.fn()}));
 jest.mock('./scanner',()=>({scanKeywords:jest.fn(),scanStars:jest.fn(async()=>({notes:[{file:'/storage/emulated/0/Note/Example.note',mtime:1,pages:[{page:3,count:2}]}],truncated:false,total:1}))}));
 jest.mock('./relay',()=>({dayKey:jest.fn(),dueBucket:jest.fn(()=> 'none')}));
 jest.mock('./recent',()=>({readRecentDetailed:jest.fn(async()=>({
@@ -65,7 +65,7 @@ import {setRoute,getRoute} from './route';
 import {DEFAULT_PRETTY,loadPrettyPrefs,PrettyPrefs} from './prettyPrefs';
 import {PrettyHome} from './PrettyHome';
 import {PrettySettings} from './PrettySettings';
-import {launchApp,openNativeSettings,openFile,openVerifiedTaskPage} from './open';
+import {launchApp,openNativeSettings,openNativeFavorites,openFile,openVerifiedTaskPage} from './open';
 import * as taskLinkResolution from './prettyTaskLink';
 import {dueBucket} from './relay';
 import {readNativeSupernoteTasks,updateNativeTodo} from './prettyCloud';
@@ -539,4 +539,12 @@ it('opens Recent notes with selected date and exact page callback',async()=>{
   expect(recent.props.day).toBe(dateKey(new Date()));
   await act(async()=>{recent.props.onOpen('/storage/emulated/0/Note/Example.note',3);});
   expect(openFile).toHaveBeenCalledWith('/storage/emulated/0/Note/Example.note',3);
+});
+
+it('opens native file Favorites from its own Quick access destination',async()=>{
+ load.mockResolvedValue({...DEFAULT_PRETTY,quick:[{kind:'note-last',path:'app:favorites',label:'Favorites',icon:'stars-filled'}]});
+ await act(async()=>{app=create(<PrettyHome config={null} nonce={0} onSettings={()=>{}}/>);});
+ const button=app!.root.findAllByType('TouchableOpacity' as any).find(n=>n.props.accessibilityLabel==='Quick access: Favorites')!;
+ expect(button).toBeTruthy();await act(async()=>{button.props.onPress();});
+ expect(openNativeFavorites).toHaveBeenCalledTimes(1);
 });

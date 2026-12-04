@@ -1,6 +1,6 @@
 jest.mock('react-native',()=>({NativeModules:{DashboardNative:{
   openTaskNote:jest.fn(),openNote:jest.fn(),openDocument:jest.fn(),
-  launchActivity:jest.fn(async()=>true),
+  launchActivity:jest.fn(async()=>true),launchNativeFavorites:jest.fn(),openFolder:jest.fn(async()=>true),
 }}}));
 jest.mock('sn-plugin-lib',()=>({
   PluginFileAPI:{openFile:jest.fn()},
@@ -11,7 +11,7 @@ jest.mock('./bubble',()=>({leavePlugin:jest.fn()}));
 import {NativeModules} from 'react-native';
 import {PluginFileAPI,NativeUIUtils} from 'sn-plugin-lib';
 import {leavePlugin} from './bubble';
-import {launchApp,openFile,openVerifiedTaskPage} from './open';
+import {launchApp,openFile,openVerifiedTaskPage,openNativeFavorites} from './open';
 
 const native=NativeModules.DashboardNative;
 const sdk=PluginFileAPI.openFile as jest.Mock;
@@ -71,4 +71,14 @@ it('launches native Calendar without any automated date navigation',async()=>{
   expect(native.launchActivity).toHaveBeenCalledWith(component);
   expect(leavePlugin).toHaveBeenCalledTimes(1);
   expect(dialog).not.toHaveBeenCalled();
+});
+
+it('uses native Favorites directly if exposed',async()=>{
+ native.launchNativeFavorites.mockResolvedValueOnce(true);
+ await openNativeFavorites();expect(native.openFolder).not.toHaveBeenCalled();expect(dialog).not.toHaveBeenCalled();expect(leavePlugin).toHaveBeenCalledTimes(1);
+});
+it('explains the Files fallback when direct Favorites is not exposed',async()=>{
+ native.launchNativeFavorites.mockResolvedValueOnce(false);
+ await openNativeFavorites();expect(dialog).toHaveBeenCalledWith(expect.stringContaining('Tap the star'),'','OK',false);
+ expect(native.openFolder).toHaveBeenCalledWith('/storage/emulated/0/Note');expect(leavePlugin).toHaveBeenCalledTimes(1);
 });

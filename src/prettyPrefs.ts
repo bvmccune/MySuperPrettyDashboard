@@ -16,7 +16,7 @@ export type QuickIcon=typeof QUICK_ICONS[number];
 export type QuickPin=ShortcutItem & {icon?:QuickIcon};
 export function quickIcon(item:QuickPin):QuickIcon{
   return QUICK_ICONS.includes(item.icon as QuickIcon)?item.icon!:
-    item.path==='app:calendar'?'calendar':item.path==='app:stars'?'stars':item.kind==='folder'?'files':'notebook';
+    item.path==='app:calendar'?'calendar':item.path==='app:stars'?'stars':item.path==='app:favorites'?'stars-filled':item.kind==='folder'?'files':'notebook';
 }
 function normalizeQuick(item:ShortcutItem):QuickPin{
   const pin=item as QuickPin;
@@ -34,7 +34,7 @@ export const DEFAULT_PRETTY: PrettyPrefs = {
 };
 
 function validPin(raw: any): raw is ShortcutItem {
-  return raw && typeof raw.path === 'string' && (raw.path.startsWith('/storage/') || raw.path==='app:calendar' || raw.path==='app:stars') &&
+  return raw && typeof raw.path === 'string' && (raw.path.startsWith('/storage/') || raw.path==='app:calendar' || raw.path==='app:stars' || raw.path==='app:favorites') &&
     typeof raw.label === 'string' && ['folder','note-last','note-page'].includes(raw.kind);
 }
 export function normalPretty(raw: any): PrettyPrefs {

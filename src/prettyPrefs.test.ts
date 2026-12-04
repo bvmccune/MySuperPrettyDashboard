@@ -40,3 +40,7 @@ it('preserves the filled star through preference normalization',()=>{
  const pin={kind:'folder',path:'/storage/emulated/0/Note/Project',label:'Project',icon:'stars-filled'};
  expect(normalPretty({quick:[pin]}).quick).toEqual([pin]);
 });
+
+it('keeps native file Favorites distinct from handwritten Stars',()=>{
+ expect(normalPretty({quick:[{kind:'note-last',path:'app:favorites',label:'Favorites'},{kind:'note-last',path:'app:stars',label:'Stars'}]}).quick).toEqual([{kind:'note-last',path:'app:favorites',label:'Favorites',icon:'stars-filled'},{kind:'note-last',path:'app:stars',label:'Stars',icon:'stars'}]);
+});

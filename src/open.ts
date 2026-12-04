@@ -121,3 +121,13 @@ export async function openVerifiedTaskPage(path:string,page:number,pageId?:strin
 export function openNativeSettings(){
   return go(()=>DashboardNative.launchNativeSettings(),'open Supernote Settings');
 }
+
+/** Native file Favorites, never SmartyNote's old pinned-favorites collection. */
+export async function openNativeFavorites():Promise<void>{
+  let opened=false;
+  try{opened=typeof DashboardNative.launchNativeFavorites==='function'&&await DashboardNative.launchNativeFavorites()===true;}catch{}
+  if(opened){leavePlugin();return;}
+  // Firmware may implement Favorites as an internal Files tab rather than an exported Activity.
+  try{await NativeUIUtils.showRattaDialog('Direct Favorites is not exposed on this firmware. Tap the star in native Files to view My Favorites.','','OK',false);}catch{}
+  await openFolder('/storage/emulated/0/Note');
+}

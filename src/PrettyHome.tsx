@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import {DashboardConfig,ShortcutItem} from './config';
 import {leavePlugin} from './bubble';
-import {launchApp,openNativeSettings,openFile,openFolder,openVerifiedTaskPage} from './open';
+import {launchApp,openNativeSettings,openNativeFavorites,openFile,openFolder,openVerifiedTaskPage} from './open';
 import {readRecentDetailed} from './recent';
 import {dayKey,dueBucket} from './relay';
 import {loadPrettyPrefs,PrettyPrefs,quickIcon} from './prettyPrefs';
@@ -395,6 +395,7 @@ export function PrettyHome({config,nonce,onSettings}:{
     setOverlay(null);
     if(item.path==='app:calendar')launchApp(APPS.calendar);
     else if(item.path==='app:stars')setOverlay('stars');
+    else if(item.path==='app:favorites')openNativeFavorites();
     else if(item.kind==='folder')openFolder(item.path);
     else openFile(item.path,item.kind==='note-page'?item.page:0);
   };
