@@ -127,7 +127,7 @@ export async function openNativeFavorites():Promise<void>{
   let opened=false;
   try{opened=typeof DashboardNative.launchNativeFavorites==='function'&&await DashboardNative.launchNativeFavorites()===true;}catch{}
   if(opened){leavePlugin();return;}
-  // Firmware may implement Favorites as an internal Files tab rather than an exported Activity.
-  try{await NativeUIUtils.showRattaDialog('Direct Favorites is not exposed on this firmware. Tap the star in native Files to view My Favorites.','','OK',false);}catch{}
+  // Firmware may expose Favorites only as an internal Files tab. The editor
+  // explains the manual star-filter fallback; avoid an extra modal on every tap.
   await openFolder('/storage/emulated/0/Note');
 }

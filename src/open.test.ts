@@ -77,8 +77,8 @@ it('uses native Favorites directly if exposed',async()=>{
  native.launchNativeFavorites.mockResolvedValueOnce(true);
  await openNativeFavorites();expect(native.openFolder).not.toHaveBeenCalled();expect(dialog).not.toHaveBeenCalled();expect(leavePlugin).toHaveBeenCalledTimes(1);
 });
-it('explains the Files fallback when direct Favorites is not exposed',async()=>{
+it('opens Files without an extra popup when direct Favorites is not exposed',async()=>{
  native.launchNativeFavorites.mockResolvedValueOnce(false);
- await openNativeFavorites();expect(dialog).toHaveBeenCalledWith(expect.stringContaining('Tap the star'),'','OK',false);
+ await openNativeFavorites();expect(dialog).not.toHaveBeenCalled();
  expect(native.openFolder).toHaveBeenCalledWith('/storage/emulated/0/Note');expect(leavePlugin).toHaveBeenCalledTimes(1);
 });

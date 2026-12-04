@@ -223,7 +223,7 @@ export function PrettyQuickEditor({prefs,initialIndex=null,onSaved,onClose,onBac
           {title:'Folder',detail:'Open a folder in your files',icon:'files',action:()=>beginBrowse('folder')},
           {title:'Calendar',detail:'Open the native calendar',icon:'calendar',action:()=>choose({kind:'note-last',path:'app:calendar',label:'Calendar',icon:'calendar'})},
           {title:'Stars',detail:'Open your starred pages',icon:'stars',action:()=>choose({kind:'note-last',path:'app:stars',label:'Stars',icon:'stars'})},
-          {title:'Favorites',detail:'Open native favorite files',icon:'stars-filled',action:()=>choose({kind:'note-last',path:'app:favorites',label:'Favorites',icon:'stars-filled'})},
+          {title:'Favorites',detail:'Open My Favorites if supported; otherwise Files (tap the star filter)',icon:'stars-filled',action:()=>choose({kind:'note-last',path:'app:favorites',label:'Favorites',icon:'stars-filled'})},
         ] as {title:string;detail:string;icon:QuickIcon;action:()=>void}[]).map(item=><TouchableOpacity key={item.title} accessibilityRole="button" accessibilityLabel={'Choose '+item.title} disabled={busy} onPress={item.action} style={{flexDirection:'row',alignItems:'center',paddingVertical:15,minHeight:78,borderBottomWidth:1,borderColor:'#bbb'}}>
           <Image source={iconImage(item.icon)} style={{width:30,height:30,marginRight:16}} resizeMode="contain"/><View style={{flex:1}}><Text style={font}>{item.title}</Text><Text style={{...secondary,marginTop:4}}>{item.detail}</Text></View><Text style={{...font,fontSize:28,paddingLeft:12}}>›</Text>
         </TouchableOpacity>)}
@@ -233,7 +233,7 @@ export function PrettyQuickEditor({prefs,initialIndex=null,onSaved,onClose,onBac
         <View style={section}>
           <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',marginBottom:5}}><Text style={font}>Destination</Text><Button title="Change" label="Change destination" disabled={busy} onPress={()=>{setSelecting(true);setStatus('');}}/></View>
           <Text style={{...secondary,fontWeight:'600',marginBottom:4}}>{destinationType(draft)}</Text>
-          <Text style={{...font,fontSize:18}}>{draft.path==='app:calendar'?'Native Calendar':draft.path==='app:stars'?'Starred pages':draft.path==='app:favorites'?'Native My Favorites':friendlyPath(draft.path)}</Text>
+          <Text style={{...font,fontSize:18}}>{draft.path==='app:calendar'?'Native Calendar':draft.path==='app:stars'?'Starred pages':draft.path==='app:favorites'?'Native Favorites / Files star filter':friendlyPath(draft.path)}</Text>
         </View>
         {isFile&&<View style={section}>
           <Text style={{...font,marginBottom:9}}>Open to</Text><View style={{flexDirection:'row',gap:10}}><Button title="Last viewed page" disabled={busy} selected={draft.kind==='note-last'} onPress={()=>fileMode(false)}/><Button title="Specific page" disabled={busy} selected={draft.kind==='note-page'} onPress={()=>fileMode(true)}/></View>
