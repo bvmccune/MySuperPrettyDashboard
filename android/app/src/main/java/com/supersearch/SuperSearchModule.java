@@ -114,7 +114,7 @@ public class SuperSearchModule extends ReactContextBaseJavaModule {
     private File indexFile(String path) throws Exception {
         File root = new File(getReactApplicationContext().getFilesDir(), "smartynote-search").getCanonicalFile();
         File file = new File(path).getCanonicalFile();
-        if (!root.equals(file.getParentFile()) || !(file.getName().equals("index.json") || file.getName().equals("settings.json") || file.getName().equals("recent-view.json"))) throw new SecurityException("Invalid search cache path");
+        if (!root.equals(file.getParentFile()) || !(file.getName().equals("index.json") || file.getName().equals("settings.json") || file.getName().equals("recent-view.json") || file.getName().equals("preview-manifest.json"))) throw new SecurityException("Invalid search cache path");
         return file;
     }
 
