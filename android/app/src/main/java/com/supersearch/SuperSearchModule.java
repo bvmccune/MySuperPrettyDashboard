@@ -195,6 +195,64 @@ public class SuperSearchModule extends ReactContextBaseJavaModule {
         } catch(Exception e){promise.reject("PREVIEW_FAILED","Page preview cache unavailable");}
     }
 
+    // The SDK can render into its own plugin folder but FileUtils.listFiles may
+    // return null for private paths. Use local sandbox filesystem APIs for cache
+    // housekeeping. Never accept a shared-storage path or delete notebook files.
+    private File sdkPreviewDir(String base) throws Exception {
+        File app = new File(getReactApplicationContext().getApplicationInfo().dataDir).getCanonicalFile();
+        File root = new File(base).getCanonicalFile();
+        if (!root.getPath().startsWith(app.getPath() + File.separator) || !root.isDirectory())
+            throw new Exception("SDK plugin directory is not accessible in the host sandbox");
+        File dir = new File(root, "smartynote-page-previews-v3");
+        if (!dir.getCanonicalFile().equals(dir) || (!dir.isDirectory() && !dir.mkdirs()))
+            throw new Exception("Preview directory unavailable");
+        return dir;
+    }
+
+    private File previewFile(File dir, String key, String suffix) throws Exception {
+        if (!key.matches("[0-9a-f]{64}") || !(suffix.equals("ink") || suffix.equals("template")))
+            throw new Exception("Invalid preview key");
+        File f = new File(dir,key+"_"+suffix+".png");
+        if (!f.getCanonicalFile().equals(f)) throw new Exception("Invalid preview path");
+        return f;
+    }
+
+    @ReactMethod
+    public void prepareSdkPreview(String base, String key, Promise promise) {
+        try {
+            File dir = sdkPreviewDir(base);
+            File ink = previewFile(dir,key,"ink"), template = previewFile(dir,key,"template");
+            File[] files = dir.listFiles((d,n)->n.matches("[0-9a-f]{64}_(ink|template)\\.png"));
+            if (files == null) { promise.reject("PREVIEW_CACHE","Local preview cache cannot be listed");return; }
+            java.util.Arrays.sort(files,(a,b)->Long.compare(a.lastModified(),b.lastModified()));
+            long bytes = 0;
+            for(File f:files) bytes+=f.length();
+            int count=files.length;
+            for(File f:files) {
+                if(count<=52 && bytes<=48L*1024*1024) break;
+                if(f.equals(ink)||f.equals(template)||!f.getCanonicalFile().equals(f)||!f.isFile())continue;
+                long len=f.length();
+                if(f.delete()){count--;bytes-=len;}
+            }
+            if(count>52 || bytes>48L*1024*1024){promise.reject("PREVIEW_CACHE","Local preview cache is full");return;}
+            boolean hasInk=ink.isFile()&&ink.length()>0,hasTemplate=template.isFile()&&template.length()>0;
+            if(hasInk)ink.setLastModified(System.currentTimeMillis());
+            if(hasTemplate)template.setLastModified(System.currentTimeMillis());
+            WritableMap result=Arguments.createMap();
+            result.putString("ink",ink.getPath());result.putString("template",template.getPath());
+            result.putBoolean("hasInk",hasInk);result.putBoolean("hasTemplate",hasTemplate);
+            promise.resolve(result);
+        }catch(Exception e){promise.reject("PREVIEW_CACHE","SDK preview directory inaccessible to host");}
+    }
+
+    @ReactMethod
+    public void verifySdkPreview(String base, String key, String suffix, Promise promise) {
+        try {
+            File f=previewFile(sdkPreviewDir(base),key,suffix);
+            promise.resolve(f.isFile()&&f.length()>0);
+        }catch(Exception e){promise.resolve(false);}
+    }
+
     /** SD cards, e.g. ["/storage/1C04-5DD5"] ([] when none). The plugin host's view of /storage does
      *  not list them, so ask Android: its storage volumes, and each volume's app folder cut at /Android/. */
     @ReactMethod
