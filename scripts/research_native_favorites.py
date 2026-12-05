@@ -61,6 +61,18 @@ def inspect_apk(path):
             if any("FileManagerMainActivity" in v for v in values):
                 print("File-manager APK identified: "+Path(path).name)
                 report("DEX",values)
+                # Manifest evidence is essential: names alone do not prove a public interface.
+                aapt = next(iter(sorted(Path(os.environ.get("ANDROID_HOME","/usr/local/lib/android/sdk")).glob("build-tools/*/aapt"),reverse=True)),None)
+                if aapt:
+                    result=subprocess.run([str(aapt),"dump","xmltree",str(path),"AndroidManifest.xml"],capture_output=True,text=True)
+                    lines=result.stdout.splitlines()
+                    for i,line in enumerate(lines):
+                        if re.search(r"E: (activity|activity-alias|provider|service|receiver)\b",line):
+                            indent=len(line)-len(line.lstrip()); attrs=[]
+                            for l in lines[i+1:]:
+                                if len(l)-len(l.lstrip())<=indent or l.lstrip().startswith("E:"):break
+                                if re.search(r"android:(name|exported|permission|readPermission|authorities)\b",l):attrs.append(l.strip())
+                            if any(MATCH.search(l) for l in attrs):print("Manifest component:", " | ".join(attrs))
                 return True
     except (zipfile.BadZipFile,OSError): pass
     return False
@@ -71,30 +83,44 @@ def extract_entry(z,name,out):
         shutil.copyfileobj(src,dst,1024*1024)
 
 def full_dat(transfer,dat,out):
+    # The header's second line counts blocks transferred, not the largest
+    # destination block address. Sparse ranges may extend beyond that count.
+    # Derive the image extent from the validated destination ranges instead.
     lines=Path(transfer).read_text().splitlines()
-    version=int(lines[0]);blocks=int(lines[1])
-    if version not in (1,2,3,4) or blocks<1 or blocks>2_000_000:
+    version=int(lines[0]);transferred=int(lines[1])
+    limit=4_000_000
+    if version not in (1,2,3,4) or not 0<transferred<=limit:
         raise ValueError("Unsupported transfer list")
-    commands=lines[4 if version>=2 else 2:]
+    ops=[];extent=0;new_blocks=0
+    for line in lines[4 if version>=2 else 2:]:
+        fields=line.split()
+        if not fields:continue
+        cmd=fields[0]
+        if cmd not in ("new","zero","erase"):
+            raise ValueError("Incremental OTA: full partition required")
+        if len(fields)!=2:raise ValueError("Unexpected transfer command")
+        ranges=list(map(int,fields[1].split(",")))
+        if ranges[0]!=len(ranges)-1 or ranges[0]%2:
+            raise ValueError("Malformed ranges")
+        for a,b in zip(ranges[1::2],ranges[2::2]):
+            if not 0<=a<b<=limit:raise ValueError("Invalid block range")
+            extent=max(extent,b)
+            if cmd=="new":new_blocks+=b-a
+            ops.append((cmd,a,b))
+    if not new_blocks or Path(dat).stat().st_size!=new_blocks*4096:
+        raise ValueError("new.dat length does not match new ranges")
+    print(f"Transfer header={transferred}; new blocks={new_blocks}; image extent={extent}")
     with open(dat,"rb") as src,open(out,"wb") as dst:
-        dst.truncate(blocks*4096)
-        for line in commands:
-            fields=line.split()
-            if not fields:continue
-            cmd=fields[0]
-            if cmd not in ("new","zero","erase"):
-                raise ValueError("Incremental OTA: full partition required")
-            ranges=list(map(int,fields[1].split(",")))
-            if ranges[0]!=len(ranges)-1 or ranges[0]%2: raise ValueError("Malformed ranges")
-            for a,b in zip(ranges[1::2],ranges[2::2]):
-                if not 0<=a<=b<=blocks:raise ValueError("Invalid block range")
-                if cmd!="new":continue
-                dst.seek(a*4096)
-                remaining=(b-a)*4096
-                while remaining:
-                    chunk=src.read(min(remaining,1024*1024))
-                    if not chunk:raise ValueError("Truncated new.dat")
-                    dst.write(chunk);remaining-=len(chunk)
+        dst.truncate(extent*4096)
+        for cmd,a,b in ops:
+            if cmd!="new":continue
+            dst.seek(a*4096)
+            remaining=(b-a)*4096
+            while remaining:
+                chunk=src.read(min(remaining,1024*1024))
+                if not chunk:raise ValueError("Truncated new.dat")
+                dst.write(chunk);remaining-=len(chunk)
+
 
 def firmware(path):
     print("Firmware sha256:",hashlib.file_digest(open(path,"rb"),"sha256").hexdigest())
@@ -134,8 +160,10 @@ def firmware(path):
             for folder in ("/app","/priv-app","/system/app","/system/priv-app"):
                 # Extract only app directories from a local image, never mount or execute them.
                 subprocess.run(["debugfs","-R",f"rdump {folder} {out}",str(target)],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-            for apk in out.rglob("*.apk"):
-                if re.search(r"inbox|explorer|filemanager|file",apk.name,re.I) and inspect_apk(apk):return
+            apks=sorted(out.rglob("*.apk"),key=lambda p: not bool(re.search(r"inbox|explorer|filemanager|file",str(p),re.I)))
+            print(f"{partition}: {len(apks)} APKs recovered")
+            for apk in apks:
+                if inspect_apk(apk):return
             import shutil
             shutil.rmtree(out);target.unlink()
         print("No file-manager DEX recovered. Archive layout, incremental OTA, or filesystem format needs separate analysis; no route inferred.")

@@ -22,3 +22,7 @@ Provider contract: return an authoritative list of paths, or explicit unavailabl
 Acceptance: star two test notebooks in native Files, open SmartyNote Favorites, compare exact membership; unstar one, rename/move the other, return and verify; test zero favorites; check offline and access denial. No production approval until actual native membership is demonstrated.
 
 The research branch is isolated from device builds. Audit outputs are limited to relevant public SDK/firmware identifiers; no proprietary binaries retained. SDK and firmware retrieval/extraction are not yet verified.
+
+## First audit result (2026-12-04)
+
+SDK 0.2.3 retrieved; keyword scan identified no explicit file Favorites API. Public firmware downloaded (SHA-256 a060e53bc0bb1fe8aed78e90b296873ab108e379162d10e34d54d910db9ae793), full block-based partition archives present. Extraction failed because transfer header count was incorrectly treated as maximum destination block address. Revised parser derives extent from destination ranges, verifies payload size, rejects incremental operations, and has synthetic sparse-range regression coverage. Broaden APK scan and report manifest component declarations when aapt is available. No native source/route confirmed yet.

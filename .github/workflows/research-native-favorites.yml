@@ -15,6 +15,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Verify sparse firmware extraction
+        run: python -m unittest discover -s scripts -p test_research_native_favorites.py
       - name: Inspect pinned public SDK
         shell: bash
         run: |
