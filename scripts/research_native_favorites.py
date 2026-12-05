@@ -61,6 +61,9 @@ def inspect_apk(path):
             if any("FileManagerMainActivity" in v for v in values):
                 print("File-manager APK identified: "+Path(path).name)
                 report("DEX",values)
+                if os.environ.get("FAVORITES_DEEP_AUDIT")=="1":
+                    from trace_native_favorites import trace_apk
+                    trace_apk(path)
                 # Manifest evidence is essential: names alone do not prove a public interface.
                 aapt = next(iter(sorted(Path(os.environ.get("ANDROID_HOME","/usr/local/lib/android/sdk")).glob("build-tools/*/aapt"),reverse=True)),None)
                 if aapt:

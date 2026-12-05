@@ -26,3 +26,7 @@ The research branch is isolated from device builds. Audit outputs are limited to
 ## First audit result (2026-12-04)
 
 SDK 0.2.3 retrieved; keyword scan identified no explicit file Favorites API. Public firmware downloaded (SHA-256 a060e53bc0bb1fe8aed78e90b296873ab108e379162d10e34d54d910db9ae793), full block-based partition archives present. Extraction failed because transfer header count was incorrectly treated as maximum destination block address. Revised parser derives extent from destination ranges, verifies payload size, rejects incremental operations, and has synthetic sparse-range regression coverage. Broaden APK scan and report manifest component declarations when aapt is available. No native source/route confirmed yet.
+
+## Successful extraction — next gate
+
+Run #2 recovered inbox.apk in system_ext and identified FavoritesFragment, FAVORITES_FRAGMENT_KEY, CollectFileInfoDB, CollectFileInfoDao, getCollectList and favoritesLiveData. This is evidence of an internal file-manager fragment and database, not proof of a plugin-accessible API. Run #3 traces actual uses of relevant constants, calls and intent extras, and reads manifest component declarations, permissions and intent filters. Prefer a documented or demonstrably exported authorized interface; do not access an app-private database or bypass permissions. A direct native launch is preferable to a duplicate list if no supported read interface exists. The analysis does not ship a new plugin or touch user data. The trace dependency and extraction are not yet verified together.
