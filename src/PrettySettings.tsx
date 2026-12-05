@@ -289,6 +289,11 @@ export function PrettySettings(): React.JSX.Element {
           <TextLine faint>No floating button will appear over Supernote. Tap SmartyNote to return to the note beneath it. Calendar opens native Calendar. Some firmware versions retain the last date; use native Calendar's Today button if needed. View all opens the dashboard agenda. Stars opens notebook star results with access to native Search.</TextLine>
           <TextLine faint>For launching the dashboard elsewhere, add the Plugins tool to your native notebook toolbar. A direct sidebar gesture or dedicated plugin Quick Access entry is not publicly documented.</TextLine>
         </Group>
+        <Group title="Calendar navigation research">
+          <TextLine faint>Read-only diagnostics for the installed native Calendar. These actions do not access or change events, notes, or account credentials. Export copies only the installed application binary to local storage; it is not uploaded.</TextLine>
+          <Action small disabled={busy} onPress={()=>attempt(async()=>{setStatus(await DashboardNative.inspectNativeCalendar());})}>Inspect native Calendar navigation</Action>
+          <Action small disabled={busy} onPress={()=>attempt(async()=>{const path=await DashboardNative.exportNativeCalendarPackage();setStatus('Calendar application exported to: '+String(path));})}>Export Calendar application for analysis</Action>
+        </Group>
         <Group title="Attribution">
           <TextLine faint>SmartyNote is based on SuperDashboard. Uses Google Sans Flex (SIL Open Font License); the original project and font licenses are included with the plugin.</TextLine>
         </Group>
