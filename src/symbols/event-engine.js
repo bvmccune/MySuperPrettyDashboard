@@ -1,7 +1,7 @@
 'use strict';
 const {scan}=require('./three-symbols');
 const {safe,unwrap,register}=require('./keyword-prototype');
-function createEngine(sdk,recognize=scan,resolveLabel=id=>require('./keyword-prototype').labels[id],write=register){
+function createEngine(sdk,recognize=scan,resolveLabel=id=>require('./keyword-prototype').labels[id],write=register,onStroke=()=>{}){
  const {PluginManager:pm,PluginCommAPI:comm,PluginFileAPI:file}=sdk;
  let enabled=false,busy=false,buffer=[],place='',last=0,epoch=0;
  const stats={events:0,dropped:0,matches:0,writes:0,errors:0,lastMs:0,message:'Disabled'};
@@ -23,7 +23,7 @@ function createEngine(sdk,recognize=scan,resolveLabel=id=>require('./keyword-pro
  const a=e.stroke.points,n=unwrap(await a.size());if(!Number.isInteger(n)||n<2||n>2048){buffer=[];continue;}
  const raw=unwrap(await a.getRange(0,n));if(!Array.isArray(raw)||raw.length!==n||raw.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y)||p.x<0||p.x>21632||p.y<0||p.y>16224)){buffer=[];continue;}
  if(gen!==epoch||!enabled)return;
- buffer.push({layer:0,points:raw.map(p=>({x:1919*(1-p.y/16224),y:2559*p.x/21632}))});buffer=buffer.slice(-5);
+ const points=raw.map(p=>({x:1919*(1-p.y/16224),y:2559*p.x/21632}));onStroke(loc,points);buffer.push({layer:0,points});buffer=buffer.slice(-5);
  let hit=null;for(let k=2;k<=buffer.length;k++){const part=buffer.slice(-k);const h=recognize(part).hits.find(x=>x.strokeIds.length===k);if(h){hit=h;break;}}
  if(!hit)continue;
  stats.matches++;buffer=[];
