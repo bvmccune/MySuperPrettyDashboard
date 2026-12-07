@@ -51,6 +51,20 @@ import java.util.List;
  *  - writeFile / appendLog: persistence & on-device logging (SDK has no writeFile)
  */
 public class DashboardNativeModule extends ReactContextBaseJavaModule {
+    @ReactMethod
+    public void loadSymbolLibrary(Promise promise) {
+        try { promise.resolve(getReactApplicationContext().getSharedPreferences("symbol_library_v1", Context.MODE_PRIVATE).getString("state", null)); }
+        catch (Exception e) { promise.reject("SYMBOL_STORAGE", "Cannot read symbol library"); }
+    }
+    @ReactMethod
+    public void saveSymbolLibrary(String value, Promise promise) {
+        try {
+            if (value == null || value.length() > 524288) { promise.reject("SYMBOL_STORAGE", "Invalid library size"); return; }
+            boolean ok = getReactApplicationContext().getSharedPreferences("symbol_library_v1", Context.MODE_PRIVATE).edit().putString("state", value).commit();
+            if (ok) promise.resolve(true); else promise.reject("SYMBOL_STORAGE", "Cannot save symbol library");
+        } catch (Exception e) { promise.reject("SYMBOL_STORAGE", "Cannot save symbol library"); }
+    }
+
     private final Handler main = new Handler(Looper.getMainLooper());
 
     // Overlay state is static → one bubble per process; last position survives hide/show.
