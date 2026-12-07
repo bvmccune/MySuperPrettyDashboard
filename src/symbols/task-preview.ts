@@ -5,7 +5,7 @@ import {noteStableFileId,pageIdAt} from '../notepage';
 import {createLinkedSymbolTask,verifyLinkedSymbolTask,SymbolTaskDraft} from '../prettyCloud';
 const {safe,unwrap}=require('./keyword-prototype');
 const {detect}=require('./historical-index');
-const {selectRegion,createTransaction}=require('./task-transaction');
+const {selectRegion,regionSignature,createTransaction}=require('./task-transaction');
 const {createJournal}=require('./task-journal');
 const runtime=require('./runtime');
 const {DashboardNative}=NativeModules;
@@ -42,7 +42,7 @@ export async function previewCurrentTask(routes:Record<string,string>,hint?:{pat
  if(!region)throw Error('No unambiguous enclosed task found.');
  const title=await recognize(region.textIndices.map((i:number)=>strokes[i].element),size);
  if(!title||title.length>500)throw Error('Task handwriting could not be recognized.');
- const regionId=await DashboardNative.hashHex('SHA-256',JSON.stringify([loop.points,region.textIndices.map((i:number)=>strokes[i].points)]));
+ const regionId=await DashboardNative.hashHex('SHA-256',regionSignature(strokes,region));
  const after=await current();
  if(cancel()||after.path!==path||after.page!==page||await DashboardNative.symbolFileStamp(path)!==stamp)throw Error('Notebook changed; retry preview.');
  return {explicitEnclosure:true,title,due:today(),path,page,fileId,pageId,regionId,symbolId:region.symbolId,listId:region.listId,stamp};
