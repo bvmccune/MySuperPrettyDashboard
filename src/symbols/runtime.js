@@ -4,9 +4,12 @@ const {match}=require('./symbol-library');
 const {createStore}=require('./private-library');
 const {createAutomation}=require('./task-automation');
 const hints=require('./task-gesture');
-let engine,store,ready,automation,taskStatus='';
+const {createIdleReconciler}=require('./idle-reconcile');
+const {safe,unwrap}=require('./keyword-prototype');
+let engine,store,ready,automation,reconciler,taskStatus='',keywordStatus='';
 let tail=Promise.resolve();
-function invalidate(){hints.clear();automation?.invalidate();}
+function invalidateTask(){hints.clear();automation?.invalidate();}
+function invalidate(){invalidateTask();reconciler?.invalidate();}
 function initialize(sdk,native){
  if(!engine){
   store=createStore({read:()=>native.loadSymbolLibrary(),write:v=>native.saveSymbolLibrary(v)});
@@ -17,15 +20,21 @@ function initialize(sdk,native){
    routes:()=>store.routes(),
    onStatus:s=>{taskStatus=s;}
   });
+  reconciler=createIdleReconciler({
+   capture:async()=>{const path=unwrap(await sdk.PluginCommAPI.getCurrentFilePath()),page=unwrap(await sdk.PluginCommAPI.getCurrentPageNum());return safe(path)&&Number.isInteger(page)&&page>=0?{path,page}:null;},
+   reconcile:(page,cancel)=>require('./owned-keywords').reconcileCurrentPage(store.list(),cancel,page),
+   enabled:()=>store.enabled(),busy:()=>engine?.snapshot().busy||automation.busy(),
+   onStatus:s=>{keywordStatus=s;}
+  });
   const label=id=>store.list().find(x=>x.id===id)?.keyword;
   engine=createEngine(sdk,strokes=>{
    const result=scan(strokes);result.hits=result.hits.filter(h=>label(h.id));
    if(!result.hits.length){const id=match(strokes,store.list());if(id)result.hits=[{id,strokeIds:strokes.map((_,i)=>i)}];}
    return result;
   },label,require('./owned-keywords').registerOwned,(loc,points)=>{
-   invalidate();
+   invalidateTask();
    if(Object.keys(store.routes()).length&&hints.offer(loc.path,loc.page,points))automation.offer(hints.peek());
-  },invalidate);
+  },()=>{invalidateTask();reconciler.activity();});
   ready=store.init().then(enabled=>{if(enabled){engine.start();engine.enable(true);}return true;}).catch(()=>false);
  }
  return engine;
@@ -36,7 +45,7 @@ function setEnabled(v){return change(async()=>{if(!v)engine.enable(false);await 
 async function list(){await requireReady();return store.list();}
 function add(strokes){return change(()=>store.add(strokes));}
 function remove(id){return change(()=>store.remove(id));}
-function snapshot(){return {...(engine?.snapshot()??{enabled:false}),autoTasks:store?.autoTasks()??false,taskStatus};}
+function snapshot(){return {...(engine?.snapshot()??{enabled:false}),autoTasks:store?.autoTasks()??false,taskStatus,keywordStatus};}
 async function routes(){await requireReady();return store.routes();}
 function setRoute(id,value){return change(()=>store.setRoute(id,value));}
 function setAutoTasks(v){return change(async()=>{await store.setAutoTasks(v);taskStatus='';});}
