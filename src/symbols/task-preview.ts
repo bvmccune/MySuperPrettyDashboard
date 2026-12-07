@@ -15,8 +15,9 @@ export type TaskPreview=SymbolTaskDraft&{explicitEnclosure:true;regionId:string;
 async function current(){const path=unwrap(await PluginCommAPI.getCurrentFilePath()),page=unwrap(await PluginCommAPI.getCurrentPageNum());if(!safe(path)||!Number.isInteger(page)||page<0)throw Error('Open a supported notebook page first.');return {path:stringPath(path),page:page as number};}
 function stringPath(p:unknown):string{return String(p);}
 function today(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
-export async function previewCurrentTask(routes:Record<string,string>):Promise<TaskPreview>{
+export async function previewCurrentTask(routes:Record<string,string>,hint?:{path:string;page:number;points:{x:number;y:number}[]},cancel:()=>boolean=()=>false):Promise<TaskPreview>{
  const {path,page}=await current();
+ if(cancel()||(hint&&(hint.path!==path||hint.page!==page)))throw Error('Gesture context changed.');
  unwrap(await PluginNoteAPI.saveCurrentNote());
  const stamp=await DashboardNative.symbolFileStamp(path);
  if(!stamp)throw Error('Notebook is unreadable.');
@@ -35,6 +36,7 @@ export async function previewCurrentTask(routes:Record<string,string>):Promise<T
  strokes.push({element:e,points:raw.map(p=>({x:1919*(1-p.y/16224),y:2559*p.x/21632}))});}
  if(strokes.length<4)throw Error('Draw a task symbol, handwriting and a closing loop.');
  const loop=strokes.pop()!;
+ if(hint&&JSON.stringify(loop.points)!==JSON.stringify(hint.points))throw Error('Enclosure changed.');
  const library=await runtime.list();
  const region=selectRegion(loop.points,strokes,detect(strokes,library),routes);
  if(!region)throw Error('No unambiguous enclosed task found.');
@@ -42,11 +44,12 @@ export async function previewCurrentTask(routes:Record<string,string>):Promise<T
  if(!title||title.length>500)throw Error('Task handwriting could not be recognized.');
  const regionId=await DashboardNative.hashHex('SHA-256',JSON.stringify([loop.points,region.textIndices.map((i:number)=>strokes[i].points)]));
  const after=await current();
- if(after.path!==path||after.page!==page||await DashboardNative.symbolFileStamp(path)!==stamp)throw Error('Notebook changed; retry preview.');
+ if(cancel()||after.path!==path||after.page!==page||await DashboardNative.symbolFileStamp(path)!==stamp)throw Error('Notebook changed; retry preview.');
  return {explicitEnclosure:true,title,due:today(),path,page,fileId,pageId,regionId,symbolId:region.symbolId,listId:region.listId,stamp};
  }finally{for(const e of els){try{if(typeof e.recycle==='function')await e.recycle();else if(e.uuid)await PluginCommAPI.recycleElement(e.uuid);}catch{}}}
 }
-export async function submitConfirmedTask(draft:TaskPreview){
+export async function submitConfirmedTask(draft:TaskPreview,cancel:()=>boolean=()=>false){
  if(await DashboardNative.symbolFileStamp(draft.path)!==draft.stamp||await noteStableFileId(draft.path)!==draft.fileId||await pageIdAt(draft.path,draft.page)!==draft.pageId)throw Error('Notebook changed; preview the task again.');
- return transaction(draft);
+ if(cancel())throw Error('Task cancelled.');
+ return transaction(draft,cancel);
 }
