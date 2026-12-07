@@ -6,6 +6,7 @@ on:
   push:
     branches:
       - development/smartynote-four-quadrants
+      - development/symbol-task-integration
 
 concurrency:
   group: smartynote-${{ github.ref }}
@@ -110,6 +111,9 @@ jobs:
         run: |
           set -euo pipefail
           npm test -- --runInBand src/prettyCalendar.test.ts src/prettyPrefs.test.ts src/prettyQuickEditor.test.tsx src/prettyHomeNavigation.test.tsx src/prettyCloud.test.ts src/prettyCloud.noteLinks.test.ts src/prettyTaskLink.test.ts src/notepage.task.test.ts src/open.test.ts src/recentPageActivity.test.ts src/prettyPagePreview.test.ts
+
+      - name: Test symbol task automation
+        run: npm test -- --runInBand src/symbols/task-automation.test.js src/supersearch/symbolResults.test.js
 
       - name: Test native Calendar selection and session cleanup
         run: bash scripts/test-calendar-navigation.sh
@@ -255,7 +259,7 @@ jobs:
           done
 
       - name: Publish direct SNPLG development download
-        if: github.ref == 'refs/heads/development/smartynote-four-quadrants'
+        if: github.ref == 'refs/heads/development/smartynote-four-quadrants' || github.ref == 'refs/heads/development/symbol-task-integration'
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
