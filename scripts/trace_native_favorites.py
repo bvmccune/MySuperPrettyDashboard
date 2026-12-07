@@ -14,8 +14,8 @@ FAV=re.compile(r"favou?rit|collectFileInfo|getCollectList|collect_list|collect_f
 NAV=re.compile(r"getIntent|getExtras|(?:get|put)(?:String|Int|Boolean|Long|Parcelable|Serializable)?Extra|hasExtra|getAction|onNewIntent|source_type|folder_path|fragment_key|showFragment|switchFragment|selectFragment|setCurrentItem|navigate",re.I)
 DATA=re.compile(r"content://|ContentResolver|ContentProvider|Room;|RoomDatabase|databaseBuilder|openDatabase|getDatabasePath|query|Cursor|CollectFileInfo|favorites_room",re.I)
 SAFE=re.compile(r"^[\w.$:/;<>(),\[\] =+\-\"'@#]+$",re.ASCII)
-MAX_METHODS=120
-MAX_EVENTS=42
+MAX_METHODS=240
+MAX_EVENTS=160
 
 def attr(node,name):
     return node.get(ANDROID+name)
@@ -49,9 +49,10 @@ def trace_apk(path):
     count=0
     for data in apk.get_all_dex():
         vm=DEX(data)
-        for cl in vm.get_classes():
+        for cl in sorted(vm.get_classes(), key=lambda x: (0 if "FileManageProvider" in x.get_name() else 1 if "FileManagerMainActivity;" in x.get_name() else 2 if "CollectFileInfoUtils" in x.get_name() else 3, x.get_name())):
             name=cl.get_name()
-            own=bool(TARGET.search(name))
+            provider="FileManageProvider" in name
+            own=bool(TARGET.search(name)) or provider
             for field in cl.get_fields():
                 if own and FAV.search(field.get_name()):
                     print("Field:",name,field.get_name(),field.get_descriptor())
@@ -74,7 +75,7 @@ def trace_apk(path):
                 if not own and not any(FAV.search(v) for _,_,v in ins):continue
                 hits=[]
                 for j,(off,op,val) in enumerate(ins):
-                    if FAV.search(val) or (own and NAV.search(val)) or (own and DATA.search(val) and re.search(r"CollectFileInfo|FavoritesFragment",name,re.I)):
+                    if provider or (name.endswith("FileManagerMainActivity;") and mn in ("initData","onNewIntent","onCreate","showFavorites")) or FAV.search(val) or (own and NAV.search(val)) or (own and DATA.search(val) and re.search(r"CollectFileInfo|FavoritesFragment",name,re.I)):
                         hits.append(j)
                 if not hits and not (own and (FAV.search(mn) or NAV.search(mn))):continue
                 if not hits:continue
