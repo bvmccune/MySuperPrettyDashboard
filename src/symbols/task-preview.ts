@@ -48,8 +48,13 @@ export async function previewCurrentTask(routes:Record<string,string>,hint?:{pat
  return {explicitEnclosure:true,title,due:today(),path,page,fileId,pageId,regionId,symbolId:region.symbolId,listId:region.listId,stamp};
  }finally{for(const e of els){try{if(typeof e.recycle==='function')await e.recycle();else if(e.uuid)await PluginCommAPI.recycleElement(e.uuid);}catch{}}}
 }
-export async function submitConfirmedTask(draft:TaskPreview,cancel:()=>boolean=()=>false){
+export async function submitConfirmedTask(draft:TaskPreview,cancel:()=>boolean=()=>false,automatic=false){
+ const guard=async()=>{
+ if(cancel())throw Error('Task cancelled.');
+ if(automatic){const loc=await current();if(loc.path!==draft.path||loc.page!==draft.page)throw Error('Page changed.');}
  if(await DashboardNative.symbolFileStamp(draft.path)!==draft.stamp||await noteStableFileId(draft.path)!==draft.fileId||await pageIdAt(draft.path,draft.page)!==draft.pageId)throw Error('Notebook changed; preview the task again.');
  if(cancel())throw Error('Task cancelled.');
- return transaction(draft,cancel);
+ };
+ await guard();
+ return transaction(draft,cancel,guard);
 }
