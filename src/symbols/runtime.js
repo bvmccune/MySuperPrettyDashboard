@@ -15,7 +15,7 @@ function initialize(sdk,native){
   store=createStore({read:()=>native.loadSymbolLibrary(),write:v=>native.saveSymbolLibrary(v)});
   automation=createAutomation({
    preview:(...args)=>require('./task-preview').previewCurrentTask(...args),
-   submit:(...args)=>require('./task-preview').submitConfirmedTask(...args),
+   submit:(draft,cancel)=>require('./task-preview').submitConfirmedTask(draft,cancel,true),
    enabled:()=>store.enabled()&&store.autoTasks()&&Object.keys(store.routes()).length>0,
    routes:()=>store.routes(),
    onStatus:s=>{taskStatus=s;}
