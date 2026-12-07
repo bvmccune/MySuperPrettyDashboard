@@ -5,10 +5,14 @@ function selectRegion(loop,strokes,hits,routes){
  const candidates=hits.filter(h=>h.strokeIds.length>=2&&h.strokeIds.every(i=>inside.has(strokes[i]))&&Object.prototype.hasOwnProperty.call(routes,h.id)&&typeof routes[h.id]==='string'&&routes[h.id].length>0);
  if(candidates.length!==1)return null;
  const h=candidates[0],marks=new Set(h.strokeIds.map(i=>strokes[i]));
- const text=strokes.map((s,i)=>({s,i})).filter(({s})=>inside.has(s)&&!marks.has(s)&&s.points!==loop);
+ const included=strokes.map((s,i)=>({s,i})).filter(({s})=>inside.has(s)&&!marks.has(s)&&s.points!==loop);
+ // Ignore previous enclosures around this mark and text, not ordinary closed letters.
+ const priorLoops=new Set(included.filter(({s})=>{const inner=new Set(enclosed(s.points,[...marks,...included.filter(x=>x.s!==s).map(x=>x.s)]));return [...marks].every(m=>inner.has(m))&&included.some(x=>x.s!==s&&inner.has(x.s));}).map(x=>x.s));
+ const text=included.filter(({s})=>!priorLoops.has(s));
  if(!text.length)return null;
- return {symbolId:h.id,listId:routes[h.id],textIndices:text.map(x=>x.i)};
+ return {symbolId:h.id,listId:routes[h.id],symbolIndices:h.strokeIds,textIndices:text.map(x=>x.i)};
 }
+function regionSignature(strokes,region){return JSON.stringify(['ink-v1',region.symbolIndices.map(i=>JSON.stringify(strokes[i].points)).sort(),region.textIndices.map(i=>JSON.stringify(strokes[i].points)).sort()]);}
 function createTransaction({journal,create,verify}){let busy=false;return async function submit(draft,cancel=()=>false,guard=async()=>{}){
  if(cancel())throw Error('Task cancelled');
  if(busy)throw Error('Task operation in progress');
@@ -26,4 +30,4 @@ function createTransaction({journal,create,verify}){let busy=false;return async 
  await journal.put(key,{status:'created',id});return {status:'created',id};
  }finally{busy=false;}
 };}
-module.exports={selectRegion,createTransaction};
+module.exports={selectRegion,regionSignature,createTransaction};
