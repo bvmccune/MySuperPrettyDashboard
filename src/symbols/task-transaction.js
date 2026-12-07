@@ -14,7 +14,7 @@ function createTransaction({journal,create,verify}){let busy=false;return async 
  if(!draft.explicitEnclosure||!draft.fileId||!draft.pageId||!draft.regionId||!draft.symbolId||!draft.listId||!draft.title?.trim()||!/^\d{4}-\d{2}-\d{2}$/.test(draft.due))throw Error('Incomplete task');
  busy=true;try{
  const key=JSON.stringify([draft.fileId,draft.pageId,draft.regionId,draft.symbolId]);
- const previous=await journal.get(key);if(previous)return {status:previous.status,id:previous.id};
+ const previous=await journal.get(key);if(previous){if(previous.status==='pending'&&previous.id&&await verify(previous.id,draft)){await journal.put(key,{status:'created',id:previous.id});return {status:'created',id:previous.id};}return {status:previous.status,id:previous.id};}
  await journal.put(key,{status:'pending'});
  const id=await create(draft);if(typeof id!=='string'||!id)throw Error('Missing task ID');
  await journal.put(key,{status:'pending',id});
