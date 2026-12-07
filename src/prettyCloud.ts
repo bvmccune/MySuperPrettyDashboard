@@ -267,12 +267,13 @@ export async function readNativeTaskLists():Promise<{id:string;name:string}[]>{
  if(!Array.isArray(response.scheduleTaskGroup)||response.nextPageToken)throw Error('Task list response incomplete.');
  return response.scheduleTaskGroup.filter((row:any)=>row?.taskListId&&String(row.isDeleted).toUpperCase()!=='Y').map((row:any)=>({id:String(row.taskListId),name:String(row.title??'').trim()||'Untitled list'}));
 }
-export async function createLinkedSymbolTask(draft:SymbolTaskDraft):Promise<string>{
+export async function createLinkedSymbolTask(draft:SymbolTaskDraft,cancel:()=>boolean=()=>false):Promise<string>{
  const {payload}=require('./symbols/task-payload');
  const body=payload(draft);
  const token:string=await DashboardNative.secureLoadTodoToken();
  if(!token)throw Error('Reconnect Supernote Cloud in Settings.');
  const lists=await readNativeTaskLists();
+ if(await DashboardNative.secureLoadTodoToken()!==token||cancel())throw Error('Task context changed.');
  if(!lists.some(l=>l.id===draft.listId))throw Error('Destination task list unavailable.');
  taskMemory=null;
  const response=await cloudCall('/file/schedule/task',body,token,'POST');
