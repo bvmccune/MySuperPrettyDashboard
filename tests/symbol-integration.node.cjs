@@ -25,3 +25,23 @@ test('idle reconciliation waits for a task in progress',async()=>{const h=idleHa
 test('disabling or invalidating cancels pending reconciliation',async()=>{const h=idleHarness();h.worker.activity();h.worker.invalidate();await h.tick();assert.equal(h.calls.length,0);h.worker.activity();h.disable();await h.tick();assert.equal(h.calls.length,0);});
 test('reconciliation preserves foreign, present, and ambiguous keywords',async()=>{let rows=['SS0001','SS0002','SS0003','SS0003','SS9999','manual'].map((keyword,index)=>({keyword,index,page:0}));const removed=await reconcile({path:draft.path,page:0,owned:['SS0001','SS0002','SS0003'],present:['SS0002'],read:async()=>rows.map(x=>({...x})),remove:async(p,pg,i)=>{rows=rows.filter(x=>x.index!==i);},guard:async()=>{}});assert.deepEqual(removed,['SS0001']);assert.deepEqual(rows.map(x=>x.keyword),['SS0002','SS0003','SS0003','SS9999','manual']);});
 test('reconciliation refuses deletion when the notebook context changes',async()=>{let writes=0;await assert.rejects(reconcile({path:draft.path,page:0,owned:['SS0001'],present:[],read:async()=>[{keyword:'SS0001',index:0,page:0}],remove:async()=>{writes++},guard:async()=>{throw Error('page changed')}}));assert.equal(writes,0);});
+
+test('re-enclosing identical handwriting does not change task identity',()=>{
+ const {regionSignature}=require('../src/symbols/task-transaction');
+ const rectangle=(a,b)=>[{x:a,y:a},{x:(a+b)/2,y:a},{x:b,y:a},{x:b,y:(a+b)/2},{x:b,y:b},{x:(a+b)/2,y:b},{x:a,y:b},{x:a,y:(a+b)/2},{x:a,y:a}];
+ const strokes=[10,20,30].map(x=>({points:[{x,y:10},{x:x+2,y:20}]}));
+ const mark={id:'boxed-x',strokeIds:[0,1]},routes={'boxed-x':'1'};
+ const inner=rectangle(0,100),outer=rectangle(-10,110);
+ const first=selectRegion(inner,strokes,[mark],routes);
+ const again=[...strokes,{points:inner}];
+ const second=selectRegion(outer,again,[mark],routes);
+ assert.deepEqual(second.textIndices,[2]);
+ assert.equal(regionSignature(strokes,first),regionSignature(again,second));
+ const changed=[...strokes,{points:[{x:40,y:10},{x:42,y:20}]}];
+ assert.notEqual(regionSignature(strokes,first),regionSignature(changed,selectRegion(outer,changed,[mark],routes)));
+});
+test('page guard rejection prevents task creation',async()=>{
+ let writes=0;const submit=createTransaction({journal:{get:async()=>null,put:async()=>{writes++}},create:async()=>{writes++;return 'id'},verify:async()=>true});
+ await assert.rejects(submit(draft,()=>false,async()=>{throw Error('page changed')}));
+ assert.equal(writes,0);
+});
