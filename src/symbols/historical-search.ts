@@ -14,7 +14,7 @@ export async function historicalSearch(cancel:()=>boolean,progress:(done:number,
  if(running)throw Error('Scan already running');
  running=true;
  try{
- const library=await runtime.list(),signature=JSON.stringify(['recognizer-v1',library.map((s:any)=>[s.id,s.keyword,s.example??null])]);
+ const library=await runtime.list(),signature=JSON.stringify(['recognizer-v2',library.map((s:any)=>[s.id,s.keyword,s.example??null])]);
  await flushCurrentNote(ROOTS);
  const discovery=await discoverSymbolNotes();
  const files=discovery.files.filter(f=>safe(f.path));
