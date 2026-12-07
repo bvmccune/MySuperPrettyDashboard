@@ -1,0 +1,1 @@
+const {createEngine}=require('./event-engine');let engine;function initialize(sdk){if(!engine){engine=createEngine(sdk);}return engine;}function setEnabled(value){if(!engine)throw Error('Engine unavailable');if(value===true)engine.start();engine.enable(value===true);}function snapshot(){return engine?.snapshot()??{enabled:false};}module.exports={initialize,setEnabled,snapshot};

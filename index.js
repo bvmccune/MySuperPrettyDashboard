@@ -11,6 +11,8 @@ const {DashboardNative}=NativeModules;
 instrumentBridge({PluginFileAPI,PluginCommAPI,PluginNoteAPI,PluginDocAPI});
 AppRegistry.registerComponent(appName,()=>App);
 PluginManager.init();
+// No pen listener until explicitly enabled.
+require('./src/symbols/runtime').initialize({PluginManager,PluginCommAPI,PluginFileAPI});
 
 // Clear only this plugin's obsolete overlay, including one left by an upgrade.
 // Do not restore the retired floating launcher or register capture buttons.
