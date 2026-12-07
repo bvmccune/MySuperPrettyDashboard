@@ -45,3 +45,19 @@ test('page guard rejection prevents task creation',async()=>{
  await assert.rejects(submit(draft,()=>false,async()=>{throw Error('page changed')}));
  assert.equal(writes,0);
 });
+
+test('recognizes real boxed X ink within a task enclosure for search and reconciliation',()=>{
+ const {detect}=require('../src/symbols/historical-index');
+ const {defaults}=require('../src/symbols/symbol-library');
+ const rect=(l,t,r,b)=>({points:[{x:l,y:t},{x:(l+r)/2,y:t},{x:r,y:t},{x:r,y:(t+b)/2},{x:r,y:b},{x:(l+r)/2,y:b},{x:l,y:b},{x:l,y:(t+b)/2},{x:l,y:t}]});
+ const strokes=[rect(10,10,50,50),{points:[{x:20,y:20},{x:40,y:40}]},{points:[{x:40,y:20},{x:20,y:40}]},{points:[{x:80,y:10},{x:82,y:30}]},rect(0,0,150,90)];
+ const found=detect(strokes,defaults);
+ assert.ok(found.some(h=>h.id==='boxed-x'&&JSON.stringify(h.strokeIds)==='[0,1,2]'));
+ const page=strokes.slice(0,-1),first=selectRegion(strokes[4].points,page,detect(page,defaults),{'boxed-x':'1'});
+ assert.deepEqual(first.textIndices,[3]);
+ const outer=rect(-10,-10,160,100);
+ const second=selectRegion(outer.points,strokes,found,{'boxed-x':'1'});
+ assert.deepEqual(second.textIndices,[3]);
+ const {regionSignature}=require('../src/symbols/task-transaction');
+ assert.equal(regionSignature(page,first),regionSignature(strokes,second));
+});
