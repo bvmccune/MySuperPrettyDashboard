@@ -731,3 +731,5 @@ export function parentFolder(path: string): string {
   const dir = path.substring(0, path.lastIndexOf('/'));
   return dir.substring(dir.lastIndexOf('/') + 1) || dir;
 }
+
+export function discoverSymbolNotes(){return walkNotes(['/storage/emulated/0/Note','/storage/emulated/0/Document']);}
