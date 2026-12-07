@@ -9,14 +9,17 @@ function selectRegion(loop,strokes,hits,routes){
  if(!text.length)return null;
  return {symbolId:h.id,listId:routes[h.id],textIndices:text.map(x=>x.i)};
 }
-function createTransaction({journal,create,verify}){let busy=false;return async function submit(draft){
+function createTransaction({journal,create,verify}){let busy=false;return async function submit(draft,cancel=()=>false){
+ if(cancel())throw Error('Task cancelled');
  if(busy)throw Error('Task operation in progress');
  if(!draft.explicitEnclosure||!draft.fileId||!draft.pageId||!draft.regionId||!draft.symbolId||!draft.listId||!draft.title?.trim()||!/^\d{4}-\d{2}-\d{2}$/.test(draft.due))throw Error('Incomplete task');
  busy=true;try{
  const key=JSON.stringify([draft.fileId,draft.pageId,draft.regionId,draft.symbolId]);
  const previous=await journal.get(key);if(previous){if(previous.status==='pending'&&previous.id&&await verify(previous.id,draft)){await journal.put(key,{status:'created',id:previous.id});return {status:'created',id:previous.id};}return {status:previous.status,id:previous.id};}
+ if(cancel())throw Error('Task cancelled');
  await journal.put(key,{status:'pending'});
- const id=await create(draft);if(typeof id!=='string'||!id)throw Error('Missing task ID');
+ if(cancel())return {status:'pending'};
+ const id=await create(draft,cancel);if(typeof id!=='string'||!id)throw Error('Missing task ID');
  await journal.put(key,{status:'pending',id});
  if(!await verify(id,draft))throw Error('Task verification failed');
  await journal.put(key,{status:'created',id});return {status:'created',id};
