@@ -19,13 +19,15 @@ export function registerOwned(options:any){return serial(async()=>{
  if(after?.fileId===id.fileId&&after?.pageId===id.pageId)await store.change(id.fileId,id.pageId,result.added);}
  return result;
 });}
-export function reconcileCurrentPage(library:any[],cancel:()=>boolean){return serial(async()=>{
+export function reconcileCurrentPage(library:any[],cancel:()=>boolean,expectedPage?:{path:string;page:number}){return serial(async()=>{
  const path=unwrap(await PluginCommAPI.getCurrentFilePath()),page=unwrap(await PluginCommAPI.getCurrentPageNum());
- if(!safe(path)||!Number.isInteger(page)||page<0)throw Error('Open a supported note.');
+ if(cancel()||(expectedPage&&(expectedPage.path!==path||expectedPage.page!==page))||!safe(path)||!Number.isInteger(page)||page<0)throw Error('Open a supported note.');
  const permission=await PluginManager.hasPermission('plugin.permission.FILE:WRITE');if(permission!==1&&permission!==2)throw Error('File write permission required.');
- unwrap(await PluginNoteAPI.saveCurrentNote());
  const {fileId,pageId}=await identity(path,page),owned=await store.get(fileId,pageId);
- if(!owned.length)return [];
+ if(!owned.length||cancel())return [];
+ if(unwrap(await PluginCommAPI.getCurrentFilePath())!==path||unwrap(await PluginCommAPI.getCurrentPageNum())!==page||cancel())throw Error('Page changed');
+ unwrap(await PluginNoteAPI.saveCurrentNote());
+ const saved=await identity(path,page);if(saved.fileId!==fileId||saved.pageId!==pageId||cancel())throw Error('Page changed');
  const stamp=await DashboardNative.symbolFileStamp(path);if(!stamp)throw Error('Unreadable notebook');
  const strokes=await readPage({PluginFileAPI,PluginCommAPI},path,page);
  const present=detect(strokes,library).map((h:any)=>library.find(s=>s.id===h.id)?.keyword).filter(Boolean);
@@ -33,7 +35,7 @@ export function reconcileCurrentPage(library:any[],cancel:()=>boolean){return se
  const active=new Set(library.map(s=>s.keyword));
  const eligible=owned.filter((k:string)=>active.has(k));
  let expected=stamp;
- const guard=async()=>{if(cancel()||unwrap(await PluginCommAPI.getCurrentFilePath())!==path||unwrap(await PluginCommAPI.getCurrentPageNum())!==page||await DashboardNative.symbolFileStamp(path)!==expected)throw Error('Page changed');const now=await identity(path,page);if(now.fileId!==fileId||now.pageId!==pageId)throw Error('Page moved');};
+ const guard=async()=>{if(cancel()||unwrap(await PluginCommAPI.getCurrentFilePath())!==path||unwrap(await PluginCommAPI.getCurrentPageNum())!==page||await DashboardNative.symbolFileStamp(path)!==expected)throw Error('Page changed');const now=await identity(path,page);if(cancel()||now.fileId!==fileId||now.pageId!==pageId)throw Error('Page moved');};
  const deleted=await reconcile({path,page,owned:eligible,present,read:(p:string,ps:number[])=>PluginFileAPI.getKeyWords(p,ps),remove:async(p:string,pg:number,i:number)=>{const result=await PluginFileAPI.deleteKeyWord(p,pg,i);unwrap(result);expected=await DashboardNative.symbolFileStamp(path);if(!expected)throw Error('Page unreadable');return result;},guard});
  if(deleted.length)await store.change(fileId,pageId,[],deleted);
  return deleted;
