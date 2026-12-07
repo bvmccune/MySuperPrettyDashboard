@@ -25,6 +25,6 @@ function createAutomation({preview,submit,enabled,routes,onStatus=()=>{},delay=9
   const gen=generation;
   timer=schedule(()=>{timer=null;if(gen!==generation||!enabled())return;pending={generation:gen,hint};drain();},delay);
  }
- return {offer,invalidate};
+ return {offer,invalidate,busy:()=>running||timer!==null||pending!==null};
 }
 module.exports={createAutomation};
