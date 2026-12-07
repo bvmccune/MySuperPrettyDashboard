@@ -2,7 +2,8 @@ import {NativeModules} from 'react-native';
 import {PluginFileAPI,PluginManager} from 'sn-plugin-lib';
 import {noteStableFileId,pageIdAt} from '../notepage';
 import type {KeywordHit} from '../scanner';
-const {register,safe}=require('./keyword-prototype');
+const {safe}=require('./keyword-prototype');
+import {registerOwned as register} from './owned-keywords';
 const runtime=require('./runtime');
 const {DashboardNative}=NativeModules;
 export async function registerHistoricalHits(hits:KeywordHit[],cancel:()=>boolean,progress:(done:number,total:number)=>void){

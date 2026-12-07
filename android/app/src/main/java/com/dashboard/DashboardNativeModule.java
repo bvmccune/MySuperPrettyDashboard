@@ -104,6 +104,20 @@ public class DashboardNativeModule extends ReactContextBaseJavaModule {
         } catch (Exception e) { promise.reject("TASK_JOURNAL", "Cannot persist task journal"); }
     }
 
+    @ReactMethod
+    public void loadSymbolOwnership(Promise promise) {
+        try { promise.resolve(getReactApplicationContext().getSharedPreferences("symbol_ownership_v1", Context.MODE_PRIVATE).getString("state", null)); }
+        catch (Exception e) { promise.reject("SYMBOL_OWNERSHIP", "Cannot read ownership"); }
+    }
+    @ReactMethod
+    public void saveSymbolOwnership(String value, Promise promise) {
+        try {
+            if (value == null || value.length() > 2000000) { promise.reject("SYMBOL_OWNERSHIP", "Invalid ownership size"); return; }
+            if (!getReactApplicationContext().getSharedPreferences("symbol_ownership_v1", Context.MODE_PRIVATE).edit().putString("state", value).commit()) { promise.reject("SYMBOL_OWNERSHIP", "Cannot persist ownership"); return; }
+            promise.resolve(true);
+        } catch (Exception e) { promise.reject("SYMBOL_OWNERSHIP", "Cannot persist ownership"); }
+    }
+
     private final Handler main = new Handler(Looper.getMainLooper());
 
     // Overlay state is static → one bubble per process; last position survives hide/show.
