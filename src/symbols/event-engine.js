@@ -1,7 +1,7 @@
 'use strict';
 const {scan}=require('./three-symbols');
 const {safe,unwrap,register}=require('./keyword-prototype');
-function createEngine(sdk,recognize=scan){
+function createEngine(sdk,recognize=scan,resolveLabel=id=>require('./keyword-prototype').labels[id]){
  const {PluginManager:pm,PluginCommAPI:comm,PluginFileAPI:file}=sdk;
  let enabled=false,busy=false,buffer=[],place='',last=0,epoch=0;
  const stats={events:0,dropped:0,matches:0,writes:0,errors:0,lastMs:0,message:'Disabled'};
@@ -27,10 +27,10 @@ function createEngine(sdk,recognize=scan){
  let hit=null;for(let k=2;k<=buffer.length;k++){const part=buffer.slice(-k);const h=recognize(part).hits.find(x=>x.strokeIds.length===k);if(h){hit=h;break;}}
  if(!hit)continue;
  stats.matches++;buffer=[];
- const label=require('./keyword-prototype').labels[hit.id];if(!label)continue;
+ const label=resolveLabel(hit.id);if(!label)continue;
  
  const guard=async()=>{if(!enabled||gen!==epoch||(await location()).key!==loc.key)throw Error('Context changed');};
- await guard();const permission=await pm.hasPermission('plugin.permission.FILE:WRITE');if(permission!==1&&permission!==2)throw Error('Write permission required');await guard();const result=await register({path:loc.path,page:loc.page,hits:[hit],read:(p,ps)=>file.getKeyWords(p,ps),insert:(p,pg,k)=>file.insertKeyWord(p,pg,k),guard});
+ await guard();const permission=await pm.hasPermission('plugin.permission.FILE:WRITE');if(permission!==1&&permission!==2)throw Error('Write permission required');await guard();const result=await register({path:loc.path,page:loc.page,hits:[hit],resolveLabel,read:(p,ps)=>file.getKeyWords(p,ps),insert:(p,pg,k)=>file.insertKeyWord(p,pg,k),guard});
  stats.writes+=result.added.length;stats.message='Recognized '+hit.id+'; '+result.added.length+' keyword added';
  }
  }catch(e){stats.errors++;stats.message='Recognition or keyword operation failed';buffer=[];}finally{stats.lastMs=Date.now()-start;busy=false;await release();}
