@@ -255,3 +255,35 @@ export async function updateNativeTodo(id:string, change:{complete?:true;title?:
     (change.due!==undefined&&localDate(confirmed.dueTime)!==change.due))
     throw new Error('Supernote did not confirm the update. Refresh before retrying.');
 }
+
+/** Experimental linked-task transport. Only call via an explicit opt-in
+ * transaction coordinator. Never retry a POST with an uncertain result.
+ * The links payload requires on-device verification before automatic use. */
+export interface SymbolTaskDraft {title:string;due:string;listId:string;fileId:string;pageId:string;path:string;page:number}
+export async function readNativeTaskLists():Promise<{id:string;name:string}[]>{
+ const token:string=await DashboardNative.secureLoadTodoToken();
+ if(!token)throw Error('Reconnect Supernote Cloud in Settings.');
+ const response=await cloudCall('/file/schedule/group/all',{maxResults:1000},token);
+ if(!Array.isArray(response.scheduleTaskGroup)||response.nextPageToken)throw Error('Task list response incomplete.');
+ return response.scheduleTaskGroup.filter((row:any)=>row?.taskListId&&String(row.isDeleted).toUpperCase()!=='Y').map((row:any)=>({id:String(row.taskListId),name:String(row.title??'').trim()||'Untitled list'}));
+}
+export async function createLinkedSymbolTask(draft:SymbolTaskDraft):Promise<string>{
+ const {payload}=require('./symbols/task-payload');
+ const body=payload(draft);
+ const token:string=await DashboardNative.secureLoadTodoToken();
+ if(!token)throw Error('Reconnect Supernote Cloud in Settings.');
+ const lists=await readNativeTaskLists();
+ if(!lists.some(l=>l.id===draft.listId))throw Error('Destination task list unavailable.');
+ taskMemory=null;
+ const response=await cloudCall('/file/schedule/task',body,token,'POST');
+ if(typeof response.taskId!=='string'||!response.taskId)throw Error('Task creation returned no ID; do not retry.');
+ return response.taskId;
+}
+export async function verifyLinkedSymbolTask(id:string,draft:SymbolTaskDraft):Promise<boolean>{
+ const {verified}=require('./symbols/task-payload');
+ const token:string=await DashboardNative.secureLoadTodoToken();
+ if(!token)throw Error('Reconnect Supernote Cloud in Settings.');
+ const response=await cloudCall('/file/schedule/task/all',{maxResults:1000},token);
+ if(!Array.isArray(response.scheduleTask))return false;
+ return verified(response.scheduleTask.find((r:any)=>String(r?.taskId)===id),draft,taskNoteLink,localDate);
+}
