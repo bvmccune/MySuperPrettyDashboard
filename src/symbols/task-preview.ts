@@ -1,0 +1,52 @@
+import {NativeModules} from 'react-native';
+import {PluginFileAPI,PluginCommAPI,PluginNoteAPI} from 'sn-plugin-lib';
+import {recognize} from '../starText';
+import {noteStableFileId,pageIdAt} from '../notepage';
+import {createLinkedSymbolTask,verifyLinkedSymbolTask,SymbolTaskDraft} from '../prettyCloud';
+const {safe,unwrap}=require('./keyword-prototype');
+const {detect}=require('./historical-index');
+const {selectRegion,createTransaction}=require('./task-transaction');
+const {createJournal}=require('./task-journal');
+const runtime=require('./runtime');
+const {DashboardNative}=NativeModules;
+const journal=createJournal({read:()=>DashboardNative.loadSymbolTaskJournal(),write:(v:string)=>DashboardNative.saveSymbolTaskJournal(v)});
+const transaction=createTransaction({journal,create:createLinkedSymbolTask,verify:verifyLinkedSymbolTask});
+export type TaskPreview=SymbolTaskDraft&{explicitEnclosure:true;regionId:string;symbolId:string;stamp:string};
+async function current(){const path=unwrap(await PluginCommAPI.getCurrentFilePath()),page=unwrap(await PluginCommAPI.getCurrentPageNum());if(!safe(path)||!Number.isInteger(page)||page<0)throw Error('Open a supported notebook page first.');return {path:stringPath(path),page:page as number};}
+function stringPath(p:unknown):string{return String(p);}
+function today(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+export async function previewCurrentTask(routes:Record<string,string>):Promise<TaskPreview>{
+ const {path,page}=await current();
+ unwrap(await PluginNoteAPI.saveCurrentNote());
+ const stamp=await DashboardNative.symbolFileStamp(path);
+ if(!stamp)throw Error('Notebook is unreadable.');
+ const fileId=await noteStableFileId(path),pageId=await pageIdAt(path,page);
+ if(!fileId||!pageId)throw Error('Notebook identity unavailable.');
+ const size=unwrap(await PluginFileAPI.getPageSize(path,page));
+ if(size?.width!==1920||size?.height!==2560)throw Error('Unsupported page geometry.');
+ const els=unwrap(await PluginFileAPI.getElements(page,path));
+ if(!Array.isArray(els))throw Error('Cannot read page.');
+ try{
+ const strokes:{points:{x:number;y:number}[],element:any}[]=[];
+ for(const e of els){if(e.type!==0)continue;if(e.layerNum!==0)throw Error('Unsupported ink layer.');
+ const a=e.stroke?.points;if(!a)throw Error('Invalid ink.');const n=unwrap(await a.size());
+ if(!Number.isInteger(n)||n<2||n>20000)throw Error('Unsupported stroke.');
+ const raw=unwrap(await a.getRange(0,n));if(!Array.isArray(raw)||raw.length!==n||raw.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y)||p.x<0||p.x>21632||p.y<0||p.y>16224))throw Error('Invalid coordinates.');
+ strokes.push({element:e,points:raw.map(p=>({x:1919*(1-p.y/16224),y:2559*p.x/21632}))});}
+ if(strokes.length<4)throw Error('Draw a task symbol, handwriting and a closing loop.');
+ const loop=strokes.pop()!;
+ const library=await runtime.list();
+ const region=selectRegion(loop.points,strokes,detect(strokes,library),routes);
+ if(!region)throw Error('No unambiguous enclosed task found.');
+ const title=await recognize(region.textIndices.map((i:number)=>strokes[i].element),size);
+ if(!title||title.length>500)throw Error('Task handwriting could not be recognized.');
+ const regionId=await DashboardNative.hashHex('SHA-256',JSON.stringify([loop.points,region.textIndices.map((i:number)=>strokes[i].points)]));
+ const after=await current();
+ if(after.path!==path||after.page!==page||await DashboardNative.symbolFileStamp(path)!==stamp)throw Error('Notebook changed; retry preview.');
+ return {explicitEnclosure:true,title,due:today(),path,page,fileId,pageId,regionId,symbolId:region.symbolId,listId:region.listId,stamp};
+ }finally{for(const e of els){try{if(typeof e.recycle==='function')await e.recycle();else if(e.uuid)await PluginCommAPI.recycleElement(e.uuid);}catch{}}}
+}
+export async function submitConfirmedTask(draft:TaskPreview){
+ if(await DashboardNative.symbolFileStamp(draft.path)!==draft.stamp||await noteStableFileId(draft.path)!==draft.fileId||await pageIdAt(draft.path,draft.page)!==draft.pageId)throw Error('Notebook changed; preview the task again.');
+ return transaction(draft);
+}
