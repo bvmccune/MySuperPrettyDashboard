@@ -10,3 +10,18 @@ test('ambiguous creation cannot be retried after restart',async()=>{let state=nu
 test('linked task requires matching stable identity',()=>{const row=payload(draft);assert.equal(row.links[0].pageNo,1);assert.equal(verified(row,draft,r=>r.links[0],()=>draft.due),true);assert.equal(verified({...row,links:[{...row.links[0],pageId:'other'}]},draft,r=>r.links[0],()=>draft.due),false);});
 test('historical cache invalidates changed files and library',async()=>{let reads=0,stamp='a';const opts={files:[{path:'synthetic',mtime:0}],signature:'v1',stamp:async()=>stamp,read:async()=>{reads++;return [{page:0,ids:['boxed-x']}];}};const a=await refresh(opts);const b=await refresh({...opts,previous:decode(a.state,'v1')});assert.equal(b.reused,1);stamp='b';await refresh({...opts,previous:decode(b.state,'v1')});assert.equal(reads,2);assert.deepEqual(decode(a.state,'v2'),{});});
 test('enclosure excludes the mark and outside handwriting',()=>{const loop=[{x:0,y:0},{x:50,y:0},{x:100,y:0},{x:100,y:50},{x:100,y:100},{x:50,y:100},{x:0,y:100},{x:0,y:50},{x:0,y:0}];const strokes=[10,20,30,150].map(x=>({points:[{x,y:10},{x:x+2,y:20}]}));const mark={id:'boxed-x',strokeIds:[0,1]};assert.deepEqual(selectRegion(loop,strokes,[mark],{'boxed-x':'1'}).textIndices,[2]);assert.equal(selectRegion(loop,strokes,[mark,mark],{'boxed-x':'1'}),null);});
+
+const {createIdleReconciler}=require('../src/symbols/idle-reconcile');
+const {reconcile}=require('../src/symbols/keyword-reconcile');
+const settle=async()=>{for(let i=0;i<30;i++)await Promise.resolve();};
+function idleHarness(){
+ let id=0,active=true,blocked=false,page={path:'synthetic',page:0};
+ const timers=new Map(),calls=[];
+ const worker=createIdleReconciler({capture:async()=>({...page}),reconcile:async(p,cancel)=>{if(!cancel())calls.push(p);return [];},enabled:()=>active,busy:()=>blocked,schedule:fn=>{timers.set(++id,fn);return id;},unschedule:n=>timers.delete(n)});
+ return {worker,calls,disable:()=>{active=false},block:v=>{blocked=v},page:n=>{page={...page,page:n}},tick:async()=>{await settle();for(const [n,fn] of [...timers]){timers.delete(n);fn();}await settle();}};
+}
+test('idle reconciliation coalesces activity and captures the latest page',async()=>{const h=idleHarness();h.worker.activity();h.page(1);h.worker.activity();await h.tick();assert.deepEqual(h.calls,[{path:'synthetic',page:1}]);});
+test('idle reconciliation waits for a task in progress',async()=>{const h=idleHarness();h.block(true);h.worker.activity();await h.tick();assert.equal(h.calls.length,0);h.block(false);await h.tick();assert.equal(h.calls.length,1);});
+test('disabling or invalidating cancels pending reconciliation',async()=>{const h=idleHarness();h.worker.activity();h.worker.invalidate();await h.tick();assert.equal(h.calls.length,0);h.worker.activity();h.disable();await h.tick();assert.equal(h.calls.length,0);});
+test('reconciliation preserves foreign, present, and ambiguous keywords',async()=>{let rows=['SS0001','SS0002','SS0003','SS0003','SS9999','manual'].map((keyword,index)=>({keyword,index,page:0}));const removed=await reconcile({path:draft.path,page:0,owned:['SS0001','SS0002','SS0003'],present:['SS0002'],read:async()=>rows.map(x=>({...x})),remove:async(p,pg,i)=>{rows=rows.filter(x=>x.index!==i);},guard:async()=>{}});assert.deepEqual(removed,['SS0001']);assert.deepEqual(rows.map(x=>x.keyword),['SS0002','SS0003','SS0003','SS9999','manual']);});
+test('reconciliation refuses deletion when the notebook context changes',async()=>{let writes=0;await assert.rejects(reconcile({path:draft.path,page:0,owned:['SS0001'],present:[],read:async()=>[{keyword:'SS0001',index:0,page:0}],remove:async()=>{writes++},guard:async()=>{throw Error('page changed')}}));assert.equal(writes,0);});
