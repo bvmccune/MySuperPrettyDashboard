@@ -7,6 +7,7 @@
  *
  * Shared with SuperHubOne (copied by its tools/sync-supersearch.sh): change it here.
  */
+import {SymbolPanel} from './SymbolPanel';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
 import {PluginManager, PluginNoteAPI} from 'sn-plugin-lib';
@@ -653,6 +654,7 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
       <PrettyScreenHeader title="Search" left={{label:'Back',onPress:props.onBack??props.onClose}} right={{label:'Settings',onPress:()=>setPage('settings')}}/>
       {props.onNativeSearch&&<View style={{flexDirection:'row',justifyContent:'flex-end',paddingHorizontal:22,paddingTop:8}}><Btn small label="Native search" onPress={props.onNativeSearch}/></View>}
       <ScrollView contentContainerStyle={{padding: 22, paddingBottom: 60}} keyboardShouldPersistTaps="handled">
+        <SymbolPanel openFile={props.openFile}/>
         <View style={[st.rowWrap, {alignItems: 'center', flexWrap: 'nowrap'}]}>
           <TextInput
             value={query}

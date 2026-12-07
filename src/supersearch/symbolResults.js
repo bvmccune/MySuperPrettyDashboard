@@ -1,0 +1,1 @@
+module.exports={selectSymbol:function selectSymbol(hits,keyword){const seen=new Set();return hits.filter(h=>{if(h.keyword!==keyword||!Number.isInteger(h.page)||h.page<1||!h.file)return false;const k=JSON.stringify([h.file,h.page]);if(seen.has(k))return false;seen.add(k);return true;}).sort((a,b)=>b.mtime-a.mtime||a.file.localeCompare(b.file)||a.page-b.page);}};

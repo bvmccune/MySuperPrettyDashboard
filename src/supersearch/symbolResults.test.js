@@ -1,0 +1,1 @@
+const {selectSymbol}=require('./symbolResults');test('exact native keyword, unique valid page, newest first',()=>{const a={keyword:'SS0001',file:'/a.note',page:1,mtime:1};const b={...a,file:'/b.note',mtime:2};expect(selectSymbol([a,a,b,{...a,page:0},{...a,keyword:'SS00010'}],'SS0001')).toEqual([b,a]);});

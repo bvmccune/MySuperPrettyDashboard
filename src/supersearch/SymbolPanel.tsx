@@ -1,0 +1,12 @@
+import React,{useEffect,useRef,useState} from 'react';
+import {View,Text,Pressable} from 'react-native';
+import {scanKeywords,KeywordHit} from '../scanner';
+const {selectSymbol}=require('./symbolResults');
+const symbols=[{keyword:'SS0001',glyph:'☒',label:'Boxed X'},{keyword:'SS0002',glyph:'☑',label:'Boxed check'},{keyword:'SS0003',glyph:'⊕',label:'Crossed circle'}];
+export function SymbolPanel({openFile}:{openFile:(path:string,page:number)=>void}){
+ const [selected,setSelected]=useState('');const [hits,setHits]=useState<KeywordHit[]>([]);const [busy,setBusy]=useState(false);const [status,setStatus]=useState('');const [loaded,setLoaded]=useState(false);const alive=useRef(true);const lock=useRef(false);
+ useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
+ async function load(){if(lock.current)return;lock.current=true;setBusy(true);setStatus('');try{const r=await scanKeywords(['/storage/emulated/0/Note','/storage/emulated/0/Document']);if(alive.current){setHits(r.hits);setLoaded(true);setStatus(r.truncated?'Some notebooks were not scanned.':'');}}catch{if(alive.current){setStatus('Keyword search failed. Retry.');setLoaded(false);}}finally{lock.current=false;if(alive.current)setBusy(false);}}
+ const rows:KeywordHit[]=selectSymbol(hits,selected);
+ return <View style={{marginVertical:12}}><View style={{flexDirection:'row',gap:8}}>{symbols.map(s=><Pressable accessibilityLabel={s.label} key={s.keyword} onPress={()=>{setSelected(s.keyword);if(!loaded)void load();}} style={{flex:1,borderWidth:1,padding:10,alignItems:'center',backgroundColor:selected===s.keyword?'#000':'#fff'}}><Text style={{fontSize:32,color:selected===s.keyword?'#fff':'#000'}}>{s.glyph}</Text></Pressable>)}</View>{!!selected&&<View><View style={{flexDirection:'row',justifyContent:'space-between',paddingVertical:8}}><Text style={{color:'#000'}}>{busy?'Reading keyword metadata…':loaded?rows.length+' matching pages':status}</Text><Pressable onPress={()=>void load()} disabled={busy}><Text style={{color:'#000'}}>Refresh</Text></Pressable><Pressable onPress={()=>setSelected('')}><Text style={{color:'#000'}}>Close</Text></Pressable></View>{loaded&&!!status&&<Text style={{color:'#000'}}>{status}</Text>}{!busy&&rows.map(h=><Pressable key={JSON.stringify([h.file,h.page])} onPress={()=>openFile(h.file,h.page)} style={{paddingVertical:12,borderBottomWidth:1}}><Text style={{color:'#000',fontSize:20}}>{h.file.split('/').pop()} · page {h.page}</Text></Pressable>)}</View>}</View>;
+}
