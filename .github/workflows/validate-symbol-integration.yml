@@ -1,0 +1,147 @@
+
+name: Validate Symbol Integration
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - development/symbol-task-integration
+
+concurrency:
+  group: symbol-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0 ndk;27.1.12297006'
+          log-accepted-android-sdk-licenses: 'false'
+
+      - name: Verify build environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --version
+          npm --version
+          java -version
+          sdkmanager --version
+          test -n "${ANDROID_HOME:-}"
+          test -d "$ANDROID_HOME/platforms/android-35"
+          test -d "$ANDROID_HOME/build-tools/35.0.0"
+          test -d "$ANDROID_HOME/ndk/27.1.12297006"
+          test -f android/gradlew
+          test -f package-lock.json
+          test -f PluginConfig.json
+
+      - name: Prepare approved release icons and font
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p android/app/src/main/assets/fonts
+          curl --fail --silent --show-error --location --retry 3             "https://raw.githubusercontent.com/google/fonts/main/ofl/googlesansflex/GoogleSansFlex%5BROND%2Copsz%2Cslnt%2Cwdth%2Cwght%5D.ttf"             --output android/app/src/main/assets/fonts/GoogleSansFlex.ttf
+          curl --fail --silent --show-error --location --retry 3             "https://raw.githubusercontent.com/google/fonts/main/ofl/googlesansflex/OFL.txt"             --output android/app/src/main/assets/fonts/OFL.txt
+          python3 -m venv /tmp/pretty-icons-venv
+          /tmp/pretty-icons-venv/bin/pip -q install cairosvg pillow fonttools
+          /tmp/pretty-icons-venv/bin/python scripts/generate_pretty_assets.py
+          /tmp/pretty-icons-venv/bin/python - <<'PY'
+          from pathlib import Path
+          from fontTools.ttLib import TTFont
+          from fontTools.varLib.instancer import instantiateVariableFont
+          root = Path("android/app/src/main/assets/fonts")
+          for weight in (400,500,600,650,700):
+              font=TTFont(root/"GoogleSansFlex.ttf")
+              axes={a.axisTag:a.defaultValue for a in font["fvar"].axes}
+              axes["wght"]=weight
+              result=instantiateVariableFont(font,axes,inplace=True,updateFontNames=False)
+              result.save(root/f"GoogleSansFlex{weight}.ttf")
+          PY
+          test -s assets/pretty/lizard.png
+          test -s android/app/src/main/assets/fonts/GoogleSansFlex.ttf
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          source = Path("src/PrettyHome.tsx").read_text()
+          used = set(re.findall(r"assets/pretty/([\w-]+)\.png", source))
+          missing = sorted(icon for icon in used if not (Path("assets/pretty") / (icon + ".png")).is_file())
+          if missing:
+              raise SystemExit("Missing PrettyHome icons: " + ", ".join(missing))
+          print("Icon references verified:", len(used))
+          PY
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Test symbol integration helpers
+        run: node --test tests/symbol-integration.node.cjs
+
+      - name: Check TypeScript types
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./node_modules/.bin/tsc --noEmit --pretty false
+
+      - name: Test calendar, preferences, Quick access, task links and navigation
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm test -- --runInBand src/prettyCalendar.test.ts src/prettyPrefs.test.ts src/prettyQuickEditor.test.tsx src/prettyHomeNavigation.test.tsx src/prettyCloud.test.ts src/prettyCloud.noteLinks.test.ts src/prettyTaskLink.test.ts src/notepage.task.test.ts src/open.test.ts src/recentPageActivity.test.ts src/prettyPagePreview.test.ts
+
+      - name: Test native Calendar selection and session cleanup
+        run: bash scripts/test-calendar-navigation.sh
+
+      - name: Test calendar authentication and Worker runtime
+        working-directory: cloudflare/calendar
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm test
+
+      - name: Align SDK library NDK with installed Android NDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path("node_modules/sn-plugin-lib/android/build.gradle")
+          if not p.exists():
+              raise SystemExit("Cannot find SDK Android build.gradle to apply NDK fix")
+          source = p.read_text()
+          source = re.sub(r"^\s*ndkVersion\s*=?\s*.*$", "", source, flags=re.M)
+          if "android {" not in source:
+              raise SystemExit("No Android DSL block in SDK library")
+          source = source.replace("android {", 'android {\n    ndkVersion rootProject.ext.ndkVersion', 1)
+          p.write_text(source)
+          print("SDK Android NDK aligned to project 27.1.12297006")
+          PY
+
+      - name: Build Supernote plugin
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x buildPlugin.sh
+          ./buildPlugin.sh
+
