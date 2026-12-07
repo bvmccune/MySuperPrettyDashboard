@@ -65,6 +65,31 @@ public class DashboardNativeModule extends ReactContextBaseJavaModule {
         } catch (Exception e) { promise.reject("SYMBOL_STORAGE", "Cannot save symbol library"); }
     }
 
+    @ReactMethod
+    public void loadSymbolIndex(Promise promise) {
+        try { promise.resolve(getReactApplicationContext().getSharedPreferences("symbol_index_v1", Context.MODE_PRIVATE).getString("state", null)); }
+        catch (Exception e) { promise.reject("SYMBOL_INDEX", "Cannot read symbol index"); }
+    }
+    @ReactMethod
+    public void saveSymbolIndex(String value, Promise promise) {
+        try {
+            if (value == null || value.length() > 2000000) { promise.reject("SYMBOL_INDEX", "Invalid index size"); return; }
+            boolean ok = getReactApplicationContext().getSharedPreferences("symbol_index_v1", Context.MODE_PRIVATE).edit().putString("state", value).commit();
+            if (ok) promise.resolve(true); else promise.reject("SYMBOL_INDEX", "Cannot save symbol index");
+        } catch (Exception e) { promise.reject("SYMBOL_INDEX", "Cannot save symbol index"); }
+    }
+    @ReactMethod
+    public void symbolFileStamp(String path, Promise promise) {
+        try {
+            File f = new File(path).getCanonicalFile();
+            String root = Environment.getExternalStorageDirectory().getCanonicalPath();
+            String actual = f.getPath();
+            if (!(actual.startsWith(root + "/Note/") || actual.startsWith(root + "/Document/")) || !actual.toLowerCase(java.util.Locale.ROOT).endsWith(".note") || !f.isFile() || !f.canRead()) { promise.resolve(null); return; }
+            long time = f.lastModified(), size = f.length();
+            promise.resolve(time > 0 && size > 0 ? time + ":" + size : null);
+        } catch (Exception e) { promise.resolve(null); }
+    }
+
     private final Handler main = new Handler(Looper.getMainLooper());
 
     // Overlay state is static → one bubble per process; last position survives hide/show.
