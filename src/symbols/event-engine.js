@@ -1,7 +1,7 @@
 'use strict';
 const {scan}=require('./three-symbols');
 const {safe,unwrap,register}=require('./keyword-prototype');
-function createEngine(sdk,recognize=scan,resolveLabel=id=>require('./keyword-prototype').labels[id],write=register,onStroke=()=>{}){
+function createEngine(sdk,recognize=scan,resolveLabel=id=>require('./keyword-prototype').labels[id],write=register,onStroke=()=>{},onActivity=()=>{}){
  const {PluginManager:pm,PluginCommAPI:comm,PluginFileAPI:file}=sdk;
  let enabled=false,busy=false,buffer=[],place='',last=0,epoch=0;
  const stats={events:0,dropped:0,matches:0,writes:0,errors:0,lastMs:0,message:'Disabled'};
@@ -9,6 +9,7 @@ function createEngine(sdk,recognize=scan,resolveLabel=id=>require('./keyword-pro
  async function location(){const path=unwrap(await comm.getCurrentFilePath());const page=unwrap(await comm.getCurrentPageNum());return {path,page,key:path+'#'+page};}
  async function handle(msg){
  const els=Array.isArray(msg)?msg:[];stats.events++;
+ try{onActivity();}catch(_){}
  const release=async()=>{for(const e of els)if(e?.uuid)try{await comm.recycleElement(e.uuid)}catch(_){}};
  if(!enabled||busy){if(busy){stats.dropped++;epoch++;buffer=[];}await release();return;}
  busy=true;const start=Date.now(),gen=epoch;
