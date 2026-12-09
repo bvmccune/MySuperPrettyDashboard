@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "status": "approved-source-staged-build-migration-pending",
-  "approved_count": 81,
+  "approved_count": 84,
   "usage_registry": "docs/ICON_REGISTRY.md",
   "icons": [
     {
@@ -360,9 +360,19 @@
       "git_blob_sha": "2fd85a6743d10061ec0040679ffb2f098cb2afba"
     },
     {
+      "id": "B66",
+      "file": "recognition-language.svg",
+      "git_blob_sha": "6f51e0717a464ca11860fdf75cfaf6f5e7704c22"
+    },
+    {
       "id": "B67",
       "file": "wifi-disconnected.svg",
       "git_blob_sha": "8817395a58609d8c02b4ca49ec36c6ee9951ab75"
+    },
+    {
+      "id": "B68",
+      "file": "favorites.svg",
+      "git_blob_sha": "c35a202cbd82038eecc608d68e25776c450c0fd6"
     },
     {
       "id": "B69",
@@ -378,6 +388,11 @@
       "id": "B71",
       "file": "inbox.svg",
       "git_blob_sha": "44965b123d08a8c079528b60896a68ecbcc6655a"
+    },
+    {
+      "id": "B72",
+      "file": "screenshot.svg",
+      "git_blob_sha": "c6f51a4e581bb247f100b642860dae7c8cec9c2b"
     },
     {
       "id": "B73",
