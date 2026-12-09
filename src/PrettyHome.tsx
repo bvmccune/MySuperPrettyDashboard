@@ -458,7 +458,7 @@ export function PrettyHome({config,nonce,onSettings}:{
       <TouchableOpacity disabled={taskBusy||taskLoading||!taskFresh} onPress={()=>editTask(item)} accessibilityRole="button" accessibilityLabel={'Edit task '+item.title} style={{flex:1,minWidth:0,marginLeft:4*s,marginRight:5*s}}>
         <Txt size={body} weight={500} lines={3} style={{lineHeight:rowLine}}>{item.title}</Txt>
       </TouchableOpacity>
-      <TouchableOpacity testID="task-due-column" accessibilityRole="button" accessibilityLabel={'Edit due date for '+item.title} disabled={taskBusy||taskLoading||!taskFresh} onPress={()=>editTask(item,true)} style={{width:DESIGN.taskDueWidth*s,alignItems:'flex-end',flexShrink:0,minHeight:rowMin,justifyContent:'center'}}>
+      <TouchableOpacity testID="task-due-column" accessibilityRole="button" accessibilityLabel={'Edit due date for '+item.title} disabled={taskBusy||taskLoading||!taskFresh} onPress={()=>editTask(item,true)} style={{width:DESIGN.taskDueWidth*s,alignItems:'flex-end',flexShrink:0,alignSelf:'stretch',justifyContent:'center'}}>
         {!!item.due&&<>
           {overdue&&<View style={{backgroundColor:INK,paddingHorizontal:5*s,paddingVertical:2*s,borderRadius:3,marginBottom:3*s}}>
             <Text testID="overdue-label" style={{fontFamily:dashboardFont(700),fontSize:DESIGN.overdue*s,color:PAPER,fontWeight:'normal'}}>OVERDUE</Text>
@@ -629,7 +629,7 @@ export function PrettyHome({config,nonce,onSettings}:{
     </View>
 
     <Modal transparent={false} animationType="none" visible={overlay!==null}
-      onRequestClose={()=>{if(overlay==='quick-edit'){quickBack.current?.();return;}if(!taskBusy){if(datePickerOpen)setDatePickerOpen(false);else setOverlay(overlay==='event'&&returnToAgenda?'agenda':null);}}}>
+      onRequestClose={()=>{if(overlay==='quick-edit'){quickBack.current?.();return;}if(!taskBusy){if(datePickerOpen){setDatePickerOpen(false);if(overlay==='task-edit'&&directDue){setDirectDue(false);setOverlay(null);}}else setOverlay(overlay==='event'&&returnToAgenda?'agenda':null);}}}>
       <View style={styles.screen}>
           {overlay==='recent'?<PrettyRecentPages day={selectedDay} onDay={setSelectedDay} onClose={()=>setOverlay(null)} opened={recent.map(path=>({path,mtime:fileInfo[path]?.mtime??0}))} created={notes.map(n=>({path:n.path,createdAt:n.createdAt,mtime:n.mtime??fileInfo[n.path]?.mtime??0}))} recentMode={recentMode} bodySize={body} secondarySize={secondary} scale={s} onRefresh={refreshAll} onOpen={(path,page)=>{setOverlay(null);openFile(path,page);}}/>:overlay==='search'?<SearchScreen initialQuery={searchQuery} onClose={()=>setOverlay(null)} onBack={()=>setOverlay(null)} onNativeSearch={nativeSearch}
             openFile={(path,page)=>{setOverlay(null);openFile(path,page);}} openFolder={path=>{setOverlay(null);openFolder(path);}}
