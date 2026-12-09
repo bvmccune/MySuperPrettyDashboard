@@ -118,8 +118,8 @@ function YesNo({value, onChange, yes = 'Yes', no = 'No'}: {value: boolean; onCha
 
 function Tick({on, label, onPress}: {on: boolean; label: string; onPress: () => void}) {
   return (
-    <Pressable onPress={onPress} style={st.tick}>
-      <View style={[st.box, on && {backgroundColor: INK}]}>{on ? <Text style={{color: '#ffffff', fontFamily: 'GoogleSansFlex', fontSize: 20, fontWeight: '700'}}>✓</Text> : null}</View>
+    <Pressable accessibilityRole="checkbox" accessibilityState={{checked:on}} onPress={onPress} style={st.tick}>
+      <Image source={approvedIcon(on?'B61':'B60')} style={{width:24,height:24,marginRight:10}} resizeMode="contain"/>
       <Text style={st.tickText}>{label}</Text>
     </Pressable>
   );
@@ -223,7 +223,7 @@ function NameRow({h, onPress, onScope}: {h: NameHit; onPress: () => void; onScop
         {h.kind === 'picture' ? (
           <Image source={{uri: 'file://' + h.path}} style={st.thumb} resizeMode="cover" resizeMethod="resize" fadeDuration={0} />
         ) : (
-          <Image source={h.kind==='folder'?require('../../assets/pretty/files.png'):h.kind==='note'?require('../../assets/pretty/notebook.png'):require('../../assets/pretty/page.png')} resizeMode="contain" style={{width:26,height:26,marginRight:10}}/>
+          <Image source={h.kind==='folder'?approvedIcon('B02'):h.kind==='note'?approvedIcon('B15'):approvedIcon('B26')} resizeMode="contain" style={{width:26,height:26,marginRight:10}}/>
         )}
         <View style={{flex: 1}}>
           <Text style={[st.rowName, h.rank === 0 && {fontWeight: '700'}]} numberOfLines={1}>
@@ -247,7 +247,7 @@ function FileCard({h, res, onOpen}: {h: FileHit; res: Results; onOpen: (p: numbe
     <View style={st.card}>
       <HeavyRule/>
       <Pressable onPress={() => onOpen(0)} style={{flexDirection:'row',alignItems:'center',paddingVertical:8}}>
-        <Image source={require('../../assets/pretty/notebook.png')} resizeMode="contain" style={{width:26,height:26,marginRight:10}}/>
+        <Image source={approvedIcon('B15')} resizeMode="contain" style={{width:26,height:26,marginRight:10}}/>
         <View style={{flex:1,minWidth:0}}><Text style={st.noteName}>{h.name}</Text>
         <Text style={st.folder}>{h.folder}{h.note ? ` · ${h.note}` : ''}</Text></View>
       </Pressable>
@@ -255,7 +255,7 @@ function FileCard({h, res, onOpen}: {h: FileHit; res: Results; onOpen: (p: numbe
         <Pressable key={pg.p} onPress={() => onOpen(pg.p)} style={st.pageRow}>
           <DottedRule/>
           <View style={{flexDirection:'row',alignItems:'flex-start'}}>
-            <Image source={require('../../assets/pretty/page.png')} resizeMode="contain" style={{width:20,height:20,marginRight:8}}/>
+            <Image source={approvedIcon('B26')} resizeMode="contain" style={{width:20,height:20,marginRight:8}}/>
             <Text style={st.pageNo}>Page {pg.p}</Text>
             <View style={{flex:1,alignItems:'flex-end'}}>{pg.chips.map((c,i)=><Text key={i} style={[st.why,c.strong?st.whyStrong:null]}>{c.t}</Text>)}{pg.close&&<Text style={st.why}>Close match</Text>}</View>
           </View>

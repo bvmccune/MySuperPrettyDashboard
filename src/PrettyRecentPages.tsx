@@ -3,6 +3,7 @@ import React,{useEffect,useMemo,useState} from 'react';
 import {Image,ScrollView,Text,TouchableOpacity,View,useWindowDimensions} from 'react-native';
 import {PluginManager} from 'sn-plugin-lib';
 import {PrettyScreenHeader,PrettyDateNav,PrettyNavArrow} from './PrettyScreen';
+import {approvedIcon} from './approvedIcons';
 import {dashboardFont,DESIGN} from './prettyDesign';
 import {DottedRule,HeavyRule} from './PrettyDivider';
 import {addDays,longDay,keyOf} from './supersearch/dates';
@@ -11,7 +12,7 @@ import {RecentItem,RecentCategory,RecentFile,RecentCreated,recentItems,newPagesO
 import {Preview,renderPagePreview} from './prettyPagePreview';
 type ViewMode='list'|'grid';
 type Category=RecentCategory;
-const ICONS={opened:require('../assets/pretty/notebook.png'),notes:require('../assets/pretty/recent.png'),pages:require('../assets/pretty/page.png')};
+const ICONS={opened:approvedIcon('B15'),notes:approvedIcon('B07'),pages:approvedIcon('B26')};
 function Tile({row,onOpen,width,previewWidth,scale,visit}:{row:RecentItem;onOpen:()=>void;width:number;previewWidth:number;scale:number;visit:number}){
   const [preview,setPreview]=useState<Preview|null>(null);
   const [message,setMessage]=useState('Loading…');
@@ -86,7 +87,7 @@ export function PrettyRecentPages({day,onDay,onClose,onOpen,opened,created,recen
         <Text style={rowMeta}>{category==='pages'&&error?'Activity unavailable':category==='pages'&&!index?'Reading activity…':count+' '+(category==='pages'?'pages':category==='notes'?'notebooks':'files')+(category==='opened'?' · all dates':'')}</Text>
         <View style={{flexDirection:'row',gap:4*scale}}>
           {(['list','grid'] as const).map(m=><TouchableOpacity key={m} accessibilityRole="button" accessibilityLabel={m==='list'?'List view':'Page view'} accessibilityState={{selected:mode===m}} onPress={()=>save(category,m)} style={{paddingHorizontal:12*scale,paddingVertical:7*scale,borderWidth:1,borderColor:'#111',backgroundColor:mode===m?'#111':'#fff'}}>
-            <View style={{width:20*scale,height:20*scale,justifyContent:'space-between'}}>{Array.from({length:3},(_,i)=><View key={i} style={{flexDirection:'row',justifyContent:'space-between'}}>{Array.from({length:m==='grid'?3:1},(_,j)=><View key={j} style={{width:(m==='grid'?5:20)*scale,height:(m==='grid'?5:2)*scale,backgroundColor:mode===m?'#fff':'#111'}}/>)}</View>)}</View>
+            <Image source={approvedIcon(m==='list'?'B36':'B38')} resizeMode="contain" style={{width:22*scale,height:22*scale,tintColor:mode===m?'#fff':undefined}}/>
           </TouchableOpacity>)}
         </View>
       </View>
@@ -111,7 +112,7 @@ export function PrettyRecentPages({day,onDay,onClose,onOpen,opened,created,recen
       </View>
     </>:<ScrollView style={{flex:1}} contentContainerStyle={{paddingHorizontal:gutter}}>
       {rows.map(row=><TouchableOpacity key={row.path+':'+row.page} accessibilityRole="button" accessibilityLabel={'Open '+stem(row.path)+(row.exact?' page '+row.page:'')} onPress={()=>onOpen(row.path,row.openPage)} style={{position:'relative',minHeight:DESIGN.rowMin*scale,paddingVertical:DESIGN.rowPadY*scale,paddingHorizontal:4*scale,flexDirection:'row',alignItems:'center'}}>
-        <DottedRule scale={scale}/><Image source={category==='opened'&&!/\.note$/i.test(row.path)?ICONS.pages:ICONS[category]} resizeMode="contain" style={{width:24*scale,height:24*scale}}/>
+        <DottedRule scale={scale}/><Image source={category==='opened'&&!/\.note$/i.test(row.path)?approvedIcon('B70'):ICONS[category]} resizeMode="contain" style={{width:24*scale,height:24*scale}}/>
         <View style={{flex:1,minWidth:0,marginHorizontal:DESIGN.iconGap*scale}}><Text style={rowText}>{stem(row.path)}</Text>{row.exact&&<Text style={rowMeta}>Page {row.page}</Text>}</View><Text style={rowMeta}>{timestamp(row.at)}</Text>
       </TouchableOpacity>)}
       {!count&&!(category==='pages'&&(progress||error))&&<Text style={{...rowText,paddingVertical:12*scale}}>{empty}</Text>}

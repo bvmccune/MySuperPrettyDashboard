@@ -55,33 +55,33 @@ const WEEK=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 const FILE_RE=/\.(note|pdf|epub|cbz|xps|fb2)$/i;
 type IconName='task-notebook'|'check-circle'|'new-note'|'file'|'files'|'calendar'|'recent'|'search'|'stars'|'settings'|'charging'|'notebook'|'plus'|'refresh'|'back'|'lizard'|'plants'|'rocks'|'coffee'|'wifi'|'wifi-off'|'keywords'|'battery'|'calendar-dot'|'open-notebook'|'auto-refresh'|'stars-filled';
 const IMAGES:Record<IconName,ImageSourcePropType>={
-  'task-notebook':require('../assets/pretty/task-notebook.png'),
-  'check-circle':require('../assets/pretty/check-circle.png'),
-  'new-note':require('../assets/pretty/new-note.png'),
-  'file':require('../assets/pretty/file.png'),
-  'files':require('../assets/pretty/files.png'),
-  'calendar':require('../assets/pretty/calendar.png'),
-  'recent':require('../assets/pretty/recent.png'),
-  'search':require('../assets/pretty/search.png'),
-  'stars':require('../assets/pretty/stars.png'),
-  'stars-filled':require('../assets/pretty/stars-filled.png'),
-  'settings':require('../assets/pretty/settings.png'),
-  'charging':require('../assets/pretty/charging.png'),
-  'notebook':require('../assets/pretty/notebook.png'),
-  'plus':require('../assets/pretty/plus.png'),
-  'refresh':require('../assets/pretty/refresh.png'),
-  'back':require('../assets/pretty/back.png'),
-  'lizard':require('../assets/pretty/lizard.png'),
-  'plants':require('../assets/pretty/plants.png'),
-  'rocks':require('../assets/pretty/rocks.png'),
-  'coffee':require('../assets/pretty/coffee.png'),
-  'wifi':require('../assets/pretty/wifi.png'),
-  'wifi-off':require('../assets/pretty/wifi-off.png'),
-  'keywords':require('../assets/pretty/keywords.png'),
-  'battery':require('../assets/pretty/battery.png'),
-  'calendar-dot':require('../assets/pretty/calendar-dot.png'),
-  'open-notebook':require('../assets/pretty/open-notebook.png'),
-  'auto-refresh':require('../assets/pretty/auto-refresh.png'),
+  'task-notebook':approvedIcon('B15'),
+  'check-circle':approvedIcon('B11'),
+  'new-note':approvedIcon('B12'),
+  'file':approvedIcon('B70'),
+  'files':approvedIcon('B02'),
+  'calendar':approvedIcon('B13'),
+  'recent':approvedIcon('B07'),
+  'search':approvedIcon('B16'),
+  'stars':approvedIcon('B05'),
+  'stars-filled':approvedIcon('B69'),
+  'settings':approvedIcon('B17'),
+  'charging':approvedIcon('B03'),
+  'notebook':approvedIcon('B15'),
+  'plus':approvedIcon('B23'),
+  'refresh':approvedIcon('B06'),
+  'back':approvedIcon('B21'),
+  'lizard':approvedIcon('A06'),
+  'plants':approvedIcon('A04'),
+  'rocks':approvedIcon('A05'),
+  'coffee':approvedIcon('A03'),
+  'wifi':approvedIcon('B20'),
+  'wifi-off':approvedIcon('B67'),
+  'keywords':approvedIcon('B09'),
+  'battery':require('../assets/pretty/B01-frame.png'),
+  'calendar-dot':approvedIcon('B10'),
+  'open-notebook':approvedIcon('B18'),
+  'auto-refresh':approvedIcon('B14'),
 };
 type Overlay='search'|'favorites'|'recent'|'stars'|'keywords'|'agenda'|'event'|'new-note'|'quick-edit'|'quick-list'|'task-create'|'task-edit'|'task-link-help'|null;
 type Task=NativeTodo;
@@ -448,7 +448,7 @@ export function PrettyHome({config,nonce,onSettings}:{
   const rowPin=(item:ShortcutItem,i:number)=>(
     <TouchableOpacity key={item.path+i} onPress={()=>doOpenPinned(item)}
       style={{minHeight:rowMin,paddingVertical:DESIGN.rowPadY*s,flexShrink:0,flexDirection:'row',alignItems:'center',paddingHorizontal:4*s,...listRule}}>
-      <DottedRule scale={s}/><Glyph name="stars" size={24*s}/>
+      <DottedRule scale={s}/><Glyph name="B69" size={24*s}/>
       <Txt lines={3} size={body} weight={500} style={{flex:1,minWidth:0,marginHorizontal:DESIGN.iconGap*s,lineHeight:rowLine}}>
         {item.label||fileTitle(item.path)}
       </Txt>
@@ -757,7 +757,7 @@ export function PrettyHome({config,nonce,onSettings}:{
                 {!starBusy&&!starStatus&&!starNotes.length&&<Txt size={body} muted>No starred notebook pages found.</Txt>}
                 {starNotes.flatMap(note=>note.pages.map(page=><TouchableOpacity key={note.file+':'+page.page} accessibilityLabel={'Open '+fileTitle(note.file)+' page '+page.page}
                   onPress={()=>{setOverlay(null);openFile(note.file,page.page);}} style={{paddingVertical:12*s,borderBottomWidth:1,borderColor:DARK_GRAY,flexDirection:'row',alignItems:'center'}}>
-                  <Glyph name="stars" size={24*s}/><View style={{flex:1,marginLeft:8*s}}><Txt size={body} bold>{fileTitle(note.file)}</Txt><Txt size={secondary} muted>Page {page.page} · {page.count} {page.count===1?'star':'stars'}</Txt></View>
+                  <Glyph name="B69" size={24*s}/><View style={{flex:1,marginLeft:8*s}}><Txt size={body} bold>{fileTitle(note.file)}</Txt><Txt size={secondary} muted>Page {page.page} · {page.count} {page.count===1?'star':'stars'}</Txt></View>
                 </TouchableOpacity>))}
               </ScrollView>:
             overlay==='keywords'?

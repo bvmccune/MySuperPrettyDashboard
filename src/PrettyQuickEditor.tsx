@@ -1,7 +1,7 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {Image,NativeModules,ScrollView,Text,TextInput,TouchableOpacity,View} from 'react-native';
 import {PrettyPrefs,savePrettyPrefs,loadPrettyPrefsStrict,normalPretty,QuickPin,QuickIcon,quickIcon} from './prettyPrefs';
-import {approvedIcon,FUNCTIONAL_ICONS} from './approvedIcons';
+import {approvedIcon,FUNCTIONAL_ICONS,ApprovedIcon} from './approvedIcons';
 import {PrettyScreenHeader} from './PrettyScreen';
 import {MAX_QUICK_PINS} from './prettyQuickLayout';
 
@@ -31,9 +31,10 @@ function moved(pins:Pin[],from:number,to:number){
   if(from<0||to<0||from>=pins.length||to>=pins.length||from===to)return pins;
   const next=[...pins];const [pin]=next.splice(from,1);next.splice(to,0,pin);return next;
 }
-function Button({title,onPress,disabled=false,label,selected=false}:{title:string;onPress:()=>void;disabled?:boolean;label?:string;selected?:boolean}){
+function Button({title,onPress,disabled=false,label,selected=false,icon}:{title:string;onPress:()=>void;disabled?:boolean;label?:string;selected?:boolean;icon?:ApprovedIcon}){
   return <TouchableOpacity accessibilityRole="button" accessibilityLabel={label||title} accessibilityState={{disabled,selected}} disabled={disabled} onPress={onPress}
-    style={{minHeight:48,paddingHorizontal:14,paddingVertical:11,borderWidth:1,borderColor:disabled?'#aaa':'#555',backgroundColor:selected?'#000':'#fff',alignItems:'center',justifyContent:'center'}}>
+    style={{minHeight:48,paddingHorizontal:14,paddingVertical:11,borderWidth:1,borderColor:disabled?'#aaa':'#555',backgroundColor:selected?'#000':'#fff',alignItems:'center',justifyContent:'center',flexDirection:'row',gap:8}}>
+    {icon&&<Image source={approvedIcon(icon)} resizeMode="contain" style={{width:24,height:24,tintColor:selected?'#fff':undefined,opacity:disabled?0.4:1}}/>}
     <Text style={{...font,fontSize:18,color:disabled?'#888':selected?'#fff':'#000'}}>{title}</Text>
   </TouchableOpacity>;
 }
@@ -200,7 +201,7 @@ export function PrettyQuickEditor({prefs,initialIndex=null,onSaved,onClose,onBac
             <View style={{flexDirection:'row',alignItems:'center'}}><Image source={iconImage(quickIcon(pin))} style={{width:25,height:25,marginRight:8}} resizeMode="contain"/><Text style={{...font,flex:1}} numberOfLines={2}>{pin.label}</Text></View>
           </TouchableOpacity></View>;
         })}</View>}
-        {selectedIndex!==null&&<View style={{marginTop:18}}><Text style={{...secondary,marginBottom:10}}>{pins[selectedIndex].label} — position {selectedIndex+1} of {pins.length}</Text><View style={{flexDirection:'row',gap:10,flexWrap:'wrap'}}><Button title="B43 Move earlier" label="Move earlier" disabled={selectedIndex===0||busy} onPress={()=>moveTo(selectedIndex-1)}/><Button title="B43 Move later" label="Move later" disabled={selectedIndex===pins.length-1||busy} onPress={()=>moveTo(selectedIndex+1)}/><Button title="B04 Edit selected shortcut" label="Edit selected shortcut" disabled={busy} onPress={editSelected}/><Button title="Deselect" disabled={busy} onPress={()=>setSelectedIndex(null)}/></View></View>}
+        {selectedIndex!==null&&<View style={{marginTop:18}}><Text style={{...secondary,marginBottom:10}}>{pins[selectedIndex].label} — position {selectedIndex+1} of {pins.length}</Text><View style={{flexDirection:'row',gap:10,flexWrap:'wrap'}}><Button title="Move earlier" icon="B43" label="Move earlier" disabled={selectedIndex===0||busy} onPress={()=>moveTo(selectedIndex-1)}/><Button title="Move later" icon="B43" label="Move later" disabled={selectedIndex===pins.length-1||busy} onPress={()=>moveTo(selectedIndex+1)}/><Button title="Edit selected shortcut" icon="B04" label="Edit selected shortcut" disabled={busy} onPress={editSelected}/><Button title="Deselect" disabled={busy} onPress={()=>setSelectedIndex(null)}/></View></View>}
         {!pins.length&&<Text style={font}>No shortcuts yet. Tap Add on the Quick access list or the Insert tile on the dashboard to add one.</Text>}
       </>:selecting||!draft?<>
         <Text style={{...font,marginBottom:14}}>What should this shortcut open?</Text>
@@ -231,7 +232,7 @@ export function PrettyQuickEditor({prefs,initialIndex=null,onSaved,onClose,onBac
           return <View key={icon.key} style={{width:'25%',padding:4}}><TouchableOpacity accessibilityRole="radio" accessibilityLabel={icon.label} accessibilityState={{checked:selected,disabled:busy}} disabled={busy} onPress={()=>changeDraft({...draft,icon:icon.key})} style={{minHeight:78,alignItems:'center',justifyContent:'center',paddingHorizontal:4,paddingVertical:9,borderWidth:1,borderColor:selected?'#000':'#aaa',backgroundColor:selected?'#e5e5e5':'#fff',borderRadius:4}}><Image source={icon.image} style={{width:29,height:29,marginBottom:6}} resizeMode="contain"/><Text numberOfLines={2} style={{...secondary,textAlign:'center',color:'#000'}}>{icon.label}</Text></TouchableOpacity></View>;
         })}</View></View>
         <View style={section}><Text style={{...secondary,marginBottom:8}}>Preview</Text><View style={{width:'50%',minWidth:240}}><ShortcutPreview pin={draft}/></View></View>
-        {!adding&&<View style={{...section,marginTop:25,paddingTop:18,borderTopWidth:1,borderColor:'#bbb',alignItems:'flex-start'}}><Button title="B47 Remove shortcut" label="Remove shortcut" disabled={busy} onPress={()=>{setRemoving(true);setStatus('');}}/></View>}
+        {!adding&&<View style={{...section,marginTop:25,paddingTop:18,borderTopWidth:1,borderColor:'#bbb',alignItems:'flex-start'}}><Button title="Remove shortcut" icon="B47" label="Remove shortcut" disabled={busy} onPress={()=>{setRemoving(true);setStatus('');}}/></View>}
       </>}
     </ScrollView>
   </View>;

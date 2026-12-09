@@ -3,6 +3,7 @@
  */
 import React,{useState} from 'react';
 import {Image,Text,TouchableOpacity,View} from 'react-native';
+import {approvedIcon} from './approvedIcons';
 import {AgendaEvent,compactEventRange,eventTimeRange,eventDuration,addCalendarDays} from './prettyCalendar';
 import {INK,PAPER,DARK_GRAY,LIGHT_GRAY} from './prettyPalette';
 import {DESIGN,dashboardFont} from './prettyDesign';
@@ -45,7 +46,7 @@ export function AgendaRow({event,onPress,allEvents=[],scale=1,fontBoost=1,showSe
       paddingVertical:DESIGN.rowPadY*scale,paddingHorizontal:DESIGN.rowPadX*scale,minHeight:DESIGN.eventMin*scale,position:'relative',
       backgroundColor:event.all_day?LIGHT_GRAY:PAPER}}>
     <DottedRule scale={scale}/>
-    <Image source={require('../assets/pretty/calendar-dot.png')} resizeMode="contain"
+    <Image source={approvedIcon('B10')} resizeMode="contain"
       style={{width:20*scale,height:20*scale,marginRight:DESIGN.iconGap*scale}}/>
     <Text numberOfLines={showSelect?undefined:3} ellipsizeMode="tail" style={{
       fontFamily:dashboardFont(showSelect?500:600),fontSize:(showSelect?17.3:DESIGN.body)*scale*fontBoost,lineHeight:(showSelect?17.3*1.18:DESIGN.body*DESIGN.eventLine)*scale*fontBoost,

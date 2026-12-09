@@ -80,16 +80,16 @@ jobs:
               result=instantiateVariableFont(font,axes,inplace=True,updateFontNames=False)
               result.save(root/f"GoogleSansFlex{weight}.ttf")
           PY
-          test -s assets/pretty/lizard.png
+          test -s assets/pretty/A06.png
           test -s android/app/src/main/assets/fonts/GoogleSansFlex.ttf
           python3 - <<'PY'
           from pathlib import Path
           import re
-          source = Path("src/PrettyHome.tsx").read_text()
+          source = "\n".join(p.read_text(encoding="utf-8") for p in Path("src").rglob("*") if p.suffix in (".ts", ".tsx", ".js") and ".test." not in p.name)
           used = set(re.findall(r"assets/pretty/([\w-]+)\.png", source))
           missing = sorted(icon for icon in used if not (Path("assets/pretty") / (icon + ".png")).is_file())
           if missing:
-              raise SystemExit("Missing PrettyHome icons: " + ", ".join(missing))
+              raise SystemExit("Missing approved icon references: " + ", ".join(missing))
           print("Icon references verified:", len(used))
           PY
 

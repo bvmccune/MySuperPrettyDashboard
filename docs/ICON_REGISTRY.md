@@ -116,3 +116,6 @@ All Batch 8 and 9 artwork is approved. B66, B68 and B72 have revised usage assig
 - Use assets/icons/ and manifest.json as the authoritative approved source and allowlist with stable IDs, filenames and hashes; permitted uses are defined in this registry. Generate only necessary derived assets when migrating the build. Validate source and package allowlists, references and forbidden extras in CI. No unapproved assets in final package.
 - Until approved asset migration and build validation are complete, existing build inputs remain transitional; do not claim compliance prematurely. No new substitute artwork. Replace temporary icon labels with the ratified artwork during migration.
 - Verify public distribution rights and attribution as appropriate for third-party-inspired artwork. No claim of official affiliation or ownership of native designs.
+
+## Stable-ID migration
+The build generates the 84 ratified stable-ID rasters plus B01-frame, the empty-frame derivative of B01 for dynamic battery charge. Legacy preference identifiers are accepted only as migration aliases in application data. Transitional raster names are no longer generated. Source and package validation remain required for each release.
