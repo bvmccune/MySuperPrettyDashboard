@@ -9,9 +9,10 @@
  */
 import {SearchMode,SearchModeSelector,rememberSearchMode} from './SearchMode';
 import {approvedIcon,ApprovedIcon} from '../approvedIcons';
+import {renderPagePreview,Preview} from '../prettyPagePreview';
 import {SymbolPanel} from './SymbolPanel';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
-import {Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
+import {Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions} from 'react-native';
 import {PluginManager, PluginNoteAPI} from 'sn-plugin-lib';
 import {PrettyScreenHeader,PrettyNavArrow} from '../PrettyScreen';
 import {dashboardFont} from '../prettyDesign';
@@ -456,6 +457,22 @@ interface Active {
   starred: boolean;
 }
 
+type UnifiedResult={key:string;path:string;page:number;name:string;body:string;icon:ApprovedIcon;mtime:number;nameHit?:NameHit;pageHit?:FileHit['pages'][number]};
+function unifiedResults(res:Results|null,filter:Filter,index:Index|null):UnifiedResult[]{
+ if(!res)return [];
+ const rows:UnifiedResult[]=[];
+ const show=(f:Filter)=>filter==='all'||filter===f;
+ for(const h of [...res.folders,...res.files])if(show(KIND_FILTER[h.kind]))rows.push({key:'name:'+h.path,path:h.path,page:h.kind==='folder'?-1:0,name:h.name,body:h.folder,icon:h.kind==='folder'?'B02':h.kind==='note'?'B15':h.kind==='picture'?'B72':'B70',mtime:h.mtime,nameHit:h});
+ for(const [list,kind] of [[res.pages,'pages'],[res.pdf,'docs'],[res.mentions,'pages']] as const)if(show(kind))for(const h of list){for(const pg of h.pages)rows.push({key:'page:'+h.open+':'+pg.p,path:h.open,page:pg.p,name:h.name,body:pg.body,icon:kind==='docs'?'B70':'B26',mtime:index?.notes[h.open]?.mtime??0,pageHit:pg});if(!h.pages.length)rows.push({key:'doc:'+h.open,path:h.open,page:0,name:h.name,body:h.note??h.folder,icon:'B70',mtime:0});}
+ if(show('pages'))for(const [list,icon] of [[res.keywords,'B09'],[res.headings,'B45']] as const)for(const h of list)rows.push({key:icon+':'+h.path+':'+h.p+':'+h.t,path:h.path,page:h.p,name:h.name,body:h.t,icon,mtime:index?.notes[h.path]?.mtime??0});
+ return [...new Map(rows.map(row=>[row.key,row])).values()];
+}
+function SearchPreview({row,width,onOpen}:{row:UnifiedResult;width:number;onOpen:()=>void}){
+ const [preview,setPreview]=useState<Preview|null>(null);
+ const [message,setMessage]=useState('');
+ useEffect(()=>{let live=true;setPreview(null);setMessage('');if(/\.note$/i.test(row.path)&&row.page>=0){setMessage('Loading…');void renderPagePreview({path:row.path,page:Math.max(1,row.page),mtime:row.mtime},()=>live).then(p=>{if(live){setPreview(p);setMessage(p?'':'Preview unavailable');}}).catch(()=>{if(live)setMessage('Preview unavailable');});}return()=>{live=false;};},[row.path,row.page,row.mtime]);
+ return <Pressable accessibilityRole="button" accessibilityLabel={'Open '+row.name} onPress={onOpen} style={{width,padding:8,alignItems:'center'}}><View style={{width:'100%',aspectRatio:3/4,borderWidth:1,borderColor:'#aaa',justifyContent:'center',alignItems:'center'}}>{preview?<>{preview.template&&<Image source={{uri:preview.template}} resizeMode="contain" style={{position:'absolute',width:'100%',height:'100%'}}/>}<Image source={{uri:preview.ink}} resizeMode="contain" style={{position:'absolute',width:'100%',height:'100%'}} onError={()=>{setPreview(null);setMessage('Preview unavailable');}}/></>:<><Image source={approvedIcon(row.icon)} style={{width:36,height:36}} resizeMode="contain"/>{!!message&&<Text style={st.small}>{message}</Text>}</>}</View><Text style={st.rowName} numberOfLines={2}>{row.name}</Text>{row.page>0&&<Text style={st.rowPath}>Page {row.page}</Text>}</Pressable>;
+}
 export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
   const [page, setPage] = useState<'search' | 'settings' | 'dates' | 'filters' | 'symbols'>('search');
   const [mode,setMode]=useState<SearchMode>(props.initialMode??'all');
@@ -463,6 +480,9 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
   const generation=useRef(0);
   const [granted,setGranted]=useState(false);
   const [resultPage,setResultPage]=useState(0);
+  const [viewMode,setViewMode]=useState<'list'|'grid'>('list');
+  const [jump,setJump]=useState(false),[jumpText,setJumpText]=useState('');
+  const {width}=useWindowDimensions();
   const [index, setIndexState] = useState<Index | null>(null);
   const [settings, setSettingsState] = useState<Settings>(DEFAULT_SETTINGS);
   const [progress, setProgress] = useState<{what: string; done: number; total: number} | null>(null);
@@ -514,14 +534,14 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
       const base = indexRef.current ?? (await loadIndex());
       if (!indexRef.current) setIndex(base);
       const open = await currentFile();
-      if (firstRun.current && props.saveOpenNote && open && isNote(open)) await Promise.resolve(PluginNoteAPI.saveCurrentNote()).catch(() => {});
-      firstRun.current = false;
+      if (currentMode!=='files' && firstRun.current && props.saveOpenNote && open && isNote(open)) await Promise.resolve(PluginNoteAPI.saveCurrentNote()).catch(() => {});
+      if(currentMode!=='files')firstRun.current = false;
       const next = await updateIndex(base, currentMode==='all'||currentMode==='handwriting'?settingsRef.current:{...settingsRef.current,pdfInk:false}, {
         namesOnly:currentMode==='files',
         fresh,
         isCancelled:()=>!alive.current||gen!==generation.current,
         openFile: open,
-        onProgress: (what, done, total) => {if(alive.current)setProgress(total ? {what, done, total} : null);},
+        onProgress: (what, done, total) => {if(alive.current&&gen===generation.current)setProgress(total ? {what, done, total} : null);},
         onReady: i=>{if(gen===generation.current)setIndex(i);},
         decideInk: (pages, per) =>
           new Promise<boolean>(resolve => {
@@ -534,7 +554,7 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
       // a short first read of PDF handwriting needs no question: it is simply on from now
       if (gen===generation.current&&(currentMode==='all'||currentMode==='handwriting')&&alive.current && settingsRef.current.pdfInk === null && inkCounts(next).total) setSettings({...settingsRef.current, pdfInk: true});
     } catch (e: any) {
-      if(alive.current)setError(e?.message==='Search engine unavailable in this build.'?e.message:'Could not index files. Try Refresh in Settings.');
+      if(alive.current&&gen===generation.current)setError(e?.message==='Search engine unavailable in this build.'?e.message:'Could not index files. Try Refresh in Settings.');
     } finally {
       if(alive.current)setProgress(null);
       running.current = false;
@@ -560,7 +580,7 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
         setAllowed(false);
         return;
       }
-      if(alive.current){setGranted(true);const cached=await loadIndex();setIndex(cached);}
+      if(alive.current){const cached=await loadIndex();setIndex(cached);setGranted(true);}
     })();
     return ()=>{alive.current=false;inkAnswer.current?.(false);inkAnswer.current=null;};
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -572,7 +592,7 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
     () => (index && active && mode!=='symbols' ? search(index, active.q, {mode,when: active.when, settings, headings: heads, scope: active.scope, starred: active.starred}) : null),
     [index, active, mode, settings.fuzzy, settings.added, settings.sort, settings.monthFirst, heads], // eslint-disable-line react-hooks/exhaustive-deps
   );
-  const busy = useMemo(() => (index ? busyDays(index) : new Set<DayKey>()), [index, settings.monthFirst]); // eslint-disable-line react-hooks/exhaustive-deps
+  const busy = useMemo(() => (page==='dates'&&index ? busyDays(index) : new Set<DayKey>()), [page,index, settings.monthFirst]); // eslint-disable-line react-hooks/exhaustive-deps
   const stats = useMemo(() => (index ? {...indexStats(index), ink: inkCounts(index)} : null), [index]);
 
   const go = (q: string, w: When = when, sc: string | null = scope, star: boolean = starred) => {
@@ -614,6 +634,9 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
     else props.openFolder(parentOf(path));
   };
 
+  const rows=useMemo(()=>unifiedResults(res,filter,index),[res,filter,index]);
+  const perPage=viewMode==='grid'?6:8,totalPages=Math.max(1,Math.ceil(rows.length/perPage)),shown=Math.min(resultPage,totalPages-1);
+  const visible=rows.slice(shown*perPage,(shown+1)*perPage);
   if (inkAsk)
     return (
       <InkAsk
@@ -656,7 +679,7 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
 
   const counts = res ? countOf(res) : null;
   const action=(id:ApprovedIcon,label:string,onPress:()=>void,filled=false)=><Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={{minWidth:48,minHeight:48,justifyContent:'center',alignItems:'center',backgroundColor:filled?'#111':'#fff'}}><Image source={approvedIcon(id)} resizeMode="contain" style={{width:25,height:25,tintColor:filled?'#fff':undefined}}/></Pressable>;
-  if(page==='symbols')return <View style={st.screen}><PrettyScreenHeader title="Symbol management" left={{label:'Close',icon:'B57',onPress:()=>setPage('search')}}/><ScrollView contentContainerStyle={{padding:22}}><SymbolPanel openFile={props.openFile}/></ScrollView></View>;
+  if(page==='symbols')return <View style={st.screen}><PrettyScreenHeader title="Symbol management" left={{label:'Close',icon:'B57',onPress:()=>setPage('search')}}/><ScrollView contentContainerStyle={{padding:22}}><SymbolPanel management openFile={props.openFile}/></ScrollView></View>;
   const inkLeft = settings.pdfInk !== false && stats && stats.ink.left > 0 ? stats.ink : null;
   const chips: [Filter, string][] = [
     ['folders', 'Folders'],
@@ -675,17 +698,18 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
       {mode!=='symbols'&&action('B16','Search',()=>mode==='dates'&&!query?setPage('dates'):go(query),true)}
     </View>
     <View style={{flexDirection:'row',alignItems:'center',borderBottomWidth:1,borderColor:LINE,paddingLeft:14,minHeight:48}}>
-      <Text style={[st.rowPath,{flex:1}]}>{counts?pl(counts[filter],'result'):[whenLabel(when),settings.sort==='best'?'Best match':'Newest first',scope?'Folder selected':''].filter(Boolean).join(' · ')}</Text>
-      {mode==='symbols'?action('B17','Manage symbols',()=>setPage('symbols')):action('B35','Filter / Sort',()=>setPage('filters'))}
+      <Text style={[st.rowPath,{flex:1}]}>{counts?pl(rows.length,'result'):[whenLabel(when),settings.sort==='best'?'Best match':'Newest first',scope?'Folder selected':''].filter(Boolean).join(' · ')}</Text>
+      {mode==='symbols'?action('B17','Manage symbols',()=>setPage('symbols')):<>{action('B35','Filter / Sort',()=>setPage('filters'))}{action('B36','List view',()=>{setViewMode('list');setResultPage(0);},viewMode==='list')}{action('B38','Page previews',()=>{setViewMode('grid');setResultPage(0);},viewMode==='grid')}</>}
     </View>
     <ScrollView contentContainerStyle={{padding:18,paddingBottom:30}} keyboardShouldPersistTaps="handled">
       {mode==='symbols'?<SymbolPanel openFile={props.openFile}/>:<>
       {!!error&&<Text style={st.p}>{error}</Text>}
       {!allowed&&<Text style={st.p}>File read permission required.</Text>}
       {progress&&<Text style={st.small}>{progress.what}… {progress.done} / {progress.total}</Text>}
-      {res?<>{res.range&&<Text style={st.h2}>{shortDay(res.range.from)} – {shortDay(res.range.to)}</Text>}{!counts?.[filter]&&!progress&&<Text style={st.p}>No matching results.</Text>}<ResultList res={res} filter={filter} open={open} onScope={searchIn}/></>:settings.recent.length>0&&<><Label left="Recent searches"/>{settings.recent.map(q=><Pressable key={q} onPress={()=>go(q)} style={st.row}><Image source={approvedIcon('B07')} style={{width:22,height:22,marginRight:12}}/><Text style={st.rowName}>{q}</Text></Pressable>)}</>}
+      {res?<>{res.range&&<Text style={st.h2}>{shortDay(res.range.from)} – {shortDay(res.range.to)}</Text>}{!counts?.[filter]&&!progress&&<Text style={st.p}>No matching results.</Text>}{viewMode==='grid'?<View style={{flexDirection:'row',flexWrap:'wrap'}}>{visible.map(row=><SearchPreview key={row.key} row={row} width={Math.floor((width-36)/3)} onOpen={()=>open(row.path,row.page)}/>)}</View>:visible.map(row=><View key={row.key}><Pressable onPress={()=>open(row.path,row.page)} style={{minHeight:68,paddingVertical:9,flexDirection:'row',alignItems:'center'}}><Image source={approvedIcon(row.icon)} style={{width:26,height:26,marginRight:12}} resizeMode="contain"/><View style={{flex:1,minWidth:0}}><Text style={st.noteName} numberOfLines={1}>{row.name}</Text>{row.pageHit?<Snip segs={snippet(row.body,res.match,res.dayWords)}/>:<Text style={st.rowPath} numberOfLines={2}>{row.body}</Text>}</View>{row.page>0&&<Text style={st.pageNo}>Page {row.page}</Text>}</Pressable>{row.page===-1&&<Pressable onPress={()=>searchIn(row.path)}><Text style={st.small}>Search in folder</Text></Pressable>}<DottedRule/></View>)}</>:settings.recent.length>0&&<><Label left="Recent searches"/>{settings.recent.map(q=><Pressable key={q} onPress={()=>go(q)} style={st.row}><Image source={approvedIcon('B07')} style={{width:22,height:22,marginRight:12}}/><Text style={st.rowName}>{q}</Text></Pressable>)}</>}
       </>}
     </ScrollView>
+    {res&&rows.length>0&&<View style={{borderTopWidth:1,borderColor:INK,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:14,paddingVertical:8}}><PrettyNavArrow label="First page" edge disabled={shown===0} onPress={()=>setResultPage(0)}/><PrettyNavArrow label="Previous page" disabled={shown===0} onPress={()=>setResultPage(shown-1)}/>{jump?<><TextInput value={jumpText} onChangeText={setJumpText} keyboardType="number-pad" style={{borderWidth:1,minWidth:60,color:INK}}/><Pressable onPress={()=>{const n=Number(jumpText);if(Number.isInteger(n)&&n>=1&&n<=totalPages)setResultPage(n-1);setJump(false);}}><Text style={st.rowName}>Go</Text></Pressable></>:<Pressable accessibilityLabel="Go to results page" onPress={()=>{setJumpText(String(shown+1));setJump(true);}}><Text style={[st.rowName,{textDecorationLine:'underline'}]}>{shown+1} / {totalPages}</Text></Pressable>}<PrettyNavArrow label="Next page" forward disabled={shown+1>=totalPages} onPress={()=>setResultPage(shown+1)}/><PrettyNavArrow label="Last page" edge forward disabled={shown+1>=totalPages} onPress={()=>setResultPage(totalPages-1)}/></View>}
   </View>;
 }
 
