@@ -42,6 +42,10 @@ This is the development branch's acceptance checklist. Do not mark an item compl
 - [ ] Verify task gesture usability with the intended lasso/enclosure workflow. Distinguish native lasso selection from a drawn ink loop; do not claim native lasso integration until proven. Task creation requires the associated handwriting, due today, correct list and notebook/page link.
 - [ ] Keep recognition and indexing device-local; use incremental updates and measure latency, battery and storage impact. No personal notebook content or examples in repository or package.
 
+## Dashboard task creation
+- [ ] Add New task action beside To-do View all in the existing header; preserve header height, quadrant dimensions and existing View all navigation.
+- [ ] Open a native-style creation screen with task name, optional due date and native destination list; use the existing date picker. Save to the connected Supernote account, verify creation, refresh dashboard tasks, and prevent duplicate submissions after uncertain responses. Use a temporary text control until the approved New Task icon is supplied.
+
 ## Design and packaging
 - [ ] Starry Night plugin launcher; remove Starry Night Home Screen shortcut.
 - [ ] Home Screen gear opens plugin settings.
