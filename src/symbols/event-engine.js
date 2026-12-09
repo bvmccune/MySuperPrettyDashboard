@@ -51,9 +51,11 @@ function createEngine(sdk,recognize=scan,resolveLabel=id=>require('./keyword-pro
  if(pending===1)onMatch(loc,hit.id,matched);else onReset();
  const label=resolveLabel(hit.id);if(!label){stats.message='Symbol recognized';continue;}
  
+ try{
  const guard=async()=>{if(!enabled||gen!==epoch||(await location()).key!==loc.key)throw Error('Context changed');};
  await guard();const permission=await pm.hasPermission('plugin.permission.FILE:WRITE');if(permission!==1&&permission!==2)throw Error('Write permission required');await guard();const result=await write({path:loc.path,page:loc.page,hits:[hit],resolveLabel,read:(p,ps)=>file.getKeyWords(p,ps),insert:(p,pg,k)=>file.insertKeyWord(p,pg,k),guard});
  stats.writes+=result.added.length;stats.message='Recognized '+hit.id+'; '+result.added.length+' keyword added';
+ }catch{stats.errors++;stats.message='Symbol recognized; keyword registration failed';}
  }
  }catch(e){onReset();stats.errors++;stats.message='Recognition or keyword operation failed';buffer=[];}finally{stats.lastMs=Date.now()-start;try{await release(els);}finally{pending--;}}
  }

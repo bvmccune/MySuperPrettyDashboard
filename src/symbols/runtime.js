@@ -58,11 +58,13 @@ function initialize(sdk,native){
    const hadHighlight=highlights.pending()>0;const hint=highlights.match(loc,id,strokes);if(hint&&store.routes()[id])automation.offer(hint);else if(hadHighlight&&store.autoTasks())taskStatus=store.routes()[id]?'Highlight and symbol did not form a verified selection':'Recognized symbol has no task-list assignment';
    if(definition(id)?.convert===true&&motionSeen&&!penDown)pendingConversion={loc,id,strokes:strokes.map(s=>({num:s.num,points:s.points}))};
   },()=>{highlights.clear();pendingConversion=null;});
-  ready=store.init().then(enabled=>{if(enabled){startMotion(sdk);engine.start();engine.enable(true);}return true;}).catch(()=>false);
+  ready=loadLibrary();
  }
  return engine;
 }
-async function requireReady(){if(!await ready)throw Error('Private symbol storage unavailable');}
+function loadLibrary(){return store.init().then(enabled=>{if(enabled){startMotion(activeSdk);engine.start();engine.enable(true);}return true;}).catch(()=>false);}
+let retry=null;
+async function requireReady(){if(!store)throw Error('Private symbol storage unavailable');if(await ready)return;if(!retry){retry=loadLibrary().finally(()=>{retry=null;});ready=retry;}if(!await ready)throw Error('Private symbol storage unavailable');}
 function change(fn){invalidate();const run=tail.then(async()=>{await requireReady();invalidate();return fn();});tail=run.catch(()=>{});return run;}
 function setEnabled(v){return change(async()=>{if(!v){engine.enable(false);stopMotion();}await store.setEnabled(v);if(v){startMotion(activeSdk);engine.start();engine.enable(true);}});}
 async function list(){await requireReady();return store.list();}

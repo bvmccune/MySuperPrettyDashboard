@@ -160,3 +160,24 @@ test('historical symbol reader tolerates one-point ink and still releases every 
  const sdk={PluginFileAPI:{getPageSize:async()=>({width:1920,height:2560}),getElements:async()=>[el('dot',[point]),el('line',points)]},PluginCommAPI:{recycleElement:async id=>{released.push(id)}}};
  assert.deepEqual(await readPage(sdk,'/storage/emulated/0/Note/Example.note',0),[{points}]);assert.deepEqual(released,['dot','line']);
 });
+
+test('library refuses to report saved task routing when private storage write is not durable',async()=>{
+ const store=createStore({read:async()=>null,write:async()=>true});
+ await store.init();await assert.rejects(store.setRoute('boxed-x','fixture-list'),/not saved/);assert.equal(store.routes()['boxed-x'],undefined);
+});
+test('task journal must be durably stored before any network creation',async()=>{
+ const {createTransaction}=require('../src/symbols/task-transaction');const {createJournal}=require('../src/symbols/task-journal');
+ let calls=0;
+ const submit=createTransaction({journal:createJournal({read:async()=>null,write:async()=>true}),create:async()=>{calls++;return 'fixture';},verify:async()=>true});
+ await assert.rejects(submit({explicitHighlight:true,fileId:'f',pageId:'p',regionId:'r',symbolId:'s',listId:'l',title:'Example task',due:'2026-01-01'}),/journal write not verified/);
+ assert.equal(calls,0);
+});
+test('native keyword write failure does not reset the already recognized symbol selection',async()=>{
+ const {createEngine}=require('../src/symbols/event-engine');
+ let resets=0,matches=0;const path='/storage/emulated/0/Note/Example.note';
+ const sdk={PluginManager:{hasPermission:async()=>0},PluginCommAPI:{getCurrentFilePath:async()=>path,getCurrentPageNum:async()=>0,getPageDisplaySize:async()=>({width:1920,height:2560}),recycleElement:async()=>true},PluginFileAPI:{}};
+ const worker=createEngine(sdk,ss=>({hits:ss.length===2?[{id:'boxed-x',strokeIds:[0,1]}]:[]}),()=> 'SS0001',undefined,()=>{},()=>{},()=>{matches++;},()=>{resets++;});
+ const e=num=>({uuid:String(num),type:0,layerNum:0,pageNum:0,numInPage:num,thickness:200,stroke:{penType:10,points:{size:async()=>2,getRange:async()=>[{x:200,y:300},{x:400,y:500}]}}});
+ worker.enable(true);await worker.handle([e(1)]);const before=resets;await worker.handle([e(2)]);
+ assert.equal(matches,1);assert.equal(resets,before);assert.match(worker.snapshot().message,/keyword registration failed/);
+});
