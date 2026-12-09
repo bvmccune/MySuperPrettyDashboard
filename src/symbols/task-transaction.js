@@ -13,6 +13,7 @@ function selectRegion(loop,strokes,hits,routes){
  return {symbolId:h.id,listId:routes[h.id],symbolIndices:h.strokeIds,textIndices:text.map(x=>x.i)};
 }
 function regionSignature(strokes,region){return JSON.stringify(['ink-v1',region.symbolIndices.map(i=>JSON.stringify(strokes[i].points)).sort(),region.textIndices.map(i=>JSON.stringify(strokes[i].points)).sort()]);}
+function highlightedTextSignature(strokes,region){return JSON.stringify(['highlighted-ink-v1',region.textIndices.map(i=>JSON.stringify(strokes[i].points)).sort()]);}
 function createTransaction({journal,create,verify}){let busy=false;return async function submit(draft,cancel=()=>false,guard=async()=>{}){
  if(cancel())throw Error('Task cancelled');
  if(busy)throw Error('Task operation in progress');
@@ -30,4 +31,4 @@ function createTransaction({journal,create,verify}){let busy=false;return async 
  await journal.put(key,{status:'created',id});return {status:'created',id};
  }finally{busy=false;}
 };}
-module.exports={selectRegion,regionSignature,createTransaction};
+module.exports={selectRegion,regionSignature,highlightedTextSignature,createTransaction};

@@ -108,3 +108,27 @@ test('saved page elements use page pixels without applying the pen-up EMR transf
  const sdk={PluginFileAPI:{getPageSize:async()=>({width:1920,height:2560}),getElements:async()=>[{type:0,layerNum:0,uuid:'synthetic',stroke:{penType:10,points:{size:async()=>points.length,getRange:async()=>points}}}]},PluginCommAPI:{recycleElement:async()=>{recycled++;}}};
  assert.deepEqual(await readPage(sdk,'/storage/emulated/0/Note/Example.note',0),[{points}]);assert.equal(recycled,1);
 });
+
+test('human-readable symbol keywords retain stable lookup through a rename',()=>{
+ const {keywordId,nativeKeyword,sameKeyword}=require('../src/symbols/symbol-keywords');
+ const a=nativeKeyword({keyword:'SS0001',name:'Review [later]'}),b=nativeKeyword({keyword:'SS0001',name:'Review today'});
+ assert.equal(a,'Review (later) [SS0001]');assert.equal(keywordId(a),'SS0001');
+ assert.equal(sameKeyword(a,b),true);assert.equal(sameKeyword(a,'SS0001'),true);
+ assert.equal(sameKeyword('ordinary note',b),false);assert.equal(keywordId('Review [SS0001]extra'),null);
+ assert.ok(nativeKeyword({keyword:'SS0002',name:'A'.repeat(64)}).length<=64);
+});
+test('owned readable labels migrate with legacy identifiers; unrelated native keywords cannot be owned',async()=>{
+ const {createOwnership}=require('../src/symbols/keyword-ownership');let disk=null;
+ const store=createOwnership({read:async()=>disk,write:async s=>{disk=s;}});
+ await store.change('synthetic-file','synthetic-page',['SS0001','Review [SS0001]']);
+ assert.deepEqual(await store.get('synthetic-file','synthetic-page'),['SS0001','Review [SS0001]']);
+ await assert.rejects(store.change('synthetic-file','synthetic-page',['ordinary keyword']));
+});
+test('highlighted text deduplication is independent of a redrawn execution symbol',()=>{
+ const {highlightedTextSignature}=require('../src/symbols/task-transaction');
+ const strokes=[{points:[{x:2,y:2},{x:4,y:4}]},{points:[{x:100,y:12},{x:130,y:15}]}];
+ const region={textIndices:[1],symbolIndices:[0]};
+ const redrawn=[{points:[{x:8,y:8},{x:12,y:12}]},strokes[1]];
+ assert.equal(highlightedTextSignature(strokes,region),highlightedTextSignature(redrawn,region));
+ assert.notEqual(highlightedTextSignature(strokes,region),highlightedTextSignature([strokes[0],{points:[{x:100,y:12},{x:131,y:15}]}],region));
+});

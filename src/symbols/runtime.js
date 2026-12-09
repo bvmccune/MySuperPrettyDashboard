@@ -6,6 +6,7 @@ const {createAutomation}=require('./task-automation');
 const hints=require('./task-gesture');
 const highlights=require('./highlight-session').createHighlightSession();
 const {createIdleReconciler}=require('./idle-reconcile');
+const {nativeKeyword}=require('./symbol-keywords');
 const {safe,unwrap}=require('./keyword-prototype');
 let engine,store,ready,automation,reconciler,activeSdk,taskStatus='',keywordStatus='';
 let tail=Promise.resolve(),pendingConversion=null,conversionStatus='';
@@ -45,7 +46,7 @@ function initialize(sdk,native){
    onStatus:s=>{keywordStatus=s;}
   });
   const definition=id=>store.list().find(x=>x.id===id);
-  const label=id=>{const s=definition(id);return s?.live!==false&&s?.registerKeyword?s.keyword:undefined;};
+  const label=id=>{const s=definition(id);return s?.live!==false&&s?.registerKeyword?nativeKeyword(s):undefined;};
   engine=createEngine(sdk,strokes=>{
    const live=store.list().filter(s=>s.live!==false);const result=scan(strokes);result.hits=result.hits.filter(h=>live.some(s=>s.id===h.id&&!s.example));
    if(!result.hits.length){const id=match(strokes,live);if(id)result.hits=[{id,strokeIds:strokes.map((_,i)=>i)}];}

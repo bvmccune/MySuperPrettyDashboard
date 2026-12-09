@@ -52,6 +52,7 @@ import {
   When,
 } from './engine';
 
+const {sameKeyword}=require('../symbols/symbol-keywords');
 const INK = '#000000';
 const GREY = '#555555';
 const LINE = '#bbbbbb';
@@ -601,7 +602,7 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
   useEffect(()=>{if(granted&&active&&mode!=='symbols')void refresh();},[granted,active,mode]);
   useEffect(()=>{let live=true;if(mode==='symbols'&&page==='search'){void symbolRuntime.list().then((defs:SymbolDefinition[])=>{if(live)setSymbolDefs(defs.filter(d=>d.searchable!==false));}).catch(()=>{if(live)setError('Private symbol library unavailable.');});}return()=>{live=false;};},[mode,page]);
   const chooseSymbol=(id:string)=>{symbolGeneration.current++;setSymbolId(id);setSymbolMenu(false);setSymbolHits([]);setSymbolSearched(false);setSymbolBusy(false);setResultPage(0);};
-  async function runSymbolSearch(){const def=symbolDefs.find(d=>d.id===symbolId);if(!def||symbolBusy)return;const gen=++symbolGeneration.current;setSymbolBusy(true);setSymbolSearched(true);setError('');setSymbolHits([]);setResultPage(0);try{const cached=await cachedSymbolHits();let hits=cached;if(def.registerKeyword!==false){const native=await scanKeywords(['/storage/emulated/0/Note','/storage/emulated/0/Document'],false);hits=[...hits,...native.hits];}if(alive.current&&gen===symbolGeneration.current){const unique=new Map<string,KeywordHit>();for(const hit of hits)if(hit.keyword===def.keyword)unique.set(JSON.stringify([hit.file,hit.page]),hit);setSymbolHits([...unique.values()].sort((a,b)=>b.mtime-a.mtime||a.file.localeCompare(b.file)||a.page-b.page));}}catch{if(alive.current&&gen===symbolGeneration.current)setError('Symbol search could not be completed.');}finally{if(alive.current&&gen===symbolGeneration.current)setSymbolBusy(false);}}
+  async function runSymbolSearch(){const def=symbolDefs.find(d=>d.id===symbolId);if(!def||symbolBusy)return;const gen=++symbolGeneration.current;setSymbolBusy(true);setSymbolSearched(true);setError('');setSymbolHits([]);setResultPage(0);try{const cached=await cachedSymbolHits();let hits=cached;if(def.registerKeyword!==false){const native=await scanKeywords(['/storage/emulated/0/Note','/storage/emulated/0/Document'],false);hits=[...hits,...native.hits];}if(alive.current&&gen===symbolGeneration.current){const unique=new Map<string,KeywordHit>();for(const hit of hits)if(sameKeyword(hit.keyword,def.keyword))unique.set(JSON.stringify([hit.file,hit.page]),hit);setSymbolHits([...unique.values()].sort((a,b)=>b.mtime-a.mtime||a.file.localeCompare(b.file)||a.page-b.page));}}catch{if(alive.current&&gen===symbolGeneration.current)setError('Symbol search could not be completed.');}finally{if(alive.current&&gen===symbolGeneration.current)setSymbolBusy(false);}}
   const changeMode=(m:SearchMode)=>{symbolGeneration.current++;setSymbolBusy(false);setSymbolSearched(false);setSymbolHits([]);generation.current++;modeRef.current=m;setMode(m);rememberSearchMode(m);props.onModeChange?.(m);setActive(null);setQuery('');setError('');setResultPage(0);setHeads([]);if(m==='dates')setPage('dates');};
   // The results follow the index (it grows while reading) and the options, without losing the chosen chip.
   const res = useMemo(

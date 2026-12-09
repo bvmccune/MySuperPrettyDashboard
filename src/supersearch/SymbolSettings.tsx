@@ -7,6 +7,7 @@ import {DottedRule} from '../PrettyDivider';
 import {readNativeTaskLists} from '../prettyCloud';
 import {SymbolIcon,SymbolDefinition,SymbolTeacher,InkStroke} from './SymbolTeacher';
 const runtime=require('../symbols/runtime');
+const {nativeKeyword}=require('../symbols/symbol-keywords');
 export function SymbolSettings({symbol,close,saved}:{symbol:SymbolDefinition,close:()=>void,saved:(symbols:SymbolDefinition[])=>void}){
  const [name,setName]=useState(symbol.name??symbol.keyword),[registerKeyword,setRegister]=useState(symbol.registerKeyword!==false),[searchable,setSearchable]=useState(symbol.searchable!==false),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const [lists,setLists]=useState<{id:string;name:string}[]>([]),[route,setRoute]=useState(''),[routeReady,setRouteReady]=useState(false),[listError,setListError]=useState(false);
@@ -21,7 +22,7 @@ export function SymbolSettings({symbol,close,saved}:{symbol:SymbolDefinition,clo
  <ScrollView contentContainerStyle={{padding:22}}>
  <View style={{alignItems:'center',marginBottom:24}}><SymbolIcon symbol={currentSymbol}/></View>
  <Text style={style}>Name</Text><TextInput value={name} onChangeText={setName} editable={!busy} maxLength={64} style={{...style,borderWidth:1,padding:12,marginVertical:12}}/>
- <Text style={{...style,fontSize:16}}>Native keyword identifier: {symbol.keyword}</Text>
+ <Text style={{...style,fontSize:16}}>Native keyword: {nativeKeyword({...symbol,name:name.trim()})}</Text>
  {tick('Recognize new handwriting',live,()=>setLive(!live))}
  {tick('Register native keyword',registerKeyword,()=>setRegister(!registerKeyword))}
  {tick('Include in symbol search',searchable,()=>setSearchable(!searchable))}

@@ -1,6 +1,7 @@
 import {NativeModules} from 'react-native';
 import {PluginFileAPI,PluginCommAPI,PluginManager,PluginNoteAPI} from 'sn-plugin-lib';
 import {noteStableFileId,pageIdAt} from '../notepage';
+const {keywordId}=require('./symbol-keywords');
 const {register,safe,unwrap}=require('./keyword-prototype');
 const {reconcile}=require('./keyword-reconcile');
 const {createOwnership}=require('./keyword-ownership');
@@ -33,10 +34,12 @@ export function reconcileCurrentPage(library:any[],cancel:()=>boolean,expectedPa
  const present=detect(strokes,library).map((h:any)=>library.find(s=>s.id===h.id)?.keyword).filter(Boolean);
  // A disabled/deleted definition cannot prove erasure; leave its keywords alone.
  const active=new Set(library.map(s=>s.keyword));
- const eligible=owned.filter((k:string)=>active.has(k));
+ const eligible=owned.filter((k:string)=>active.has(keywordId(k)));
+ // Preserve any recorded older human-readable alias while its symbol remains present.
+ const presentLabels=eligible.filter((k:string)=>present.includes(keywordId(k)));
  let expected=stamp;
  const guard=async()=>{if(cancel()||unwrap(await PluginCommAPI.getCurrentFilePath())!==path||unwrap(await PluginCommAPI.getCurrentPageNum())!==page||await DashboardNative.symbolFileStamp(path)!==expected)throw Error('Page changed');const now=await identity(path,page);if(cancel()||now.fileId!==fileId||now.pageId!==pageId)throw Error('Page moved');};
- const deleted=await reconcile({path,page,owned:eligible,present,read:(p:string,ps:number[])=>PluginFileAPI.getKeyWords(p,ps),remove:async(p:string,pg:number,i:number)=>{const result=await PluginFileAPI.deleteKeyWord(p,pg,i);unwrap(result);expected=await DashboardNative.symbolFileStamp(path);if(!expected)throw Error('Page unreadable');return result;},guard});
+ const deleted=await reconcile({path,page,owned:eligible,present:presentLabels,read:(p:string,ps:number[])=>PluginFileAPI.getKeyWords(p,ps),remove:async(p:string,pg:number,i:number)=>{const result=await PluginFileAPI.deleteKeyWord(p,pg,i);unwrap(result);expected=await DashboardNative.symbolFileStamp(path);if(!expected)throw Error('Page unreadable');return result;},guard});
  if(deleted.length)await store.change(fileId,pageId,[],deleted);
  return deleted;
 });}
