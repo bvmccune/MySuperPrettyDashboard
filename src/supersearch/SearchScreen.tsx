@@ -468,7 +468,7 @@ function unifiedResults(res:Results|null,filter:Filter,index:Index|null):Unified
  return [...new Map(rows.map(row=>[row.key,row])).values()];
 }
 export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
-  const [page, setPage] = useState<'search' | 'settings' | 'dates' | 'filters' | 'symbols'>('search');
+  const [page, setPage] = useState<'search' | 'settings' | 'dates' | 'filters' | 'symbols'>(()=>props.initialSubmit&&props.initialMode==='dates'&&!props.initialQuery?.trim()?'dates':'search');
   const [mode,setMode]=useState<SearchMode>(props.initialMode??'all');
   const modeRef=useRef(mode);
   const activeRef=useRef<Active|null>(null);
@@ -584,8 +584,8 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
         setAllowed(false);
         return;
       }
-      if(alive.current){const cached=await loadIndex();setIndex(cached);setGranted(true);}
-    })();
+      if(alive.current){const cached=await loadIndex();if(!alive.current)return;setIndex(cached);setGranted(true);}
+    })().catch(()=>{if(alive.current)setError('Search initialization failed. Close Search and try again.');});
     return ()=>{alive.current=false;inkAnswer.current?.(false);inkAnswer.current=null;};
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -698,7 +698,7 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
     ['pictures', 'Pictures and other'],
     ['pages', 'Pages'],
   ];
-  if(page==='filters')return <View style={st.screen}><PrettyScreenHeader title="Filter / Sort" left={{label:'Close',icon:'B57',onPress:()=>setPage('search')}} right={{label:'Done',onPress:()=>setPage('search')}}/><ScrollView contentContainerStyle={{padding:22}}><Label left="When"/>{([{kind:'all'},{kind:'week'},{kind:'month'}] as When[]).map(w=><Pressable key={w.kind} onPress={()=>pickWhen(w)} style={[st.row,{minHeight:56,borderBottomWidth:1,borderColor:LINE}]}><Image source={approvedIcon(when.kind===w.kind?'B59':'B58')} style={{width:25,height:25,marginRight:14}}/><Text style={st.rowName}>{whenLabel(w)}</Text></Pressable>)}<Btn label="Choose dates…" onPress={()=>setPage('dates')}/><Label left="Sort"/>{(['best','newest'] as const).map(sort=><Pressable key={sort} onPress={()=>setSettings({...settings,sort})} style={[st.row,{minHeight:56,borderBottomWidth:1,borderColor:LINE}]}><Image source={approvedIcon(settings.sort===sort?'B59':'B58')} style={{width:25,height:25,marginRight:14}}/><Text style={st.rowName}>{sort==='best'?'Best match':'Newest first'}</Text></Pressable>)}{mode!=='stars'&&mode!=='dates'&&<Tick on={settings.fuzzy} label="Close matches" onPress={()=>setSettings({...settings,fuzzy:!settings.fuzzy})}/>} {mode==='all'&&<Tick on={starred} label="Starred pages" onPress={()=>{setStarred(!starred);go(query,when,scope,!starred);}}/>}{(mode==='all'||mode==='files')&&<><Label left="Content"/>{([['all','Everything'],...chips] as [Filter,string][]).map(([f,l])=><Pressable key={f} style={st.row} onPress={()=>{setFilter(f);setResultPage(0);}}><Image source={approvedIcon(filter===f?'B59':'B58')} style={{width:25,height:25,marginRight:14}}/><Text style={st.rowName}>{l}</Text></Pressable>)}</>}{scope&&<Btn label="Clear folder scope" onPress={()=>searchIn(null)}/>}</ScrollView></View>;
+  if(page==='filters')return <View style={st.screen}><PrettyScreenHeader title="Filter / Sort" left={{label:'Close',icon:'B57',onPress:()=>setPage('search')}} right={{label:'Done',onPress:()=>setPage('search')}}/><ScrollView contentContainerStyle={{padding:22}}><Label left="When"/>{([{kind:'all'},{kind:'week'},{kind:'month'}] as When[]).map(w=><Pressable key={w.kind} onPress={()=>pickWhen(w)} style={[st.row,{minHeight:56,borderBottomWidth:1,borderColor:LINE}]}><Image source={approvedIcon(when.kind===w.kind?'B59':'B58')} style={{width:25,height:25,marginRight:14}}/><Text style={st.rowName}>{whenLabel(w)}</Text></Pressable>)}<Btn label="Choose dates…" onPress={()=>setPage('dates')}/><Label left="Sort"/>{(['best','newest'] as const).map(sort=><Pressable key={sort} onPress={()=>setSettings({...settings,sort})} style={[st.row,{minHeight:56,borderBottomWidth:1,borderColor:LINE}]}><Image source={approvedIcon(settings.sort===sort?'B59':'B58')} style={{width:25,height:25,marginRight:14}}/><Text style={st.rowName}>{sort==='best'?'Best match':'Newest first'}</Text></Pressable>)}{mode!=='stars'&&mode!=='dates'&&<Tick on={settings.fuzzy} label="Close matches" onPress={()=>setSettings({...settings,fuzzy:!settings.fuzzy})}/>}{mode==='all'&&<Tick on={starred} label="Starred pages" onPress={()=>{setStarred(!starred);go(query,when,scope,!starred);}}/>}{(mode==='all'||mode==='files')&&<><Label left="Content"/>{([['all','Everything'],...chips] as [Filter,string][]).map(([f,l])=><Pressable key={f} style={st.row} onPress={()=>{setFilter(f);setResultPage(0);}}><Image source={approvedIcon(filter===f?'B59':'B58')} style={{width:25,height:25,marginRight:14}}/><Text style={st.rowName}>{l}</Text></Pressable>)}</>}{scope&&<Btn label="Clear folder scope" onPress={()=>searchIn(null)}/>}</ScrollView></View>;
   return <View style={st.screen}>
     <PrettyScreenHeader title="Search" left={{label:'Close',icon:'B57',onPress:props.onBack??props.onClose}} right={{label:'Settings',icon:'B17',onPress:()=>setPage(mode==='symbols'?'symbols':'settings')}}/>
     <View style={{flexDirection:'row',alignItems:'center',borderBottomWidth:1,borderColor:INK,minHeight:52}}>
