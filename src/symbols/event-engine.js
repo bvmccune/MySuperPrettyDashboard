@@ -2,10 +2,9 @@
 const {scan}=require('./three-symbols');
 const {safe,unwrap,register}=require('./keyword-prototype');
 function pagePoints(raw){
- // SDK 0.2.3 pen-up can return EMR or page-pixel positions; off-page coordinates
- // establish EMR. Saved-page geometry is checked again before any task or conversion.
- const emr=raw.some(p=>p.x>1920||p.y>2560);
- return emr?raw.map(p=>({x:1919*(1-p.y/16224),y:2559*p.x/21632})):raw.map(p=>({x:p.x,y:p.y}));
+ // The SDK pen-up event contract uses EMR coordinates even near the origin.
+ // The saved-page API uses pixels. Do not guess coordinate space from bounds.
+ return raw.map(p=>({x:1919*(1-p.y/16224),y:2559*p.x/21632}));
 }
 function createEngine(sdk,recognize=scan,resolveLabel=id=>require('./keyword-prototype').labels[id],write=register,onStroke=()=>{},onActivity=()=>{},onMatch=()=>{},onReset=()=>{}){
  const {PluginManager:pm,PluginCommAPI:comm,PluginFileAPI:file}=sdk;

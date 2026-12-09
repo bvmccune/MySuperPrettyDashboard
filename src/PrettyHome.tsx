@@ -105,7 +105,7 @@ function Txt({children,size=17,bold=false,muted=false,lines,style,weight}:{
       color:muted?DATE_COLOR:INK,includeFontPadding:false},style]}>{children}</Text>;
 }
 function IconTap({icon,label,onPress,size=27,flipHorizontal=false}:{
-  icon:IconName;label:string;onPress:()=>void;size?:number;flipHorizontal?:boolean;
+  icon:IconName|ApprovedIcon;label:string;onPress:()=>void;size?:number;flipHorizontal?:boolean;
 }){
   return <TouchableOpacity onPress={onPress} accessibilityRole="button"
     accessibilityLabel={label} hitSlop={{top:10,bottom:10,left:10,right:10}}

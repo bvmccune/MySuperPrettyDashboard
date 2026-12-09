@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # Build anchor, major, feature cycle, original build number. Device-installed
 # builds close their cycle; the next build advances the feature number.
 # The last three digits ALWAYS preserve the original GitHub build number.
-MILESTONES = [[1,0,1,1],[16,0,2,16],[34,0,3,34],[45,0,4,45],[49,0,5,49],[56,0,6,56],[58,0,7,58],[63,0,8,63],[69,0,9,69],[115,0,10,115],[133,0,11,133],[139,1,12,139]]
+MILESTONES = [[1,0,1,1],[16,0,2,16],[34,0,3,34],[45,0,4,45],[49,0,5,49],[56,0,6,56],[58,0,7,58],[63,0,8,63],[69,0,9,69],[115,0,10,115],[133,0,11,133],[139,1,12,139],[232,1,13,232]]
 def version_for(build):
     if not isinstance(build, int) or build < 1:
         raise ValueError("Build number must be a positive integer")
@@ -48,6 +48,7 @@ if __name__ == "__main__":
     args = p.parse_args()
     assert [version_for(n) for n in (1,15,16,33,34,44,45,48,49,55,56,57,58,62,63,68,69,110,111,112,114,115)] == ["00.01.001","00.01.015","00.02.016","00.02.033","00.03.034","00.03.044","00.04.045","00.04.048","00.05.049","00.05.055","00.06.056","00.06.057","00.07.058","00.07.062","00.08.063","00.08.068","00.09.069","00.09.110","00.09.111","00.09.112","00.09.114","00.10.115"]
     assert [version_for(n) for n in (137,138,139,140)] == ['00.11.137','00.11.138','01.12.139','01.12.140']
+    assert [version_for(n) for n in (231,232,234,235)] == ['01.12.231','01.13.232','01.13.234','01.13.235']
     if args.prepare:
         prepare(args.build)
     else:

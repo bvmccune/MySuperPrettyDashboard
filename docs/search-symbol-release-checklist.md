@@ -62,3 +62,9 @@ All requirements remain open until verified or explicitly deferred by the mainta
 ## Safety and device validation
 - Live conversion remains opt-in and requires observed pen-motion events, a quiet pen, stable page identity and a verified original backup. Conversion must stop on a new pen-down or changed context. In-memory replacement is saved before disk verification. Closed-note conversion uses a staged copy and verified original recovery file.
 - Device-dependent SDK behavior, highlighting geometry, historical staging, keyword metadata, and handwriting recognition must be checked on a disposable notebook before enabling writes on valuable notebooks. No source or automated test is evidence of a completed device test.
+
+## Device test batch 13
+- Build 231 was physically tested and reported failures. Preserve its immutable version `01.12.231` and production rollback `00.11.137`.
+- Subsequent GitHub build numbers (232 onward) belong to device-test batch 13, `01.13.BBB`. Do not increment the middle number for each CI run. Advance only after another physical test batch.
+- Native Favorites is unsupported until a verified navigation mechanism exists; do not open a generic Files folder as if it were Favorites.
+- Verify startup, Settings → Symbol management, adding a symbol, historical scan, highlight-to-task routing, shared previews, and shortcut edits before claiming physical acceptance. Device test screenshots and handwritten samples remain private.

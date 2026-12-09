@@ -26,9 +26,9 @@ test('does not admit a stroke centered in the band that continues horizontally o
  const stroke={points:[{x:20,y:30},{x:30,y:30},{x:60,y:30},{x:120,y:30}]};
  expect(selectHighlighted([stroke,line(5,30,10)],[{...line(30,30,50),radius:8}],[1])).toBeNull();
 });
-test('pen-up coordinates accept saved page pixels or convert EMR only when outside the page',()=>{
+test('pen-up EMR conversion also handles coordinates near the digitizer origin',()=>{
  const {pagePoints}=require('./event-engine');
- expect(pagePoints([{x:200,y:300},{x:300,y:400}])).toEqual([{x:200,y:300},{x:300,y:400}]);
+ const near=pagePoints([{x:200,y:300},{x:300,y:400}]);expect(near[0].x).toBeCloseTo(1919*(1-300/16224));expect(near[0].y).toBeCloseTo(2559*200/21632);
  const points=pagePoints([{x:10816,y:8112},{x:21632,y:16224}]);
  expect(points[0].x).toBeCloseTo(959.5);expect(points[0].y).toBeCloseTo(1279.5);expect(points[1]).toEqual({x:0,y:2559});
 });
