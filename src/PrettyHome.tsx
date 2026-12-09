@@ -39,6 +39,7 @@ import {scanKeywords,KeywordHit,scanStars,StarNote} from './scanner';
 import {PrettyQuickEditor} from './PrettyQuickEditor';
 import {BUILD_LABEL} from './prettyBuild';
 import {SearchScreen} from './supersearch/SearchScreen';
+import {SearchMode,SearchModeSelector,loadSearchMode} from './supersearch/SearchMode';
 import {PrettyRecentPages} from './PrettyRecentPages';
 
 const {DashboardNative}=NativeModules;
@@ -214,6 +215,10 @@ export function PrettyHome({config,nonce,onSettings}:{
   const [directDue,setDirectDue]=useState(false);
   const [mutationError,setMutationError]=useState('');
   const [overlay,setOverlay]=useState<Overlay>(null);
+  const [searchMode,setSearchMode]=useState<SearchMode>('all');
+  const searchModeChanged=useRef(false);
+  useEffect(()=>{let live=true;void loadSearchMode().then(m=>{if(live&&!searchModeChanged.current)setSearchMode(m);});return()=>{live=false;};},[]);
+  const changeSearchMode=(m:SearchMode)=>{searchModeChanged.current=true;setSearchMode(m);};
   const [searchText,setSearchText]=useState('');
   const [searchQuery,setSearchQuery]=useState('');
   const openSearch=()=>{setSearchQuery(searchText.trim());setSearchText('');setOverlay('search');};
@@ -512,6 +517,7 @@ export function PrettyHome({config,nonce,onSettings}:{
         <View style={{width:1,marginHorizontal:7*s}}/>
         <View style={{flex:1,minWidth:0,flexDirection:'row',alignItems:'center',justifyContent:'flex-end',paddingLeft:4*s}}>
         <View testID="dashboard-search-box" style={{flex:1,minWidth:0,height:43.5*s,borderWidth:1,borderColor:INK,borderRadius:5*s,flexDirection:'row',alignItems:'center'}}>
+          <SearchModeSelector compact scale={s} mode={searchMode} onChange={changeSearchMode}/>
           <TextInput accessibilityLabel="Search query" value={searchText} onChangeText={setSearchText} onSubmitEditing={openSearch}
             placeholder="Search..." placeholderTextColor="#777777" returnKeyType="search" autoCorrect={false} autoCapitalize="none"
             style={{flex:1,minWidth:0,color:INK,fontFamily:FONT,fontSize:17*s,paddingHorizontal:7*s,paddingVertical:0}}/>
@@ -631,7 +637,7 @@ export function PrettyHome({config,nonce,onSettings}:{
     <Modal transparent={false} animationType="none" visible={overlay!==null}
       onRequestClose={()=>{if(overlay==='quick-edit'){quickBack.current?.();return;}if(!taskBusy){if(datePickerOpen){setDatePickerOpen(false);if(overlay==='task-edit'&&directDue){setDirectDue(false);setOverlay(null);}}else setOverlay(overlay==='event'&&returnToAgenda?'agenda':null);}}}>
       <View style={styles.screen}>
-          {overlay==='recent'?<PrettyRecentPages day={selectedDay} onDay={setSelectedDay} onClose={()=>setOverlay(null)} opened={recent.map(path=>({path,mtime:fileInfo[path]?.mtime??0}))} created={notes.map(n=>({path:n.path,createdAt:n.createdAt,mtime:n.mtime??fileInfo[n.path]?.mtime??0}))} recentMode={recentMode} bodySize={body} secondarySize={secondary} scale={s} onRefresh={refreshAll} onOpen={(path,page)=>{setOverlay(null);openFile(path,page);}}/>:overlay==='search'?<SearchScreen initialQuery={searchQuery} onClose={()=>setOverlay(null)} onBack={()=>setOverlay(null)} onNativeSearch={nativeSearch}
+          {overlay==='recent'?<PrettyRecentPages day={selectedDay} onDay={setSelectedDay} onClose={()=>setOverlay(null)} opened={recent.map(path=>({path,mtime:fileInfo[path]?.mtime??0}))} created={notes.map(n=>({path:n.path,createdAt:n.createdAt,mtime:n.mtime??fileInfo[n.path]?.mtime??0}))} recentMode={recentMode} bodySize={body} secondarySize={secondary} scale={s} onRefresh={refreshAll} onOpen={(path,page)=>{setOverlay(null);openFile(path,page);}}/>:overlay==='search'?<SearchScreen initialMode={searchMode} onModeChange={changeSearchMode} initialQuery={searchQuery} onClose={()=>setOverlay(null)} onBack={()=>setOverlay(null)} onNativeSearch={nativeSearch}
             openFile={(path,page)=>{setOverlay(null);openFile(path,page);}} openFolder={path=>{setOverlay(null);openFolder(path);}}
             openDocument={path=>{setOverlay(null);openFile(path);}}
             version={BUILD_LABEL} credit="Based on SuperSearch by weedwhitesandwine · MIT license"/>:overlay==='quick-edit'?<PrettyQuickEditor prefs={prefs} initialIndex={quickEditIndex} onBackHandler={setQuickBackHandler} onSaved={next=>{setPrefs(next);setOverlay(null);}} onClose={()=>setOverlay(null)}/>:overlay==='task-link-help'&&linkFailure?<>
