@@ -112,9 +112,9 @@ function IconTap({icon,label,onPress,size=27,flipHorizontal=false}:{
   </TouchableOpacity>;
 }
 const CIRCLE=48;
-function SectionTitle({icon,label,scale,action,actionLabel,extra,actionAccessibilityLabel,aboveAction,extraAccessibilityLabel,extraAction,secondaryAction,actionDisabled=false}:{
+function SectionTitle({icon,label,scale,action,actionLabel,extra,actionAccessibilityLabel,aboveAction,extraAccessibilityLabel,extraAction,secondaryAction,actionId,actionDisabled=false}:{
   icon:IconName;label:string;scale:number;action?:()=>void;
-  actionLabel?:string;extra?:string;actionAccessibilityLabel?:string;aboveAction?:string;extraAccessibilityLabel?:string;extraAction?:()=>void;secondaryAction?:{label:string;onPress:()=>void;disabled?:boolean};actionDisabled?:boolean;
+  actionLabel?:string;extra?:string;actionAccessibilityLabel?:string;aboveAction?:string;extraAccessibilityLabel?:string;extraAction?:()=>void;secondaryAction?:{label:string;placeholder:string;onPress:()=>void;disabled?:boolean};actionId?:string;actionDisabled?:boolean;
 }){
   const circle=CIRCLE*scale,fs=DESIGN.heading*scale;
   return <View style={{height:DESIGN.headingHeight*scale,flexDirection:'row',alignItems:'center',minWidth:0}}>
@@ -132,9 +132,9 @@ function SectionTitle({icon,label,scale,action,actionLabel,extra,actionAccessibi
       accessibilityLabel={actionAccessibilityLabel??actionLabel+' '+label} onPress={action}
       hitSlop={{top:8,bottom:8,left:7,right:7}} style={{marginLeft:7*scale,alignItems:'flex-end'}}>
       {!!aboveAction&&<Txt size={(aboveAction.includes('+')?DESIGN.overflow:DESIGN.action)*scale} weight={aboveAction.includes('+')?700:600}>{aboveAction}</Txt>}
-      <Txt size={DESIGN.action*scale} weight={500}>{actionLabel}</Txt>
+      <Txt size={DESIGN.action*scale} weight={500}>{actionId??actionLabel}</Txt>
     </TouchableOpacity>}
-    {secondaryAction&&<TouchableOpacity accessibilityRole="button" accessibilityLabel={secondaryAction.label} disabled={secondaryAction.disabled} onPress={secondaryAction.onPress} style={{paddingHorizontal:6*scale,paddingVertical:8*scale,opacity:secondaryAction.disabled?0.4:1}}><Txt size={DESIGN.action*scale} weight={500}>New task</Txt></TouchableOpacity>}
+    {secondaryAction&&<TouchableOpacity accessibilityRole="button" accessibilityLabel={secondaryAction.label} disabled={secondaryAction.disabled} onPress={secondaryAction.onPress} style={{paddingHorizontal:6*scale,paddingVertical:8*scale,opacity:secondaryAction.disabled?0.4:1}}><Txt size={DESIGN.action*scale} weight={500}>{secondaryAction.placeholder}</Txt></TouchableOpacity>}
   </View>;
 }
 function keyOf(d:Date){return dayKey(d);}
@@ -211,6 +211,7 @@ export function PrettyHome({config,nonce,onSettings}:{
   const [editTitle,setEditTitle]=useState('');
   const [editDue,setEditDue]=useState('');
   const [datePickerOpen,setDatePickerOpen]=useState(false);
+  const [directDue,setDirectDue]=useState(false);
   const [mutationError,setMutationError]=useState('');
   const [overlay,setOverlay]=useState<Overlay>(null);
   const [searchText,setSearchText]=useState('');
@@ -399,7 +400,7 @@ export function PrettyHome({config,nonce,onSettings}:{
     }catch(e:any){const message=String(e?.message??e);setMutationError(message);if(message.includes('could not be confirmed'))setCreateUncertain(true);}
     finally{taskMutation.current=false;setTaskBusy(false);}
   };
-  const editTask=(item:Task)=>{setDatePickerOpen(false);setEditingTask(item);setEditTitle(item.title);setEditDue(item.due??'');setMutationError('');setOverlay('task-edit');};
+  const editTask=(item:Task,dueOnly=false)=>{setDirectDue(dueOnly);setDatePickerOpen(dueOnly);setEditingTask(item);setEditTitle(item.title);setEditDue(item.due??'');setMutationError('');setOverlay('task-edit');};
   const openTaskNote=async(item:Task)=>{
     const link=item.link;if(!link||taskMutation.current)return;
     taskMutation.current=true;setTaskBusy(true);setMutationError('');
@@ -454,19 +455,19 @@ export function PrettyHome({config,nonce,onSettings}:{
       <DottedRule scale={s}/><TouchableOpacity disabled={taskBusy||taskLoading||!taskFresh} accessibilityLabel={'Complete '+item.title} onPress={()=>mutateTask(item,{complete:true})} style={{padding:3*s}}>
         <Glyph name="check-circle" size={25*s}/>
       </TouchableOpacity>
-      <TouchableOpacity disabled={taskBusy||taskLoading||!taskFresh} delayLongPress={LONG_PRESS_MS} onLongPress={()=>editTask(item)} accessibilityLabel={'Open task '+item.title+'; long press to edit'} style={{flex:1,minWidth:0,marginLeft:4*s,marginRight:5*s}}>
+      <TouchableOpacity disabled={taskBusy||taskLoading||!taskFresh} onPress={()=>editTask(item)} accessibilityRole="button" accessibilityLabel={'Edit task '+item.title} style={{flex:1,minWidth:0,marginLeft:4*s,marginRight:5*s}}>
         <Txt size={body} weight={500} lines={3} style={{lineHeight:rowLine}}>{item.title}</Txt>
       </TouchableOpacity>
-      <View testID="task-due-column" style={{width:DESIGN.taskDueWidth*s,alignItems:'flex-end',flexShrink:0}}>
+      <TouchableOpacity testID="task-due-column" accessibilityRole="button" accessibilityLabel={'Edit due date for '+item.title} disabled={taskBusy||taskLoading||!taskFresh} onPress={()=>editTask(item,true)} style={{width:DESIGN.taskDueWidth*s,alignItems:'flex-end',flexShrink:0,minHeight:rowMin,justifyContent:'center'}}>
         {!!item.due&&<>
           {overdue&&<View style={{backgroundColor:INK,paddingHorizontal:5*s,paddingVertical:2*s,borderRadius:3,marginBottom:3*s}}>
             <Text testID="overdue-label" style={{fontFamily:dashboardFont(700),fontSize:DESIGN.overdue*s,color:PAPER,fontWeight:'normal'}}>OVERDUE</Text>
           </View>}
           <Txt size={secondary} weight={500}>{dueShort(item.due)}</Txt>
         </>}
-      </View>
+      </TouchableOpacity>
       <View testID="task-note-column" style={{width:DESIGN.taskNoteWidth*s,alignItems:'center',justifyContent:'center',flexShrink:0}}>
-        {!!item.link&&<TouchableOpacity disabled={taskBusy||!taskFresh} accessibilityRole="button" accessibilityLabel={'Open linked note for '+item.title} onPress={()=>openTaskNote(item)} style={{padding:4*s}}><Glyph name="task-notebook" size={22*s}/></TouchableOpacity>}
+        {!!item.link&&<TouchableOpacity disabled={taskBusy||!taskFresh} accessibilityRole="button" accessibilityLabel={'Open linked note for '+item.title} onPress={()=>openTaskNote(item)} style={{padding:4*s}}><Glyph name="notebook" size={22*s}/></TouchableOpacity>}
       </View>
     </View>;
   };
@@ -556,7 +557,7 @@ export function PrettyHome({config,nonce,onSettings}:{
           <HomeAgendaList key={selectedDay+':'+width+':'+fontBoost+':'+(calendar.snapshot?.fetchedAt??0)}
             day={selectedDay} events={events} scale={s} fontBoost={fontBoost} initialHeight={Math.max(0,topH-53*s)}
             header={hidden=><SectionTitle icon="coffee" label={dayLabel(selectedDay)+' Events'}
-              extra={hidden>0?'+'+hidden:undefined} scale={s} actionLabel="View all"
+              extra={hidden>0?'+'+hidden:undefined} scale={s} actionLabel="View all" actionId="B49"
               actionAccessibilityLabel="View all events" action={()=>{
                 setAgendaStart(selectedDay);setAgendaVisit(v=>v+1);setOverlay('agenda');
               }}/>}
@@ -567,8 +568,8 @@ export function PrettyHome({config,nonce,onSettings}:{
         </View>
         <View style={[styles.splitter,{marginHorizontal:7*s,marginVertical:9*s}]}/>
         <View style={[styles.cell,{paddingLeft:4*s}]}>
-          <SectionTitle icon="plants" label="To-do" scale={s} actionLabel="View all"
-            secondaryAction={{label:"Create new task",onPress:()=>void openCreateTask(),disabled:taskBusy}} action={()=>launchApp(APPS.todo)}/>
+          <SectionTitle icon="plants" label="To-do" scale={s} actionLabel="View all" actionId="B37"
+            secondaryAction={{label:"Create new task",placeholder:"B50",onPress:()=>void openCreateTask(),disabled:taskBusy}} action={()=>launchApp(APPS.todo)}/>
           {!!mutationError&&overlay!=='task-edit'&&overlay!=='task-create'&&<Txt size={secondary}>{mutationError}</Txt>}
           {!taskFresh&&tasks.length>0&&<Txt size={secondary} muted>{taskLoading?'Saved tasks · updating…':'Saved tasks · refresh required'}</Txt>}
           {!!taskError&&tasks.length>0&&<Txt size={secondary}>{taskError}</Txt>}
@@ -588,23 +589,23 @@ export function PrettyHome({config,nonce,onSettings}:{
             maxHeight={Math.max(DESIGN.quickRow*s,rowLine*3+(2*DESIGN.quickPadY+2*DESIGN.quickGap)*s+2)}
             header={hidden=>{
               const count=hiddenQuickPins(shortcutRows,hidden);
-              const addHidden=hidden>0&&pinned.length<30;
               return <SectionTitle icon="rocks" label="Quick access" scale={s}
-                extra={count?'+'+count:addHidden?'+':undefined}
-                extraAccessibilityLabel={count?count+' additional shortcuts':'Add Quick access shortcut'}
-                extraAction={()=>count?setOverlay('quick-list'):openQuickEditor(-1)}
-                action={()=>openQuickEditor(null)} actionLabel={prefs?'Reorder':'Loading…'} actionDisabled={!prefs}/>;
+                extra={count?'+'+count:undefined}
+                extraAccessibilityLabel={count+' additional shortcuts'}
+                extraAction={()=>setOverlay('quick-list')}
+                action={()=>setOverlay('quick-list')} actionLabel="View all" actionId="B31" actionAccessibilityLabel="View all Quick access" actionDisabled={!prefs}
+                secondaryAction={{label:'Edit Quick access',placeholder:'B04',onPress:()=>openQuickEditor(null),disabled:!prefs}}/>;
             }}
             renderRow={(row,i)=><View style={{flexDirection:'row',alignItems:'stretch',minHeight:DESIGN.quickRow*s}}>
               {row.map((item,col)=>item===undefined?
-                <TouchableOpacity key={col} accessibilityLabel="Reorder quick access" disabled={!prefs} delayLongPress={LONG_PRESS_MS} onLongPress={()=>openQuickEditor(null)} style={{flex:1,minWidth:0,margin:DESIGN.quickGap*s}}/>:
+                <View key={col} style={{flex:1,minWidth:0,margin:DESIGN.quickGap*s}}/>:
                 <TouchableOpacity key={col} accessibilityRole="button" accessibilityLabel={item?'Quick access: '+item.label:'Add Quick access shortcut'}
                   disabled={!prefs} accessibilityState={{disabled:!prefs}}
                   onPress={()=>item?doOpenPinned(item):openQuickEditor(-1)}
-                  delayLongPress={LONG_PRESS_MS} onLongPress={()=>openQuickEditor(item?i*2+col:null)}
+                  delayLongPress={item?LONG_PRESS_MS:undefined} onLongPress={item?()=>openQuickEditor(i*2+col):undefined}
                   style={{flex:1,minWidth:0,margin:DESIGN.quickGap*s,borderWidth:1,borderRadius:7*s,borderColor:INK,
                     flexDirection:'row',alignItems:'center',paddingHorizontal:DESIGN.quickPadX*s,paddingVertical:DESIGN.quickPadY*s}}>
-                  {item===null?<Glyph name="plus" size={18*s}/>:<><Glyph name={quickIcon(item)} size={DESIGN.quickIcon*s}/>
+                  {item===null?<Txt size={DESIGN.action*s} weight={500}>B23</Txt>:<><Glyph name={quickIcon(item)} size={DESIGN.quickIcon*s}/>
                     <Txt size={body} weight={500} lines={3} style={{flex:1,minWidth:0,marginLeft:DESIGN.iconGap*s,lineHeight:rowLine}}>{item.label}</Txt></>}
                 </TouchableOpacity>)}
             </View>}
@@ -616,7 +617,7 @@ export function PrettyHome({config,nonce,onSettings}:{
           <PrettyFitList key={'merged:'+fitKey+':'+selectedDay} items={mergedNotes}
             keyOf={(item,i)=>item.path+':'+item.createdAt+':'+i}
             header={hidden=>{const visible=mergedNotes.length-hidden;const overflow=notes.length-Math.min(3,notes.length,visible);
-              return <SectionTitle icon="lizard" label="Recent notes" scale={s} actionLabel="View all"
+              return <SectionTitle icon="lizard" label="Recent notes" scale={s} actionLabel="View all" actionId="B39"
                 aboveAction={(selectedDay===dateKey(now)?'Today':dayLabel(selectedDay))+(overflow>0?' +'+overflow:'')}
                 action={()=>setOverlay('recent')}/>;}}
             renderRow={(item,i)=>item.createdAt?rowNote({path:item.path,createdAt:item.createdAt},i):
@@ -640,14 +641,14 @@ export function PrettyHome({config,nonce,onSettings}:{
             <PrettyScreenHeader title="New task" left={{label:'Cancel',onPress:()=>{++createVisit.current;setOverlay(null);setMutationError('');},disabled:taskBusy}} right={{label:'Save',onPress:()=>void submitCreateTask(),disabled:taskBusy||listsLoading||createUncertain||!createList||!editTitle.trim()}}/>
             <ScrollView contentContainerStyle={{padding:20*s,gap:12*s}}>
               <Txt>Task name</Txt><TextInput accessibilityLabel="New task name" editable={!taskBusy&&!createUncertain} maxLength={500} value={editTitle} onChangeText={setEditTitle} style={{borderWidth:1,padding:10*s,fontFamily:FONT,fontSize:body,color:INK}}/>
-              <Txt>Due date</Txt><TouchableOpacity accessibilityRole="button" accessibilityLabel="Choose due date" onPress={()=>setDatePickerOpen(true)} disabled={taskBusy||createUncertain} style={{borderWidth:1,borderColor:INK,padding:10*s}}><Txt size={body}>{editDue||'No due date'}</Txt></TouchableOpacity>
+              <Txt>Due date</Txt><TouchableOpacity accessibilityRole="button" accessibilityLabel="Choose due date" onPress={()=>setDatePickerOpen(true)} disabled={taskBusy||createUncertain} style={{borderWidth:1,borderColor:INK,padding:10*s,flexDirection:'row',alignItems:'center',gap:8*s}}><Txt size={DESIGN.action*s} weight={500}>B10</Txt><Txt size={body}>{editDue||'No due date'}</Txt></TouchableOpacity>
               <Txt>Task list</Txt>{listsLoading&&<Txt muted>Loading task lists…</Txt>}
               {taskLists.map(list=><TouchableOpacity key={list.id} accessibilityRole="button" accessibilityState={{selected:createList===list.id}} disabled={taskBusy||createUncertain} onPress={()=>setCreateList(list.id)} style={{borderWidth:1,padding:10*s,backgroundColor:createList===list.id?'#ddd':'#fff'}}><Txt size={body}>{list.name}</Txt></TouchableOpacity>)}
               {!!mutationError&&<Txt>{mutationError}</Txt>}{taskBusy&&<Txt>Saving to Supernote…</Txt>}
             </ScrollView>
-          </>):overlay==='task-edit'&&editingTask?(datePickerOpen?<PrettyTaskDatePicker value={editDue} onCancel={()=>setDatePickerOpen(false)} onSave={value=>{setEditDue(value);setDatePickerOpen(false);}}/>:<>
+          </>):overlay==='task-edit'&&editingTask?(datePickerOpen?<PrettyTaskDatePicker value={editDue} onCancel={()=>{setDatePickerOpen(false);if(directDue)setOverlay(null);}} onSave={value=>{setEditDue(value);setDatePickerOpen(false);if(directDue){setDirectDue(false);void mutateTask(editingTask,{due:value.trim()||null});}}}/>:<>
             <PrettyScreenHeader title="Edit task" left={{label:'Cancel',onPress:()=>setOverlay(null),disabled:taskBusy}} right={{label:'Save',onPress:()=>mutateTask(editingTask,{...(editTitle.trim()!==editingTask.title?{title:editTitle}:{}),...((editDue.trim()||null)!==editingTask.due?{due:editDue.trim()||null}:{})}),disabled:taskBusy}}/>
-            <View style={{padding:20*s,gap:12*s}}><Txt>Task name</Txt><TextInput value={editTitle} onChangeText={setEditTitle} style={{borderWidth:1,padding:10*s,fontSize:body,color:INK}}/><Txt>Due date</Txt><TouchableOpacity accessibilityRole="button" accessibilityLabel="Choose due date" onPress={()=>setDatePickerOpen(true)} disabled={taskBusy} style={{borderWidth:1,borderColor:INK,padding:10*s,flexDirection:'row',alignItems:'center'}}><Glyph name="calendar" size={24*s}/><Txt size={body} style={{marginLeft:8*s}}>{editDue||'No due date'}</Txt></TouchableOpacity>{!!mutationError&&<Txt>{mutationError}</Txt>}{taskBusy&&<Txt>Saving to Supernote…</Txt>}</View>
+            <View style={{padding:20*s,gap:12*s}}><Txt>Task name</Txt><TextInput value={editTitle} onChangeText={setEditTitle} style={{borderWidth:1,padding:10*s,fontSize:body,color:INK}}/><Txt>Due date</Txt><TouchableOpacity accessibilityRole="button" accessibilityLabel="Choose due date" onPress={()=>setDatePickerOpen(true)} disabled={taskBusy} style={{borderWidth:1,borderColor:INK,padding:10*s,flexDirection:'row',alignItems:'center'}}><Txt size={DESIGN.action*s} weight={500}>B10</Txt><Txt size={body} style={{marginLeft:8*s}}>{editDue||'No due date'}</Txt></TouchableOpacity>{!!mutationError&&<Txt>{mutationError}</Txt>}{taskBusy&&<Txt>Saving to Supernote…</Txt>}</View>
           </>):overlay==='new-note'?<PrettyNoteCreate onClose={()=>setOverlay(null)}/>:<>
             <PrettyScreenHeader
               title={overlay==='agenda'?'Seven-day agenda':overlay==='event'?'Event details':
