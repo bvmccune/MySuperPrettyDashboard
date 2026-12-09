@@ -1,6 +1,7 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {Image,NativeModules,ScrollView,Text,TextInput,TouchableOpacity,View} from 'react-native';
 import {PrettyPrefs,savePrettyPrefs,loadPrettyPrefsStrict,normalPretty,QuickPin,QuickIcon,quickIcon} from './prettyPrefs';
+import {approvedIcon,FUNCTIONAL_ICONS} from './approvedIcons';
 import {PrettyScreenHeader} from './PrettyScreen';
 import {MAX_QUICK_PINS} from './prettyQuickLayout';
 
@@ -10,29 +11,14 @@ type BrowseKind='note'|'document'|'folder';
 const ROOT='/storage/emulated/0';
 const ROOTS=[ROOT+'/Note',ROOT+'/Document',ROOT+'/MyStyle'];
 const DOCUMENT=/\.(pdf|epub|cbz|xps|fb2)$/i;
-const ICONS:{key:QuickIcon;label:string;image:any}[]=[
-  {key:'notebook',label:'Notebook',image:require('../assets/pretty/notebook.png')},
-  {key:'files',label:'Folder',image:require('../assets/pretty/files.png')},
-  {key:'calendar',label:'Calendar',image:require('../assets/pretty/calendar.png')},
-  {key:'stars',label:'Stars',image:require('../assets/pretty/stars.png')},
-  {key:'stars-filled',label:'Filled star',image:require('../assets/pretty/stars-filled.png')},
-  {key:'keywords',label:'Keyword',image:require('../assets/pretty/keywords.png')},
-  {key:'recent',label:'Clock',image:require('../assets/pretty/recent.png')},
-  {key:'refresh',label:'Refresh',image:require('../assets/pretty/refresh.png')},
-  {key:'calendar-dot',label:'Calendar dot',image:require('../assets/pretty/calendar-dot.png')},
-  {key:'auto-refresh',label:'Auto refresh',image:require('../assets/pretty/auto-refresh.png')},
-  {key:'new-note',label:'New note',image:require('../assets/pretty/new-note.png')},
-  {key:'open-notebook',label:'Open book',image:require('../assets/pretty/open-notebook.png')},
-];
+const ICONS=FUNCTIONAL_ICONS.map(i=>({key:i.id,label:i.id==='B69'?'Filled star / Favorites':i.label,image:approvedIcon(i.id)}));
 const font={fontFamily:'GoogleSansFlex',fontSize:20,color:'#000'};
 const secondary={...font,fontSize:16};
 const section={marginTop:20};
 const input={...font,borderWidth:1,borderColor:'#777',paddingHorizontal:12,paddingVertical:10,minHeight:50};
 
-function iconImage(key:QuickIcon){return ICONS.find(icon=>icon.key===key)!.image;}
-function defaultIcon(pin:Pin):QuickIcon{
-  return pin.path==='app:calendar'?'calendar':pin.path==='app:stars'?'stars':pin.path==='app:favorites'?'stars-filled':pin.kind==='folder'?'files':/\.note$/i.test(pin.path)?'notebook':'open-notebook';
-}
+function iconImage(key:QuickIcon){return approvedIcon(quickIcon({kind:'note-last',path:'/storage/emulated/0/Note/Example.note',label:'',icon:key}));}
+function defaultIcon(pin:Pin):QuickIcon{return quickIcon({...pin,icon:undefined});}
 function friendlyPath(path:string){
   return (path.startsWith(ROOT+'/')?path.slice(ROOT.length+1):path).split('/').filter(Boolean).join(' › ');
 }
@@ -198,7 +184,7 @@ export function PrettyQuickEditor({prefs,initialIndex=null,onSaved,onClose,onBac
         {loading?<Text style={{...secondary,paddingVertical:14}}>Loading folder…</Text>:folderFailed?<View><Text style={{...font,marginBottom:12}}>Could not read this folder.</Text><Button title="Retry" onPress={()=>setReload(value=>value+1)}/></View>:<>
           {!entries.length&&<Text style={{...secondary,paddingVertical:16}}>{browseKind==='folder'?'No subfolders. You can use this folder or choose another location.':'No '+(browseKind==='note'?'notebooks':'documents')+' in this folder. Choose another location.'}</Text>}
           {entries.map(entry=><TouchableOpacity key={entry.path} accessibilityRole="button" accessibilityLabel={(entry.isDir?'Open folder ':'Choose ')+entry.name} onPress={()=>entry.isDir?setDir(entry.path):chooseFile(entry.path,false)} style={{minHeight:58,flexDirection:'row',alignItems:'center',paddingVertical:10,borderBottomWidth:1,borderColor:'#ccc'}}>
-            <Image source={iconImage(entry.isDir?'files':browseKind==='note'?'notebook':'open-notebook')} style={{width:26,height:26,marginRight:12}} resizeMode="contain"/>
+            <Image source={iconImage(entry.isDir?'files':browseKind==='note'?'notebook':'B70')} style={{width:26,height:26,marginRight:12}} resizeMode="contain"/>
             <Text style={{...font,flex:1}}>{entry.name}</Text>{entry.isDir&&<Text style={{...font,fontSize:28,paddingHorizontal:10}}>›</Text>}
           </TouchableOpacity>)}
         </>}
@@ -219,7 +205,7 @@ export function PrettyQuickEditor({prefs,initialIndex=null,onSaved,onClose,onBac
         <Text style={{...font,marginBottom:14}}>What should this shortcut open?</Text>
         {([
           {title:'Notebook',detail:'Open the last viewed page or a specific page',icon:'notebook',action:()=>beginBrowse('note')},
-          {title:'Document',detail:'Choose a document and its opening page',icon:'open-notebook',action:()=>beginBrowse('document')},
+          {title:'Document',detail:'Choose a document and its opening page',icon:'B70',action:()=>beginBrowse('document')},
           {title:'Folder',detail:'Open a folder in your files',icon:'files',action:()=>beginBrowse('folder')},
           {title:'Calendar',detail:'Open the native calendar',icon:'calendar',action:()=>choose({kind:'note-last',path:'app:calendar',label:'Calendar',icon:'calendar'})},
           {title:'Stars',detail:'Open your starred pages',icon:'stars',action:()=>choose({kind:'note-last',path:'app:stars',label:'Stars',icon:'stars'})},
@@ -241,7 +227,7 @@ export function PrettyQuickEditor({prefs,initialIndex=null,onSaved,onClose,onBac
         </View>}
         <View style={section}><Text style={{...font,marginBottom:9}}>Icon</Text><View style={{flexDirection:'row',flexWrap:'wrap',marginHorizontal:-4}}>{ICONS.map(icon=>{
           const selected=quickIcon(draft)===icon.key;
-          return <View key={icon.key} style={{width:'25%',padding:4}}><TouchableOpacity accessibilityRole="radio" accessibilityLabel={icon.label} accessibilityState={{checked:selected,disabled:busy}} disabled={busy} onPress={()=>changeDraft({...draft,icon:icon.key})} style={{minHeight:78,alignItems:'center',justifyContent:'center',paddingHorizontal:4,paddingVertical:9,borderWidth:1,borderColor:selected?'#000':'#aaa',backgroundColor:selected?'#000':'#fff',borderRadius:4}}><Image source={icon.image} style={{width:29,height:29,tintColor:selected?'#fff':'#000',marginBottom:6}} resizeMode="contain"/><Text numberOfLines={2} style={{...secondary,textAlign:'center',color:selected?'#fff':'#000'}}>{icon.label}</Text></TouchableOpacity></View>;
+          return <View key={icon.key} style={{width:'25%',padding:4}}><TouchableOpacity accessibilityRole="radio" accessibilityLabel={icon.label} accessibilityState={{checked:selected,disabled:busy}} disabled={busy} onPress={()=>changeDraft({...draft,icon:icon.key})} style={{minHeight:78,alignItems:'center',justifyContent:'center',paddingHorizontal:4,paddingVertical:9,borderWidth:1,borderColor:selected?'#000':'#aaa',backgroundColor:selected?'#e5e5e5':'#fff',borderRadius:4}}><Image source={icon.image} style={{width:29,height:29,marginBottom:6}} resizeMode="contain"/><Text numberOfLines={2} style={{...secondary,textAlign:'center',color:'#000'}}>{icon.label}</Text></TouchableOpacity></View>;
         })}</View></View>
         <View style={section}><Text style={{...secondary,marginBottom:8}}>Preview</Text><View style={{width:'50%',minWidth:240}}><ShortcutPreview pin={draft}/></View></View>
         {!adding&&<View style={{...section,marginTop:25,paddingTop:18,borderTopWidth:1,borderColor:'#bbb',alignItems:'flex-start'}}><Button title="B47 Remove shortcut" label="Remove shortcut" disabled={busy} onPress={()=>{setRemoving(true);setStatus('');}}/></View>}
