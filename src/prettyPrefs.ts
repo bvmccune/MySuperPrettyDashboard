@@ -11,12 +11,17 @@ const PREFS = '/storage/emulated/0/MyStyle/Plugins/MySuperPrettyDashboard/pretty
 
 export type PrettySize = 'normal' | 'large' | 'extra';
 
-export const QUICK_ICONS=['files','stars','stars-filled','keywords','recent','refresh','calendar-dot','auto-refresh','calendar','new-note','notebook','open-notebook'] as const;
+export const LEGACY_QUICK_ICONS=['files','stars','stars-filled','keywords','recent','refresh','calendar-dot','auto-refresh','calendar','new-note','notebook','open-notebook'] as const;
+import {FunctionalIcon,FUNCTIONAL_ICONS} from './approvedIcons';
+export const QUICK_ICONS=[...LEGACY_QUICK_ICONS,...FUNCTIONAL_ICONS.map(i=>i.id)] as const;
 export type QuickIcon=typeof QUICK_ICONS[number];
 export type QuickPin=ShortcutItem & {icon?:QuickIcon};
-export function quickIcon(item:QuickPin):QuickIcon{
-  return QUICK_ICONS.includes(item.icon as QuickIcon)?item.icon!:
-    item.path==='app:calendar'?'calendar':item.path==='app:stars'?'stars':item.path==='app:favorites'?'stars-filled':item.kind==='folder'?'files':'notebook';
+const LEGACY_IDS:Record<typeof LEGACY_QUICK_ICONS[number],FunctionalIcon>={files:'B02',stars:'B05','stars-filled':'B69',keywords:'B09',recent:'B07',refresh:'B06','calendar-dot':'B10','auto-refresh':'B14',calendar:'B13','new-note':'B12',notebook:'B15','open-notebook':'B18'};
+export function quickIcon(item:QuickPin):FunctionalIcon{
+  const chosen=item.icon;
+  if(chosen&&FUNCTIONAL_ICONS.some(i=>i.id===chosen))return chosen as FunctionalIcon;
+  if(chosen&&LEGACY_QUICK_ICONS.includes(chosen as typeof LEGACY_QUICK_ICONS[number]))return LEGACY_IDS[chosen as typeof LEGACY_QUICK_ICONS[number]];
+  return item.path==='app:calendar'?'B13':item.path==='app:stars'?'B05':item.path==='app:favorites'?'B69':item.kind==='folder'?'B02':item.kind==='note-page'&&/\.note$/i.test(item.path)?'B26':/\.note$/i.test(item.path)?'B15':'B70';
 }
 function normalizeQuick(item:ShortcutItem):QuickPin{
   const pin=item as QuickPin;
