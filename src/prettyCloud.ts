@@ -289,3 +289,25 @@ export async function verifyLinkedSymbolTask(id:string,draft:SymbolTaskDraft):Pr
  if(!Array.isArray(response.scheduleTask))return false;
  return verified(response.scheduleTask.find((r:any)=>String(r?.taskId)===id),draft,taskNoteLink,localDate);
 }
+
+/** Create an ordinary native task without a notebook link. Never retry an uncertain POST. */
+export async function createNativeTodo(draft:{title:string;due:string|null;listId:string}):Promise<string>{
+ const title=draft.title.trim();
+ if(!title||title.length>500||!draft.listId)throw Error('Enter a task name and choose a list.');
+ const dueTime=draft.due===null?0:Date.parse(draft.due+'T00:00:00');
+ if(draft.due!==null&&(!/^\d{4}-\d{2}-\d{2}$/.test(draft.due)||!Number.isFinite(dueTime)||localDate(dueTime)!==draft.due))throw Error('Invalid due date.');
+ const token:string=await DashboardNative.secureLoadTodoToken();
+ if(!token)throw Error('Reconnect Supernote Cloud in Settings.');
+ const lists=await readNativeTaskLists();
+ if(!lists.some(l=>l.id===draft.listId)||await DashboardNative.secureLoadTodoToken()!==token)throw Error('Task list or account changed. Reopen New task.');
+ taskMemory=null;
+ try{
+  const response=await cloudCall('/file/schedule/task',{title,detail:null,dueTime,status:'needsAction',taskListId:draft.listId,links:[]},token,'POST');
+  const id=typeof response.taskId==='string'?response.taskId:'';
+  if(!id)throw Error('Missing task ID');
+  const after=await cloudCall('/file/schedule/task/all',{maxResults:1000},token);
+  const row=Array.isArray(after.scheduleTask)&&after.scheduleTask.find((r:any)=>String(r?.taskId)===id);
+  if(!row||String(row.isDeleted).toUpperCase()==='Y'||row.status!=='needsAction'||row.title!==title||String(row.taskListId)!==draft.listId||localDate(row.dueTime)!==draft.due)throw Error('Task not verified');
+  return id;
+ }catch{throw Error('Task creation could not be confirmed. Check native To-do before creating it again.');}
+}
