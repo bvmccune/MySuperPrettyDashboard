@@ -26,9 +26,10 @@ function initialize(sdk,native){
    enabled:()=>store.enabled(),busy:()=>engine?.snapshot().busy||automation.busy(),
    onStatus:s=>{keywordStatus=s;}
   });
-  const label=id=>store.list().find(x=>x.id===id)?.keyword;
+  const definition=id=>store.list().find(x=>x.id===id);
+  const label=id=>{const s=definition(id);return s?.registerKeyword?s.keyword:undefined;};
   engine=createEngine(sdk,strokes=>{
-   const result=scan(strokes);result.hits=result.hits.filter(h=>label(h.id));
+   const result=scan(strokes);result.hits=result.hits.filter(h=>definition(h.id));
    if(!result.hits.length){const id=match(strokes,store.list());if(id)result.hits=[{id,strokeIds:strokes.map((_,i)=>i)}];}
    return result;
   },label,require('./owned-keywords').registerOwned,(loc,points)=>{
@@ -48,5 +49,6 @@ function remove(id){return change(()=>store.remove(id));}
 function snapshot(){return {...(engine?.snapshot()??{enabled:false}),autoTasks:store?.autoTasks()??false,taskStatus,keywordStatus};}
 async function routes(){await requireReady();return store.routes();}
 function setRoute(id,value){return change(()=>store.setRoute(id,value));}
+function setOptions(id,options){return change(()=>store.setOptions(id,options));}
 function setAutoTasks(v){return change(async()=>{await store.setAutoTasks(v);taskStatus='';});}
-module.exports={initialize,setEnabled,snapshot,list,add,remove,routes,setRoute,setAutoTasks};
+module.exports={initialize,setEnabled,snapshot,list,add,remove,routes,setRoute,setAutoTasks,setOptions};
