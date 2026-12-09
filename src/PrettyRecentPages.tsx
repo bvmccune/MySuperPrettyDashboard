@@ -13,7 +13,7 @@ import {Preview,renderPagePreview} from './prettyPagePreview';
 type ViewMode='list'|'grid';
 type Category=RecentCategory;
 const ICONS={opened:approvedIcon('B15'),notes:approvedIcon('B07'),pages:approvedIcon('B26')};
-function Tile({row,onOpen,width,previewWidth,scale,visit}:{row:RecentItem;onOpen:()=>void;width:number;previewWidth:number;scale:number;visit:number}){
+export function Tile({row,onOpen,width,previewWidth,scale,visit}:{row:RecentItem;onOpen:()=>void;width:number;previewWidth:number;scale:number;visit:number}){
   const [preview,setPreview]=useState<Preview|null>(null);
   const [message,setMessage]=useState('Loading…');
   useEffect(()=>{let live=true;setMessage('Loading…');setPreview(null);
@@ -26,8 +26,8 @@ function Tile({row,onOpen,width,previewWidth,scale,visit}:{row:RecentItem;onOpen
       {preview?.template&&<Image source={{uri:preview.template}} resizeMode="contain" style={{position:'absolute',width:'100%',height:'100%'}}/>}
       {preview?<Image source={{uri:preview.ink}} resizeMode="contain" fadeDuration={0} onError={()=>{setPreview(null);setMessage('Image display failed');}} style={{position:'absolute',width:'100%',height:'100%'}}/>:<Text style={meta}>{message}</Text>}
     </View>
-    <Text style={{...meta,fontSize:16*scale,marginTop:6*scale}}>{row.exact?'Page '+row.page:/\.note$/i.test(row.path)?'First page':'Document'}</Text>
-    <Text numberOfLines={1} style={{...meta,maxWidth:width-8*scale}}>{stem(row.path)}</Text>
+    {row.exact&&<Text style={{...meta,fontSize:16*scale,marginTop:6*scale}}>Page {row.page}</Text>}
+    <Text numberOfLines={1} style={{...meta,marginTop:row.exact?0:6*scale,maxWidth:width-8*scale}}>{stem(row.path)}</Text>
   </TouchableOpacity>;
 }
 export function PrettyRecentPages({day,onDay,onClose,onOpen,opened,created,recentMode,bodySize,secondarySize,scale,onRefresh}:{day:string;onDay:(day:string)=>void;onClose:()=>void;onOpen:(path:string,page:number)=>void;opened:RecentFile[];created:RecentCreated[];recentMode:'opened'|'modified';bodySize:number;secondarySize:number;scale:number;onRefresh:()=>void}){
@@ -63,7 +63,7 @@ export function PrettyRecentPages({day,onDay,onClose,onOpen,opened,created,recen
   const rows=useMemo(()=>recentItems(category,opened,created,pages),[category,opened,created,pages]);
   const gutter=15*scale,cellWidth=(width-2*gutter)/3;
   const [gridHeight,setGridHeight]=useState(Math.max(200,height-250*scale));
-  const previewWidth=Math.max(36,Math.min(cellWidth*.64,(gridHeight/3-48*scale)*.75));
+  const previewWidth=Math.max(36,Math.min(cellWidth*.64,(gridHeight/3-(category==='pages'?48:30)*scale)*.75));
   const total=Math.max(1,Math.ceil(rows.length/9)),shown=Math.min(page,total-1);
   const visible=rows.slice(shown*9,(shown+1)*9);
   // Every visit starts in the first (Modified on Manta) category and List.
@@ -75,14 +75,14 @@ export function PrettyRecentPages({day,onDay,onClose,onOpen,opened,created,recen
   const empty=category==='opened'?'No recent files.':category==='notes'?'No new notebooks on this date.':'No new pages on this date.';
   const timestamp=(at:number)=>!at?'':(category==='opened'?new Date(at).toLocaleDateString('en-US',{month:'numeric',day:'numeric'})+' ':'')+new Date(at).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}).toLowerCase();
   return <View style={{flex:1,backgroundColor:'#fff'}}>
-    <PrettyScreenHeader title="Recent notes" left={{label:'Close',onPress:onClose}} right={{label:'Refresh',onPress:()=>{onRefresh();setVisit(v=>v+1);}}}/>
+    <PrettyScreenHeader title="Recent notes" left={{label:'Close',onPress:onClose}} right={{label:'Today',onPress:()=>{onDay(keyOf(new Date()));setPage(0);}}}/>
     <View style={{paddingHorizontal:gutter,paddingTop:10*scale}}>
       <View style={{flexDirection:'row',marginBottom:10*scale}}>
         {filters.map(f=><TouchableOpacity key={f.key} accessibilityRole="button" accessibilityLabel={f.name} accessibilityState={{selected:category===f.key}} onPress={()=>save(f.key,mode)} style={{flex:1,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:5*scale,paddingVertical:8*scale,borderWidth:1,borderColor:'#111',backgroundColor:category===f.key?'#111':'#fff'}}>
           <Image source={ICONS[f.key]} resizeMode="contain" style={{width:24*scale,height:24*scale,tintColor:category===f.key?'#fff':'#111'}}/><Text style={{...rowText,color:category===f.key?'#fff':'#111'}}>{f.name}</Text>
         </TouchableOpacity>)}
       </View>
-      {category==='opened'?<View style={{alignItems:'center',justifyContent:'center',minHeight:34*scale,marginBottom:10*scale}}><Text style={{...rowText,fontSize:19*scale}}>All dates</Text></View>:<PrettyDateNav title={longDay(day)} scale={scale} previousLabel="Previous day" nextLabel="Next day" previous={()=>chooseDay(-1)} next={()=>chooseDay(1)} today={()=>{onDay(keyOf(new Date()));setPage(0);}}/>}
+      {category==='opened'?<View style={{alignItems:'center',justifyContent:'center',minHeight:34*scale,marginBottom:10*scale}}><Text style={{...rowText,fontSize:19*scale}}>All dates</Text></View>:<PrettyDateNav title={longDay(day)} scale={scale} previousLabel="Previous day" nextLabel="Next day" previous={()=>chooseDay(-1)} next={()=>chooseDay(1)}/>}
       <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingBottom:8*scale}}>
         <Text style={rowMeta}>{category==='pages'&&error?'Activity unavailable':category==='pages'&&!index?'Reading activity…':count+' '+(category==='pages'?'pages':category==='notes'?'notebooks':'files')+(category==='opened'?' · all dates':'')}</Text>
         <View style={{flexDirection:'row',gap:4*scale}}>

@@ -9,7 +9,8 @@
  */
 import {SearchMode,SearchModeSelector,rememberSearchMode} from './SearchMode';
 import {approvedIcon,ApprovedIcon} from '../approvedIcons';
-import {renderPagePreview,Preview} from '../prettyPagePreview';
+import {Tile} from '../PrettyRecentPages';
+import {SymbolBoundary} from './SymbolBoundary';
 import {SymbolIcon,SymbolDefinition} from './SymbolTeacher';
 import {cachedSymbolHits} from '../symbols/historical-search';
 import {scanKeywords,KeywordHit} from '../scanner';
@@ -64,6 +65,8 @@ export interface SearchScreenProps {
   onClose: () => void;
   initialQuery?: string;
   initialMode?: SearchMode;
+  initialSubmit?: boolean;
+  initialSymbolId?: string;
   onModeChange?: (mode:SearchMode)=>void;
   onNativeSearch?: () => void;
   /** Back to the page that opened it (SuperHubOne's home screen). */
@@ -347,7 +350,7 @@ function SettingsPage({settings, setSettings, onBack, onReread, index, version, 
   const counts = index ? inkCounts(index) : null;
   return (
     <View style={st.screen}>
-      <Header title="Search settings" right={<Btn filled label="Done" onPress={onBack} />} />
+      <PrettyScreenHeader title="Search settings" left={{label:'Close',icon:'B57',onPress:onBack}} right={{label:'Done',onPress:onBack}}/>
       <ScrollView contentContainerStyle={{padding: 22, paddingBottom: 60}}>
         <Text style={st.h2}>What it searches</Text>
         <Text style={st.bullet}>• Names of every folder and file in Note, Document, MyStyle, EXPORT, INBOX and SCREENSHOT, and on an SD card, pictures included.</Text>
@@ -416,16 +419,8 @@ function DatesPage({busy, onDone, onCancel}: {busy: Set<DayKey>; onDone: (from: 
   const span = a ? ordered(a, b ?? a) : null;
   return (
     <View style={st.screen}>
-      <Header
-        title="Choose dates"
-        right={
-          <>
-            <Btn label="Cancel" onPress={onCancel} />
-            <Btn filled label="Done" onPress={() => span && onDone(span.from, span.to)} />
-          </>
-        }
-      />
-      <ScrollView contentContainerStyle={{padding: 22}}>
+      <PrettyScreenHeader title="Choose dates" left={{label:'Cancel',onPress:onCancel}} right={{label:'Done',onPress:()=>span&&onDone(span.from,span.to),disabled:!span}}/>
+      <ScrollView contentContainerStyle={{padding:22}}>
         <Text style={st.lede}>{!a ? 'Tap the first day.' : !b ? `From ${shortDay(a)}. Now tap the last day.` : `From ${shortDay(span!.from)} to ${shortDay(span!.to)}.`}</Text>
         <MonthCalendar month={month} setMonth={setMonth} from={a} to={b} busy={busy} onPick={k => (!a || b ? (setA(k), setB(null)) : setB(k))} />
         <Text style={st.small}>Tap a day again to start over. For one day, tap it twice.</Text>
@@ -438,7 +433,7 @@ function DatesPage({busy, onDone, onCancel}: {busy: Set<DayKey>; onDone: (from: 
 function InkAsk({pages, per, onChoose}: {pages: number; per: number; onChoose: (yes: boolean) => void}) {
   return (
     <View style={st.screen}>
-      <Header title="Handwriting on PDFs" right={null} />
+      <PrettyScreenHeader title="Handwriting on PDFs"/>
       <ScrollView contentContainerStyle={{padding: 22}}>
         <Text style={st.lede}>You have handwriting on {pl(pages, 'page')} of PDFs and books.</Text>
         <Text style={st.p}>
@@ -472,12 +467,6 @@ function unifiedResults(res:Results|null,filter:Filter,index:Index|null):Unified
  if(show('pages'))for(const [list,icon] of [[res.keywords,'B09'],[res.headings,'B45']] as const)for(const h of list)rows.push({key:icon+':'+h.path+':'+h.p+':'+h.t,path:h.path,page:h.p,name:h.name,body:h.t,icon,mtime:index?.notes[h.path]?.mtime??0});
  return [...new Map(rows.map(row=>[row.key,row])).values()];
 }
-function SearchPreview({row,width,onOpen}:{row:UnifiedResult;width:number;onOpen:()=>void}){
- const [preview,setPreview]=useState<Preview|null>(null);
- const [message,setMessage]=useState('');
- useEffect(()=>{let live=true;setPreview(null);setMessage('');if(/\.note$/i.test(row.path)&&row.page>=0){setMessage('Loading…');void renderPagePreview({path:row.path,page:Math.max(1,row.page),mtime:row.mtime},()=>live).then(p=>{if(live){setPreview(p);setMessage(p?'':'Preview unavailable');}}).catch(()=>{if(live)setMessage('Preview unavailable');});}return()=>{live=false;};},[row.path,row.page,row.mtime]);
- return <Pressable accessibilityRole="button" accessibilityLabel={'Open '+row.name} onPress={onOpen} style={{width,padding:8,alignItems:'center'}}><View style={{width:'100%',aspectRatio:3/4,borderWidth:1,borderColor:'#aaa',justifyContent:'center',alignItems:'center'}}>{preview?<>{preview.template&&<Image source={{uri:preview.template}} resizeMode="contain" style={{position:'absolute',width:'100%',height:'100%'}}/>}<Image source={{uri:preview.ink}} resizeMode="contain" style={{position:'absolute',width:'100%',height:'100%'}} onError={()=>{setPreview(null);setMessage('Preview unavailable');}}/></>:<><Image source={approvedIcon(row.icon)} style={{width:36,height:36}} resizeMode="contain"/>{!!message&&<Text style={st.small}>{message}</Text>}</>}</View><Text style={st.rowName} numberOfLines={2}>{row.name}</Text>{row.page>0&&<Text style={st.rowPath}>Page {row.page}</Text>}</Pressable>;
-}
 export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
   const [page, setPage] = useState<'search' | 'settings' | 'dates' | 'filters' | 'symbols'>('search');
   const [mode,setMode]=useState<SearchMode>(props.initialMode??'all');
@@ -486,17 +475,18 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
   const generation=useRef(0);
   const [granted,setGranted]=useState(false);
   const [resultPage,setResultPage]=useState(0);
-  const [symbolDefs,setSymbolDefs]=useState<SymbolDefinition[]>([]),[symbolId,setSymbolId]=useState(''),[symbolMenu,setSymbolMenu]=useState(false),[symbolHits,setSymbolHits]=useState<KeywordHit[]>([]),[symbolSearched,setSymbolSearched]=useState(false),[symbolBusy,setSymbolBusy]=useState(false);
+  const [symbolDefs,setSymbolDefs]=useState<SymbolDefinition[]>([]),[symbolId,setSymbolId]=useState(props.initialSymbolId??''),[symbolMenu,setSymbolMenu]=useState(false),[symbolHits,setSymbolHits]=useState<KeywordHit[]>([]),[symbolSearched,setSymbolSearched]=useState(false),[symbolBusy,setSymbolBusy]=useState(false);
   const symbolGeneration=useRef(0);
+  const initialSymbolSearch=useRef(!!props.initialSubmit&&!!props.initialSymbolId);
   const symbolRuntime=require('../symbols/runtime');
   const [viewMode,setViewMode]=useState<'list'|'grid'>('list');
   const [jump,setJump]=useState(false),[jumpText,setJumpText]=useState('');
-  const {width}=useWindowDimensions();
+  const {width,height}=useWindowDimensions();
   const [index, setIndexState] = useState<Index | null>(null);
   const [settings, setSettingsState] = useState<Settings>(DEFAULT_SETTINGS);
   const [progress, setProgress] = useState<{what: string; done: number; total: number} | null>(null);
   const [query, setQuery] = useState(props.initialQuery?.trim() ?? '');
-  const [active, setActive] = useState<Active | null>(()=>props.initialQuery?.trim()?{q:props.initialQuery.trim(),when:{kind:'all'},scope:null,starred:false}:null);
+  const [active, setActive] = useState<Active | null>(()=>props.initialQuery?.trim()||(props.initialSubmit&&props.initialMode==='stars')?{q:props.initialQuery.trim(),when:{kind:'all'},scope:null,starred:false}:null);
   activeRef.current=active;
   const [when, setWhen] = useState<When>({kind: 'all'});
   const [scope, setScope] = useState<string | null>(null);
@@ -603,7 +593,8 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
   useEffect(()=>{let live=true;if(mode==='symbols'&&page==='search'){void symbolRuntime.list().then((defs:SymbolDefinition[])=>{if(live)setSymbolDefs(defs.filter(d=>d.searchable!==false));}).catch(()=>{if(live)setError('Private symbol library unavailable.');});}return()=>{live=false;};},[mode,page]);
   const chooseSymbol=(id:string)=>{symbolGeneration.current++;setSymbolId(id);setSymbolMenu(false);setSymbolHits([]);setSymbolSearched(false);setSymbolBusy(false);setResultPage(0);};
   async function runSymbolSearch(){const def=symbolDefs.find(d=>d.id===symbolId);if(!def||symbolBusy)return;const gen=++symbolGeneration.current;setSymbolBusy(true);setSymbolSearched(true);setError('');setSymbolHits([]);setResultPage(0);try{const cached=await cachedSymbolHits();let hits=cached;if(def.registerKeyword!==false){const native=await scanKeywords(['/storage/emulated/0/Note','/storage/emulated/0/Document'],false);hits=[...hits,...native.hits];}if(alive.current&&gen===symbolGeneration.current){const unique=new Map<string,KeywordHit>();for(const hit of hits)if(sameKeyword(hit.keyword,def.keyword))unique.set(JSON.stringify([hit.file,hit.page]),hit);setSymbolHits([...unique.values()].sort((a,b)=>b.mtime-a.mtime||a.file.localeCompare(b.file)||a.page-b.page));}}catch{if(alive.current&&gen===symbolGeneration.current)setError('Symbol search could not be completed.');}finally{if(alive.current&&gen===symbolGeneration.current)setSymbolBusy(false);}}
-  const changeMode=(m:SearchMode)=>{symbolGeneration.current++;setSymbolBusy(false);setSymbolSearched(false);setSymbolHits([]);generation.current++;modeRef.current=m;setMode(m);rememberSearchMode(m);props.onModeChange?.(m);setActive(null);setQuery('');setError('');setResultPage(0);setHeads([]);if(m==='dates')setPage('dates');};
+  useEffect(()=>{if(granted&&mode==='symbols'&&initialSymbolSearch.current&&symbolDefs.some(d=>d.id===symbolId)){initialSymbolSearch.current=false;void runSymbolSearch();}},[granted,mode,symbolDefs,symbolId]);
+  const changeMode=(m:SearchMode)=>{symbolGeneration.current++;setSymbolBusy(false);setSymbolSearched(false);setSymbolHits([]);generation.current++;modeRef.current=m;setMode(m);rememberSearchMode(m);props.onModeChange?.(m);setActive(null);setQuery('');setError('');setResultPage(0);setHeads([]);setFilter('all');setStarred(false);if(m==='dates')setPage('dates');};
   // The results follow the index (it grows while reading) and the options, without losing the chosen chip.
   const res = useMemo(
     () => (index && active && mode!=='symbols' ? search(index, active.q, {mode,when: active.when, settings, headings: heads, scope: active.scope, starred: active.starred}) : null),
@@ -654,7 +645,7 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
   const selectedSymbol=symbolDefs.find(d=>d.id===symbolId);
   const rows=useMemo(()=>mode==='symbols'?symbolHits.filter(h=>!scope||h.file===scope||h.file.startsWith(scope+'/')).map(h=>({key:'symbol:'+h.file+':'+h.page,path:h.file,page:h.page,name:h.file.split('/').pop()??h.file,body:selectedSymbol?.name??selectedSymbol?.keyword??'',icon:'A01' as ApprovedIcon,mtime:h.mtime} as UnifiedResult)):unifiedResults(res,filter,index),[res,filter,index,mode,symbolHits,scope,selectedSymbol]);
   const showingResults=mode==='symbols'?symbolSearched:!!res;
-  const perPage=viewMode==='grid'?6:8,totalPages=Math.max(1,Math.ceil(rows.length/perPage)),shown=Math.min(resultPage,totalPages-1);
+  const perPage=viewMode==='grid'?9:8,totalPages=Math.max(1,Math.ceil(rows.length/perPage)),shown=Math.min(resultPage,totalPages-1);
   const visible=rows.slice(shown*perPage,(shown+1)*perPage);
   if (inkAsk)
     return (
@@ -698,7 +689,7 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
 
   const counts = res ? countOf(res) : null;
   const action=(id:ApprovedIcon,label:string,onPress:()=>void,filled=false)=><Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={{minWidth:48,minHeight:48,justifyContent:'center',alignItems:'center',backgroundColor:filled?'#111':'#fff'}}><Image source={approvedIcon(id)} resizeMode="contain" style={{width:25,height:25,tintColor:filled?'#fff':undefined}}/></Pressable>;
-  if(page==='symbols')return <View style={st.screen}><PrettyScreenHeader title="Symbol management" left={{label:'Close',icon:'B57',onPress:()=>setPage('search')}}/><ScrollView contentContainerStyle={{padding:22}}><SymbolPanel management openFile={props.openFile}/></ScrollView></View>;
+  if(page==='symbols')return <View style={st.screen}><PrettyScreenHeader title="Symbol management" left={{label:'Close',icon:'B57',onPress:()=>setPage('search')}}/><ScrollView contentContainerStyle={{padding:22}}><SymbolBoundary onClose={()=>setPage('search')}><SymbolPanel management openFile={props.openFile}/></SymbolBoundary></ScrollView></View>;
   const inkLeft = settings.pdfInk !== false && stats && stats.ink.left > 0 ? stats.ink : null;
   const chips: [Filter, string][] = [
     ['folders', 'Folders'],
@@ -707,7 +698,7 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
     ['pictures', 'Pictures and other'],
     ['pages', 'Pages'],
   ];
-  if(page==='filters')return <View style={st.screen}><PrettyScreenHeader title="Filter / Sort" left={{label:'Close',icon:'B57',onPress:()=>setPage('search')}} right={{label:'Done',onPress:()=>setPage('search')}}/><ScrollView contentContainerStyle={{padding:22}}><Label left="When"/>{([{kind:'all'},{kind:'week'},{kind:'month'}] as When[]).map(w=><Pressable key={w.kind} onPress={()=>pickWhen(w)} style={st.row}><Image source={approvedIcon(when.kind===w.kind?'B59':'B58')} style={{width:25,height:25,marginRight:14}}/><Text style={st.rowName}>{whenLabel(w)}</Text></Pressable>)}<Btn label="Choose dates…" onPress={()=>setPage('dates')}/><Label left="Sort"/>{(['best','newest'] as const).map(sort=><Pressable key={sort} onPress={()=>setSettings({...settings,sort})} style={st.row}><Image source={approvedIcon(settings.sort===sort?'B59':'B58')} style={{width:25,height:25,marginRight:14}}/><Text style={st.rowName}>{sort==='best'?'Best match':'Newest first'}</Text></Pressable>)}<Tick on={settings.fuzzy} label="Close matches" onPress={()=>setSettings({...settings,fuzzy:!settings.fuzzy})}/><Tick on={starred} label="Starred pages" onPress={()=>{setStarred(!starred);go(query,when,scope,!starred);}}/><Label left="Content"/>{([['all','Everything'],...chips] as [Filter,string][]).map(([f,l])=><Pressable key={f} style={st.row} onPress={()=>{setFilter(f);setResultPage(0);}}><Image source={approvedIcon(filter===f?'B59':'B58')} style={{width:25,height:25,marginRight:14}}/><Text style={st.rowName}>{l}</Text></Pressable>)}{scope&&<Btn label="Clear folder scope" onPress={()=>searchIn(null)}/>}</ScrollView></View>;
+  if(page==='filters')return <View style={st.screen}><PrettyScreenHeader title="Filter / Sort" left={{label:'Close',icon:'B57',onPress:()=>setPage('search')}} right={{label:'Done',onPress:()=>setPage('search')}}/><ScrollView contentContainerStyle={{padding:22}}><Label left="When"/>{([{kind:'all'},{kind:'week'},{kind:'month'}] as When[]).map(w=><Pressable key={w.kind} onPress={()=>pickWhen(w)} style={[st.row,{minHeight:56,borderBottomWidth:1,borderColor:LINE}]}><Image source={approvedIcon(when.kind===w.kind?'B59':'B58')} style={{width:25,height:25,marginRight:14}}/><Text style={st.rowName}>{whenLabel(w)}</Text></Pressable>)}<Btn label="Choose dates…" onPress={()=>setPage('dates')}/><Label left="Sort"/>{(['best','newest'] as const).map(sort=><Pressable key={sort} onPress={()=>setSettings({...settings,sort})} style={[st.row,{minHeight:56,borderBottomWidth:1,borderColor:LINE}]}><Image source={approvedIcon(settings.sort===sort?'B59':'B58')} style={{width:25,height:25,marginRight:14}}/><Text style={st.rowName}>{sort==='best'?'Best match':'Newest first'}</Text></Pressable>)}{mode!=='stars'&&mode!=='dates'&&<Tick on={settings.fuzzy} label="Close matches" onPress={()=>setSettings({...settings,fuzzy:!settings.fuzzy})}/>} {mode==='all'&&<Tick on={starred} label="Starred pages" onPress={()=>{setStarred(!starred);go(query,when,scope,!starred);}}/>}{(mode==='all'||mode==='files')&&<><Label left="Content"/>{([['all','Everything'],...chips] as [Filter,string][]).map(([f,l])=><Pressable key={f} style={st.row} onPress={()=>{setFilter(f);setResultPage(0);}}><Image source={approvedIcon(filter===f?'B59':'B58')} style={{width:25,height:25,marginRight:14}}/><Text style={st.rowName}>{l}</Text></Pressable>)}</>}{scope&&<Btn label="Clear folder scope" onPress={()=>searchIn(null)}/>}</ScrollView></View>;
   return <View style={st.screen}>
     <PrettyScreenHeader title="Search" left={{label:'Close',icon:'B57',onPress:props.onBack??props.onClose}} right={{label:'Settings',icon:'B17',onPress:()=>setPage(mode==='symbols'?'symbols':'settings')}}/>
     <View style={{flexDirection:'row',alignItems:'center',borderBottomWidth:1,borderColor:INK,minHeight:52}}>
@@ -727,7 +718,7 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
       {!allowed&&<Text style={st.p}>File read permission required.</Text>}
       {progress&&<Text style={st.small}>{progress.what}… {progress.done} / {progress.total}</Text>}
       {symbolBusy&&<Text style={st.small}>Reading symbol index…</Text>}
-      {showingResults?<>{res?.range&&<Text style={st.h2}>{shortDay(res.range.from)} – {shortDay(res.range.to)}</Text>}{!rows.length&&!progress&&!symbolBusy&&<Text style={st.p}>No matching results.</Text>}{viewMode==='grid'?<View style={{flexDirection:'row',flexWrap:'wrap'}}>{visible.map(row=><SearchPreview key={row.key} row={row} width={Math.floor((width-36)/3)} onOpen={()=>open(row.path,row.page)}/>)}</View>:visible.map(row=><View key={row.key}><Pressable onPress={()=>open(row.path,row.page)} style={{minHeight:68,paddingVertical:9,flexDirection:'row',alignItems:'center'}}>{mode==='symbols'&&selectedSymbol?<SymbolIcon symbol={selectedSymbol}/>:<Image source={approvedIcon(row.icon)} style={{width:26,height:26,marginRight:12}} resizeMode="contain"/>}<View style={{flex:1,minWidth:0}}><Text style={st.noteName} numberOfLines={1}>{row.name}</Text>{row.pageHit&&res?<Snip segs={snippet(row.body,res.match,res.dayWords)}/>:<Text style={st.rowPath} numberOfLines={2}>{row.body}</Text>}</View>{row.page>0&&<Text style={st.pageNo}>Page {row.page}</Text>}</Pressable>{row.page===-1&&<Pressable onPress={()=>searchIn(row.path)}><Text style={st.small}>Search in folder</Text></Pressable>}<DottedRule/></View>)}</>:mode!=='symbols'&&settings.recent.length>0&&<><Label left="Recent searches"/>{settings.recent.map(q=><Pressable key={q} onPress={()=>go(q)} style={st.row}><Image source={approvedIcon('B07')} style={{width:22,height:22,marginRight:12}}/><Text style={st.rowName}>{q}</Text></Pressable>)}</>}
+      {showingResults?<>{res?.range&&<Text style={st.h2}>{shortDay(res.range.from)} – {shortDay(res.range.to)}</Text>}{!rows.length&&!progress&&!symbolBusy&&<Text style={st.p}>No matching results.</Text>}{viewMode==='grid'?<View style={{flexDirection:'row',flexWrap:'wrap'}}>{visible.map(row=><Tile key={row.key} row={{path:row.path,page:Math.max(1,row.page),openPage:row.page,mtime:row.mtime,at:row.mtime,exact:row.page>0}} width={Math.floor((width-36)/3)} previewWidth={Math.max(36,Math.min((width-36)/3*.64,(height-250)/3*.75-36))} scale={1} visit={0} onOpen={()=>open(row.path,row.page)}/>)}</View>:visible.map(row=><View key={row.key}><Pressable onPress={()=>open(row.path,row.page)} style={{minHeight:68,paddingVertical:9,flexDirection:'row',alignItems:'center'}}>{mode==='symbols'&&selectedSymbol?<SymbolIcon symbol={selectedSymbol}/>:<Image source={approvedIcon(row.icon)} style={{width:26,height:26,marginRight:12}} resizeMode="contain"/>}<View style={{flex:1,minWidth:0}}><Text style={st.noteName} numberOfLines={1}>{row.name}</Text>{row.pageHit&&res?<Snip segs={snippet(row.body,res.match,res.dayWords)}/>:<Text style={st.rowPath} numberOfLines={2}>{row.body}</Text>}</View>{row.page>0&&<Text style={st.pageNo}>Page {row.page}</Text>}</Pressable>{row.page===-1&&<Pressable onPress={()=>searchIn(row.path)}><Text style={st.small}>Search in folder</Text></Pressable>}<DottedRule/></View>)}</>:mode!=='symbols'&&settings.recent.length>0&&<><Label left="Recent searches"/>{settings.recent.map(q=><Pressable key={q} onPress={()=>go(q)} style={st.row}><Image source={approvedIcon('B07')} style={{width:22,height:22,marginRight:12}}/><Text style={st.rowName}>{q}</Text></Pressable>)}</>}
       </>}
     </ScrollView>
     {showingResults&&rows.length>0&&<View style={{borderTopWidth:1,borderColor:INK,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:14,paddingVertical:8}}><PrettyNavArrow label="First page" edge disabled={shown===0} onPress={()=>setResultPage(0)}/><PrettyNavArrow label="Previous page" disabled={shown===0} onPress={()=>setResultPage(shown-1)}/>{jump?<><TextInput value={jumpText} onChangeText={setJumpText} keyboardType="number-pad" style={{borderWidth:1,minWidth:60,color:INK}}/><Pressable onPress={()=>{const n=Number(jumpText);if(Number.isInteger(n)&&n>=1&&n<=totalPages)setResultPage(n-1);setJump(false);}}><Text style={st.rowName}>Go</Text></Pressable></>:<Pressable accessibilityLabel="Go to results page" onPress={()=>{setJumpText(String(shown+1));setJump(true);}}><Text style={[st.rowName,{textDecorationLine:'underline'}]}>{shown+1} / {totalPages}</Text></Pressable>}<PrettyNavArrow label="Next page" forward disabled={shown+1>=totalPages} onPress={()=>setResultPage(shown+1)}/><PrettyNavArrow label="Last page" edge forward disabled={shown+1>=totalPages} onPress={()=>setResultPage(totalPages-1)}/></View>}

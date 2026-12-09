@@ -40,7 +40,7 @@ import {PrettyQuickEditor} from './PrettyQuickEditor';
 import {BUILD_LABEL} from './prettyBuild';
 import {SearchScreen} from './supersearch/SearchScreen';
 import {approvedIcon,ApprovedIcon} from './approvedIcons';
-import {SearchMode,SearchModeSelector,loadSearchMode} from './supersearch/SearchMode';
+import {SearchMode,SearchModeSelector,loadSearchMode,SymbolSelector} from './supersearch/SearchMode';
 import {PrettyRecentPages} from './PrettyRecentPages';
 
 const {DashboardNative}=NativeModules;
@@ -195,6 +195,7 @@ export function PrettyHome({config,nonce,onSettings}:{
   const [taskFresh,setTaskFresh]=useState(false);
   const taskReadPending=useRef(false);
   const scanPending=useRef(false);
+  const lastNoteScan=useRef(0),lastRecentRead=useRef(0),lastCalendarRead=useRef(0),lastTaskRead=useRef(0);
   const refreshGeneration=useRef(0);
   const [fileInfo,setFileInfo]=useState<Record<string,FileInfo>>({});
   const [createdNotes,setCreatedNotes]=useState<CreatedNote[]>([]);
@@ -222,6 +223,7 @@ export function PrettyHome({config,nonce,onSettings}:{
   const changeSearchMode=(m:SearchMode)=>{searchModeChanged.current=true;setSearchMode(m);};
   const [searchText,setSearchText]=useState('');
   const [searchQuery,setSearchQuery]=useState('');
+  const [homeSymbol,setHomeSymbol]=useState('');
   const openSearch=()=>{setSearchQuery(searchText.trim());setSearchText('');setOverlay('search');};
   const nativeSearch=()=>{setSearchText('');setSearchQuery('');setOverlay(null);launchApp(APPS.search);};
   const [quickEditIndex,setQuickEditIndex]=useState<number|null>(null);
@@ -253,8 +255,9 @@ export function PrettyHome({config,nonce,onSettings}:{
     return ()=>{live=false;};
   },[config,nonce]);
 
-  const scanCreated=useCallback(async()=>{
-    if(scanPending.current)return;
+  const scanCreated=useCallback(async(force=false)=>{
+    if(scanPending.current||(!force&&Date.now()-lastNoteScan.current<60000))return;
+    lastNoteScan.current=Date.now();
     scanPending.current=true;
     try{
     const queue=[NOTE_ROOT],seen=new Set<string>(),notes:CreatedNote[]=[];
@@ -279,20 +282,22 @@ export function PrettyHome({config,nonce,onSettings}:{
     }finally{scanPending.current=false;}
   },[]);
 
-  const refresh=useCallback(()=>{
+  const refresh=useCallback((force=false)=>{
     const today=new Date();
     setNow(today);
     DashboardNative.getBattery().then(setBattery).catch(()=>{});
     DashboardNative.getNetworkStatus().then(setNetwork).catch(()=>{});
     const refreshId=++refreshGeneration.current;
     const started=Date.now();
-    const calendarRead=refreshCalendar().then(value=>{setCalendar(value);ready('calendar refresh',String(Date.now()-started)+'ms');}).catch(()=>{});
+    const lastCalendar=Math.max(lastCalendarRead.current,currentCalendar().lastAttemptAt??0,currentCalendar().snapshot?.fetchedAt??0);
+    const calendarRead=force||started-lastCalendar>=CALENDAR_REFRESH_MS?(lastCalendarRead.current=started,refreshCalendar().then(value=>{setCalendar(value);ready('calendar refresh',String(Date.now()-started)+'ms');}).catch(()=>{})):Promise.resolve();
     // Start network and encrypted cache reads ahead of the full recursive note scan.
-    const recentRead=readRecentDetailed().then(r=>{setRecentMode(r.mode);const next=r.paths.filter(p=>FILE_RE.test(p));setRecent(old=>old.length===next.length&&old.every((v,i)=>v===next[i])?old:next);}).catch(()=>{});
-    if(taskMutation.current||taskReadPending.current){
-      Promise.allSettled([calendarRead,recentRead]).then(()=>{if(refreshId===refreshGeneration.current&&!taskReadPending.current)scanCreated().catch(()=>{});});
+    const recentRead=force||started-lastRecentRead.current>=30000?(lastRecentRead.current=started,readRecentDetailed().then(r=>{setRecentMode(r.mode);const next=r.paths.filter(p=>FILE_RE.test(p));setRecent(old=>old.length===next.length&&old.every((v,i)=>v===next[i])?old:next);}).catch(()=>{})):Promise.resolve();
+    if(taskMutation.current||taskReadPending.current||(!force&&started-lastTaskRead.current<15000)){
+      Promise.allSettled([calendarRead,recentRead]).then(()=>{if(refreshId===refreshGeneration.current)scanCreated(force).catch(()=>{});});
       return;
     }
+    lastTaskRead.current=started;
     taskReadPending.current=true;
     const generation=++taskReadGeneration.current;
     setTaskLoading(true);setTaskFresh(false);
@@ -312,16 +317,16 @@ export function PrettyHome({config,nonce,onSettings}:{
       setTaskError(result.truncated?'Supernote returned an incomplete task list.':'');
     }).catch(e=>{if(generation===taskReadGeneration.current){setTaskFresh(false);setTaskError(String(e?.message||'Supernote To-do unavailable'));}})
       .finally(()=>{taskReadPending.current=false;if(generation===taskReadGeneration.current)setTaskLoading(false);});
-    Promise.allSettled([calendarRead,recentRead,cached,fresh]).then(()=>scanCreated().catch(()=>{}));
+    Promise.allSettled([calendarRead,recentRead,cached,fresh]).then(()=>scanCreated(force).catch(()=>{}));
   },[scanCreated]);
 
   useEffect(()=>{
     let live=true;
-    loadCalendarCache().then(saved=>{if(live)setCalendar(saved);}).catch(()=>{});
+    if(!currentCalendar().snapshot)loadCalendarCache().then(saved=>{if(live)setCalendar(saved);}).catch(()=>{});
     return()=>{live=false;};
   },[]);
   useEffect(()=>{
-    refresh();setSelectedDay(dateKey(new Date()));
+    refresh();
     const minute=setInterval(()=>{
       setNow(new Date());
       DashboardNative.getBattery().then(setBattery).catch(()=>{});
@@ -333,7 +338,7 @@ export function PrettyHome({config,nonce,onSettings}:{
     const wake=AppState.addEventListener('change',state=>{
       if(state==='active')refresh();
     });
-    const sub=DeviceEventEmitter.addListener('dashboard_refresh_all',refresh);
+    const sub=DeviceEventEmitter.addListener('dashboard_refresh_all',()=>refresh(true));
     return()=>{clearInterval(minute);clearInterval(calendarTimer);wake.remove();sub.remove();};
   },[refresh,nonce]);
 
@@ -429,7 +434,7 @@ export function PrettyHome({config,nonce,onSettings}:{
     else openFile(item.path,item.kind==='note-page'?item.page:0);
   };
   const close=()=>{setOverlay(null);leavePlugin();};
-  const refreshAll=()=>{setRefreshTick(v=>v+1);refresh();};
+  const refreshAll=()=>{setRefreshTick(v=>v+1);refresh(true);};
   const listRule={position:'relative' as const};
   const rowLine=body*DESIGN.rowLine;
   const rowMin=DESIGN.rowMin*s;
@@ -519,16 +524,15 @@ export function PrettyHome({config,nonce,onSettings}:{
         <View style={{flex:1,minWidth:0,flexDirection:'row',alignItems:'center',justifyContent:'flex-end',paddingLeft:4*s}}>
         <View testID="dashboard-search-box" style={{flex:1,minWidth:0,height:43.5*s,borderWidth:1,borderColor:INK,borderRadius:5*s,flexDirection:'row',alignItems:'center'}}>
           <SearchModeSelector compact scale={s} mode={searchMode} onChange={changeSearchMode}/>
-          <TextInput accessibilityLabel="Search query" value={searchText} onChangeText={setSearchText} onSubmitEditing={openSearch}
+          {searchMode==='symbols'?<SymbolSelector compact value={homeSymbol} onChange={setHomeSymbol}/>:<TextInput accessibilityLabel="Search query" value={searchText} onChangeText={setSearchText} onSubmitEditing={openSearch}
             placeholder="Search..." placeholderTextColor="#777777" returnKeyType="search" autoCorrect={false} autoCapitalize="none"
-            style={{flex:1,minWidth:0,color:INK,fontFamily:FONT,fontSize:17*s,paddingHorizontal:7*s,paddingVertical:0}}/>
+            style={{flex:1,minWidth:0,color:INK,fontFamily:FONT,fontSize:17*s,paddingHorizontal:7*s,paddingVertical:0}}/>}
           <TouchableOpacity accessibilityRole="button" accessibilityLabel="Search" onPress={openSearch}
             delayLongPress={LONG_PRESS_MS} onLongPress={nativeSearch}
             style={{width:39*s,height:43.5*s,alignItems:'center',justifyContent:'center'}}>
             <Glyph name="search" size={27*s}/>
           </TouchableOpacity>
         </View>
-        <View testID="retired-profile-space" pointerEvents="none" style={{width:67*s,height:67*s}}/>
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Choose note name, type, template"
           onPress={()=>setOverlay('new-note')}
           style={{width:67*s,height:67*s,alignItems:'center',justifyContent:'center'}}>
@@ -638,7 +642,7 @@ export function PrettyHome({config,nonce,onSettings}:{
     <Modal transparent={false} animationType="none" visible={overlay!==null}
       onRequestClose={()=>{if(overlay==='quick-edit'){quickBack.current?.();return;}if(!taskBusy){if(datePickerOpen){setDatePickerOpen(false);if(overlay==='task-edit'&&directDue){setDirectDue(false);setOverlay(null);}}else setOverlay(overlay==='event'&&returnToAgenda?'agenda':null);}}}>
       <View style={styles.screen}>
-          {overlay==='recent'?<PrettyRecentPages day={selectedDay} onDay={setSelectedDay} onClose={()=>setOverlay(null)} opened={recent.map(path=>({path,mtime:fileInfo[path]?.mtime??0}))} created={notes.map(n=>({path:n.path,createdAt:n.createdAt,mtime:n.mtime??fileInfo[n.path]?.mtime??0}))} recentMode={recentMode} bodySize={body} secondarySize={secondary} scale={s} onRefresh={refreshAll} onOpen={(path,page)=>{setOverlay(null);openFile(path,page);}}/>:overlay==='search'?<SearchScreen initialMode={searchMode} onModeChange={changeSearchMode} initialQuery={searchQuery} onClose={()=>setOverlay(null)} onBack={()=>setOverlay(null)} onNativeSearch={nativeSearch}
+          {overlay==='recent'?<PrettyRecentPages day={selectedDay} onDay={setSelectedDay} onClose={()=>setOverlay(null)} opened={recent.map(path=>({path,mtime:fileInfo[path]?.mtime??0}))} created={notes.map(n=>({path:n.path,createdAt:n.createdAt,mtime:n.mtime??fileInfo[n.path]?.mtime??0}))} recentMode={recentMode} bodySize={body} secondarySize={secondary} scale={s} onRefresh={refreshAll} onOpen={(path,page)=>{setOverlay(null);openFile(path,page);}}/>:overlay==='search'?<SearchScreen initialSubmit initialSymbolId={homeSymbol} initialMode={searchMode} onModeChange={changeSearchMode} initialQuery={searchQuery} onClose={()=>setOverlay(null)} onBack={()=>setOverlay(null)} onNativeSearch={nativeSearch}
             openFile={(path,page)=>{setOverlay(null);openFile(path,page);}} openFolder={path=>{setOverlay(null);openFolder(path);}}
             openDocument={path=>{setOverlay(null);openFile(path);}}
             version={BUILD_LABEL} credit="Based on SuperSearch by weedwhitesandwine · MIT license"/>:overlay==='quick-edit'?<PrettyQuickEditor prefs={prefs} initialIndex={quickEditIndex} onBackHandler={setQuickBackHandler} onSaved={next=>{setPrefs(next);setOverlay(null);}} onClose={()=>setOverlay(null)}/>:overlay==='task-link-help'&&linkFailure?<>
@@ -747,7 +751,7 @@ export function PrettyHome({config,nonce,onSettings}:{
               <ScrollView>{pinned.map((item,i)=><TouchableOpacity key={i+':'+item.path} accessibilityRole="button" accessibilityLabel={'Quick access list: '+item.label}
                 onPress={()=>doOpenPinned(item)} delayLongPress={LONG_PRESS_MS} onLongPress={()=>openQuickEditor(i)}
                 style={{minHeight:rowMin,padding:8*s,flexDirection:'row',alignItems:'center',borderBottomWidth:1,borderColor:DARK_GRAY}}>
-                <Glyph name={quickIcon(item)} size={24*s}/><Txt size={body} weight={500} style={{flex:1,marginLeft:8*s}}>{item.label}</Txt>
+                <Glyph name={quickIcon(item)} size={24*s}/><Txt size={body} weight={500} style={{flex:1,marginLeft:8*s}}>{item.label}</Txt><IconTap icon="B04" label={'Edit shortcut '+item.label} size={22*s} onPress={()=>openQuickEditor(i)}/>
               </TouchableOpacity>)}</ScrollView>:
             overlay==='stars'?
               <ScrollView>

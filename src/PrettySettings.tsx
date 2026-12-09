@@ -48,6 +48,7 @@ export function PrettySettings(): React.JSX.Element {
   const [password,setPassword] = useState('');
   const [code,setCode] = useState('');
   const [progress,setProgress] = useState<LoginProgress|null>(null);
+  const [symbolSettings,setSymbolSettings]=useState(false);
   const [picker,setPicker] = useState<'favorites'|null>(null);
   const [dir,setDir] = useState(ROOTS[0]);
   const [entries,setEntries] = useState<FileEntry[]>([]);
@@ -189,6 +190,7 @@ export function PrettySettings(): React.JSX.Element {
     setStatus('Disconnected. No To-do task copy is stored in this dashboard.');
   });
 
+  if(symbolSettings){const {SymbolPanel}=require('./supersearch/SymbolPanel');const {SymbolBoundary}=require('./supersearch/SymbolBoundary');return <View style={styles.screen}><PrettyScreenHeader title="Symbol management" left={{label:'Close',icon:'B57',onPress:()=>setSymbolSettings(false)}}/><ScrollView contentContainerStyle={{padding:22}}><SymbolBoundary onClose={()=>setSymbolSettings(false)}><SymbolPanel management openFile={openFile}/></SymbolBoundary></ScrollView></View>;}
   if(!prefs||!legacy)return <View style={styles.screen}>
     <PrettyScreenHeader title="Settings"/>
     <View style={styles.root}><TextLine>{status||'Loading SmartyNote settings…'}</TextLine></View>
@@ -233,7 +235,7 @@ export function PrettySettings(): React.JSX.Element {
           <Action disabled={busy||!calendarSourceInput.trim()} onPress={saveCalendarSource}>
             {calendarConfigured?'Update source URL':'Connect existing Pretty Calendar feed'}
           </Action>
-          <TextLine faint>Dashboard refreshes the snapshot on opening, on request, and every five minutes while active. Failed or offline requests retain the last successful snapshot in the plugin's private app storage.</TextLine>
+          <TextLine faint>Dashboard keeps the current snapshot on navigation, refreshes on request, and checks every five minutes while active. Failed or offline requests retain the last successful snapshot in the plugin's private app storage.</TextLine>
           <TextLine>Calendar API Token</TextLine>
           <TextLine faint>Required for the protected calendar feed. Your saved token is retained when SmartyNote is updated.</TextLine>
           <TextInput style={styles.input} placeholder={calendarTokenConfigured?'Token saved — enter to replace':'Enter API token'}
@@ -289,11 +291,7 @@ export function PrettySettings(): React.JSX.Element {
           <TextLine faint>No floating button will appear over Supernote. Tap SmartyNote to return to the note beneath it. Calendar opens native Calendar. Some firmware versions retain the last date; use native Calendar's Today button if needed. View all opens the dashboard agenda. Stars opens notebook star results with access to native Search.</TextLine>
           <TextLine faint>For launching the dashboard elsewhere, add the Plugins tool to your native notebook toolbar. A direct sidebar gesture or dedicated plugin Quick Access entry is not publicly documented.</TextLine>
         </Group>
-        <Group title="Calendar navigation research">
-          <TextLine faint>Read-only diagnostics for the installed native Calendar. These actions do not access or change events, notes, or account credentials. Export copies only the installed application binary to local storage; it is not uploaded.</TextLine>
-          <Action small disabled={busy} onPress={()=>attempt(async()=>{setStatus(await DashboardNative.inspectNativeCalendar());})}>Inspect native Calendar navigation</Action>
-          <Action small disabled={busy} onPress={()=>attempt(async()=>{const path=await DashboardNative.exportNativeCalendarPackage();setStatus('Calendar application exported to: '+String(path));})}>Export Calendar application for analysis</Action>
-        </Group>
+        <Group title="Symbols"><Action onPress={()=>setSymbolSettings(true)}>Symbol management</Action><TextLine faint>Teach symbols, manage recognition and task assignments, and scan existing notebooks.</TextLine></Group>
         <Group title="Attribution">
           <TextLine faint>SmartyNote is based on SuperDashboard. Uses Google Sans Flex (SIL Open Font License); the original project and font licenses are included with the plugin.</TextLine>
         </Group>

@@ -379,7 +379,7 @@ it('calendar picker month cells include Monday-first and leap day',()=>{
   expect(cells).toHaveLength(42);
 });
 
-it('removes Stardust shortcut without resizing the dashboard and keeps plugin Settings',async()=>{
+it('reclaims retired Stardust space for search and keeps plugin Settings',async()=>{
   load.mockResolvedValue(DEFAULT_PRETTY);
   const onSettings=jest.fn();
   await act(async()=>{app=create(<PrettyHome config={null} nonce={0} onSettings={onSettings}/>);});
@@ -388,7 +388,7 @@ it('removes Stardust shortcut without resizing the dashboard and keeps plugin Se
   const search=buttons.find(n=>n.props.accessibilityLabel==='Search')!;
   const gear=buttons.find(n=>n.props.accessibilityLabel==='Settings')!;
   expect(profile).toBeUndefined();expect(search).toBeTruthy();
-  expect(app!.root.findAll(n=>typeof n.type==='string'&&n.props.testID==='retired-profile-space').length).toBeGreaterThan(0);
+  expect(app!.root.findAll(n=>typeof n.type==='string'&&n.props.testID==='retired-profile-space').length).toBe(0);
   expect(openNativeSettings).not.toHaveBeenCalled();
   await act(async()=>{gear.props.onPress();});
   expect(onSettings).toHaveBeenCalled();
