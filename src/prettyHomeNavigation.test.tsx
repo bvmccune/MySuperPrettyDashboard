@@ -46,6 +46,8 @@ jest.mock('./prettyCloud',()=>({
   readCachedNativeSupernoteTasks:jest.fn(async()=>null),
   readNativeSupernoteTasks:jest.fn(async()=>({tasks:[],truncated:false})),
   updateNativeTodo:jest.fn(async()=>{}),
+  readNativeTaskLists:jest.fn(async()=>[{id:'test-list',name:'Example list'}]),
+  createNativeTodo:jest.fn(async()=> 'test-task'),
 }));
 jest.mock('./prettyPrefs',()=>({
   ...jest.requireActual('./prettyPrefs'),
@@ -68,7 +70,7 @@ import {PrettySettings} from './PrettySettings';
 import {launchApp,openNativeSettings,openNativeFavorites,openFile,openVerifiedTaskPage} from './open';
 import * as taskLinkResolution from './prettyTaskLink';
 import {dueBucket} from './relay';
-import {readNativeSupernoteTasks,updateNativeTodo} from './prettyCloud';
+import {readNativeSupernoteTasks,updateNativeTodo,createNativeTodo} from './prettyCloud';
 import {AgendaRow,HomeAgendaList,scheduleBounds} from './PrettyAgenda';
 import {PrettyFitList} from './PrettyFitList';
 import {agendaFromFeed,normalizeFeed,dateKey,dayLabel,addCalendarDays,loadCalendarCache} from './prettyCalendar';
@@ -547,4 +549,21 @@ it('opens native file Favorites from its own Quick access destination',async()=>
  const button=app!.root.findAllByType('TouchableOpacity' as any).find(n=>n.props.accessibilityLabel==='Quick access: Favorites')!;
  expect(button).toBeTruthy();await act(async()=>{button.props.onPress();});
  expect(openNativeFavorites).toHaveBeenCalledTimes(1);
+});
+
+it('creates a native task from the dashboard while retaining View all',async()=>{
+  load.mockResolvedValue(DEFAULT_PRETTY);
+  await act(async()=>{app=create(<PrettyHome config={null} nonce={0} onSettings={()=>{}}/>);});
+  const buttons=()=>app!.root.findAllByType('TouchableOpacity' as any);
+  const add=buttons().find(n=>n.props.accessibilityLabel==='Create new task')!;
+  expect(add).toBeTruthy();
+  expect(buttons().find(n=>n.props.accessibilityLabel==='View all To-do')).toBeTruthy();
+  await act(async()=>{add.props.onPress();});
+  const input=app!.root.findAllByType('TextInput' as any).find(n=>n.props.accessibilityLabel==='New task name')!;
+  expect(input).toBeTruthy();
+  await act(async()=>{input.props.onChangeText('Example task');});
+  const save=buttons().find(n=>n.props.accessibilityLabel==='Save')!;
+  expect(save.props.disabled).toBe(false);
+  await act(async()=>{save.props.onPress();});
+  expect(createNativeTodo).toHaveBeenCalledWith({title:'Example task',due:null,listId:'test-list'});
 });
