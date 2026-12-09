@@ -14,6 +14,16 @@ This is the development branch's acceptance checklist. Do not mark an item compl
 - [ ] Separate historical scanning and index maintenance; explicit progress, cancellation and safe registration.
 - [ ] Preserve native Search through dashboard search-button long-press.
 
+### Search acceptance details
+- [ ] Support the native categories (file, keyword, star and handwriting) and integrated SuperSearch categories: All, folders/file names, handwriting, typed text, keywords, headings, starred pages, dates, date mentions, handwritten PDF/book annotations, and custom symbols. Preserve existing document, picture and page filters; retain scope, date range, sorting and close-match controls.
+- [ ] Use the same search-type selector on the dashboard and results screen; changing type on results must not require returning Home. Provide type-appropriate input, including selection of a taught symbol instead of typing its keyword.
+- [ ] Search results for keywords, symbols, handwriting, stars, headings and dates must show actual page previews, not generic document thumbnails, using the existing Recent Pages preview design and navigation. Load previews only in preview mode and for visible results; selecting a result opens the correct notebook page.
+- [ ] Keep the search box in the existing right-half location. Selector stays inside it; no extra dashboard rows, resized quadrants, or changed adjacent button positions.
+- [ ] Ordinary search must not expose teaching, task routing, conversion or index administration as primary controls. Keep SuperSearch as the underlying engine rather than a separate visible product experience.
+- [ ] Preserve search history and date activity dots. Do not confuse date of writing with a date mentioned in handwriting.
+- [ ] Make native keyword names intuitive and visible in native search, not merely descriptive UI labels hiding SS0001-style metadata. Preserve older registrations safely.
+- [ ] Symbols excluded from native keyword registration but included in symbol search remain findable through the private index; task-only symbols can be excluded from both. Changing a setting must not silently remove unrelated or manually added metadata.
+
 ## Symbol recognition and conversion
 - [ ] Teach custom symbols; display their own taught shape.
 - [ ] Efficient systemwide recognition during handwriting, with opt-in and safe lifecycle.
@@ -24,15 +34,23 @@ This is the development branch's acceptance checklist. Do not mark an item compl
 - [ ] Task creation from recognized symbol plus associated handwritten enclosure; due today, correct configured list, linked notebook/page, duplicate prevention; historical scans must not create tasks.
 - [ ] Reconcile stale plugin-owned metadata conservatively without deleting unrelated keywords.
 
+### Symbol and task acceptance details
+- [ ] Teach, name, edit, retrain and remove individual symbols; display the user's actual taught shape in search and configuration.
+- [ ] Per-symbol settings independently control recognition, search inclusion, native keyword registration, digital conversion and task routing. A symbol may be used only for tasks, only for search, or for both.
+- [ ] Verify actual persistent standardized symbol replacement, not merely an overlay, icon or keyword. Test reopening the notebook and searching converted symbols; avoid duplicate conversion or duplicate tasks.
+- [ ] Historical conversion must work on existing supported notebooks, not just live pen events. Provide explicit control and clear scope; retain original handwriting if verification fails.
+- [ ] Verify task gesture usability with the intended lasso/enclosure workflow. Distinguish native lasso selection from a drawn ink loop; do not claim native lasso integration until proven. Task creation requires the associated handwriting, due today, correct list and notebook/page link.
+- [ ] Keep recognition and indexing device-local; use incremental updates and measure latency, battery and storage impact. No personal notebook content or examples in repository or package.
+
 ## Design and packaging
 - [ ] Starry Night plugin launcher; remove Starry Night Home Screen shortcut.
 - [ ] Home Screen gear opens plugin settings.
 - [ ] Preserve existing Home Screen quadrants, clock, typography, search box position/size, New Note button position and spacing; no unsolicited layout changes.
-- [ ] Temporary labeled icon placeholders for new artwork until approved collection is provided; do not independently design replacement icons.
+- [ ] Temporary labeled icon placeholders for new artwork until approved collection is provided; do not independently design replacement icons. Use only maintainer-supplied final artwork, not generic libraries, generated glyphs or substitute artwork.
 - [ ] Approved collection integrated and verified when supplied; no private assets or personal content in public repository/package.
 - [ ] Preserve search query clearing when leaving dashboard search.
 - [ ] Run automated regression, type checks, packaging and independent validation; use existing 01.12.xxx development version convention.
-- [ ] Validate on Manta firmware, including actual navigation, previews, indexing latency, recognition accuracy, persistence, task routing and safe conversion. Keep production unchanged until approved.
+- [ ] Validate on Manta firmware (Chauvet 3.32.46), including actual navigation, previews, indexing latency, recognition accuracy, persistence, task routing and safe conversion. Keep production unchanged until approved.
 
 ## Release gate
 All requirements remain open until verified or explicitly deferred by the maintainer. Record test evidence and limitations against the corresponding checklist item. Do not treat partial scaffolding or a successful package build as proof that device functionality is complete.
