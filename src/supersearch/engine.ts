@@ -192,6 +192,7 @@ export function inkCounts(i: Index): {total: number; left: number} {
 export type Progress = (what: string, done: number, total: number) => void;
 
 export interface UpdateOptions {
+  namesOnly?: boolean;
   fresh?: boolean;
   isCancelled?: () => boolean;
   /** The file open underneath: read again whatever its saved copy says. */
@@ -236,6 +237,7 @@ async function updateIndexInternal(index: Index, s: Settings, o: UpdateOptions):
     }
   }
 
+  if(o.namesOnly)return {...index,files,filesSig:sig};
   // Start from every record still on the tablet, so a usable index exists at once and a checkpoint
   // never loses what hasn't been read again yet.
   const next: Index = {v: VERSION, files, filesSig: sig, notes: {}, marks: {}, ink: index.ink};
@@ -727,6 +729,7 @@ function dayWords(k: DayKey): string[] {
 }
 
 export interface SearchOptions {
+  mode?: 'all'|'files'|'handwriting'|'typed'|'keywords'|'headings'|'stars'|'dates';
   when: When;
   settings: Settings;
   /** Headings already read by the host plugin, to search too. */
@@ -741,7 +744,9 @@ export interface SearchOptions {
  *  searched whatever the When menu says, otherwise When limits the search to its time. */
 export function search(index: Index, query: string, o: SearchOptions): Results {
   const s = o.settings;
-  const starred = !!o.starred;
+  const mode=o.mode??'all';
+  const starred = !!o.starred||mode==='stars';
+  const pageMode=mode==='all'||mode==='handwriting'||mode==='typed'||mode==='stars'||mode==='dates';
   const split = splitQuery(query);
   const terms = parseTerms(split.rest);
   const words = terms.words.length > 0 || terms.phrases.length > 0;
@@ -768,7 +773,7 @@ export function search(index: Index, query: string, o: SearchOptions): Results {
   const wanted = fold(split.rest).replace(/[\s_.-]+/g, ' ').trim();
 
   // ---- names: folders, then files (not when only starred pages are wanted)
-  for (const f of starred ? [] : index.files) {
+  for (const f of starred||!(mode==='all'||mode==='files'||mode==='dates') ? [] : index.files) {
     if (!inScope(f.path)) continue;
     const c = namePrep(f);
     let rank = 0, why: string | undefined;
@@ -793,37 +798,38 @@ export function search(index: Index, query: string, o: SearchOptions): Results {
   res.files.sort(byName);
 
   // ---- notebook pages
-  for (const [path, rec] of Object.entries(index.notes)) {
+  for (const [path, rec] of mode==='files'||mode==='headings'?[]:Object.entries(index.notes)) {
     if (!inScope(path)) continue;
     const base = {path, name: stem(path), folder: folderOf(path), open: path};
     const hit: FileHit = {...base, pages: [], rank: 9, recent: 0};
     const ment: FileHit = {...base, pages: [], rank: 9, recent: 0};
-    for (const pg of rec.pages) {
+    for (const pg of pageMode?rec.pages:[]) {
       if (pg.blank || (starred && !pg.stars)) continue;
       const c = pagePrep(pg, kwText(rec.kws, pg.p), rec.mtime);
-      const got = m ? m.test(c) : 2;
+      const body=mode==='handwriting'?(pg.text??''):mode==='typed'?pg.boxes:c.body;
+      const got = m ? m.test(mode==='handwriting'||mode==='typed'?prep(body):c) : 2;
       if (!got) continue;
       const at = pg.last || pg.first || c.added?.getTime() || rec.mtime;
       if (r) {
         const chips = reasonChips(pg, c, r, s);
         if (!chips.length) {
           if (c.mentions.some(k => inR(k, r))) {
-            ment.pages.push({p: pg.p, chips: starChip(pg, dateChips(pg, c)), body: c.body, close: got === 1});
+            ment.pages.push({p: pg.p, chips: starChip(pg, dateChips(pg, c)), body, close: got === 1});
             ment.recent = Math.max(ment.recent, at);
           }
           continue;
         }
-        hit.pages.push({p: pg.p, chips: starChip(pg, chips), body: c.body, close: got === 1});
+        hit.pages.push({p: pg.p, chips: starChip(pg, chips), body, close: got === 1});
         hit.rank = Math.min(hit.rank, rankOf(chips) + (got === 1 ? 4 : 0));
       } else {
-        hit.pages.push({p: pg.p, chips: starChip(pg, dateChips(pg, c)), body: c.body, close: got === 1});
+        hit.pages.push({p: pg.p, chips: starChip(pg, dateChips(pg, c)), body, close: got === 1});
         hit.rank = Math.min(hit.rank, got === 2 ? 0 : 1);
       }
       hit.recent = Math.max(hit.recent, at);
     }
     if (hit.pages.length) res.pages.push(hit);
     if (ment.pages.length) res.mentions.push(ment);
-    if (m && !starred)
+    if (m && !starred&&(mode==='all'||mode==='keywords'))
       for (const k of rec.kws) {
         if (!m.test(prep(k.kw))) continue;
         const pg = rec.pages.find(x => x.p === k.p);
@@ -833,7 +839,7 @@ export function search(index: Index, query: string, o: SearchOptions): Results {
   }
 
   // ---- headings (SuperHubOne passes the ones it has read)
-  if (m && !starred)
+  if (m && !starred&&(mode==='all'||mode==='headings'))
     for (const h of o.headings ?? []) {
       if (!inScope(h.path) || !m.test(prep(h.t))) continue;
       const rec = index.notes[h.path];
@@ -843,22 +849,23 @@ export function search(index: Index, query: string, o: SearchOptions): Results {
     }
 
   // ---- writing on PDFs and books
-  for (const [path, rec] of Object.entries(index.marks)) {
+  for (const [path, rec] of mode==='files'||mode==='headings'?[]:Object.entries(index.marks)) {
     const doc = path.replace(/\.mark$/i, '');
     if (!inScope(doc)) continue;
     const hit: FileHit = {path, name: baseName(doc), folder: folderOf(doc), open: doc, pages: [], rank: 9, recent: rec.mtime};
-    for (const pg of rec.pages) {
+    for (const pg of pageMode?rec.pages:[]) {
       if (pg.blank || (starred && !pg.stars)) continue;
       const c = pagePrep(pg, kwText(rec.kws, pg.p), rec.mtime);
-      const got = m ? m.test(c) : 2;
+      const body=mode==='handwriting'?(pg.text??''):mode==='typed'?pg.boxes:c.body;
+      const got = m ? m.test(mode==='handwriting'||mode==='typed'?prep(body):c) : 2;
       if (!got) continue;
       if (r && !(c.added && inR(keyOf(c.added), r))) continue;
-      hit.pages.push({p: pg.p, chips: starChip(pg, c.added ? [{t: `Writing started ${when(c.added, r)}`}] : []), body: c.body, close: got === 1});
+      hit.pages.push({p: pg.p, chips: starChip(pg, c.added ? [{t: `Writing started ${when(c.added, r)}`}] : []), body, close: got === 1});
       hit.rank = Math.min(hit.rank, got === 2 ? 0 : 1);
     }
-    if (!m && !starred && r && !hit.pages.length && inR(keyOf(new Date(rec.mtime)), r)) hit.note = `Writing last changed ${when(new Date(rec.mtime), r)}`;
+    if (pageMode && !m && !starred && r && !hit.pages.length && inR(keyOf(new Date(rec.mtime)), r)) hit.note = `Writing last changed ${when(new Date(rec.mtime), r)}`;
     if (hit.pages.length || hit.note) res.pdf.push(hit);
-    if (m && !starred) for (const k of rec.kws) if (m.test(prep(k.kw))) res.keywords.push({path: doc, name: baseName(doc), p: k.p, t: k.kw});
+    if (m && !starred&&(mode==='all'||mode==='keywords')) for (const k of rec.kws) if (m.test(prep(k.kw))) res.keywords.push({path: doc, name: baseName(doc), p: k.p, t: k.kw});
   }
 
   const byHit = s.sort === 'newest' ? (a: FileHit, b: FileHit) => b.recent - a.recent : (a: FileHit, b: FileHit) => a.rank - b.rank || b.recent - a.recent;
