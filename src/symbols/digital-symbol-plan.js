@@ -11,7 +11,7 @@ function planDigitalSymbol({hit,definition,strokes,pageWidth,pageHeight}){
  const original=selected.flatMap(s=>s.points),left=Math.min(...original.map(p=>p.x)),right=Math.max(...original.map(p=>p.x)),top=Math.min(...original.map(p=>p.y)),bottom=Math.max(...original.map(p=>p.y));
  if(right-left<8||bottom-top<8||right-left>pageWidth*.25||bottom-top>pageHeight*.25)return null;
  const paths=definition.icon;
- if(!Array.isArray(paths)||!paths.length||paths.some(s=>!Array.isArray(s)||s.length<2||s.some(p=>!Array.isArray(p)||p.length!==2||p.some(v=>!Number.isFinite(v)||v<0||v>1))))return null;
+ if(!Array.isArray(paths)||!paths.length||paths.some(s=>!Array.isArray(s)||s.length<2||s.some(p=>!Array.isArray(p)||p.length!==2||p.some(v=>!Number.isFinite(v)||v<-.5||v>1.5))))return null;
  // Preserve the approved/taught shape's aspect ratio within the ink bounds.
  const all=paths.flat(),x0=Math.min(...all.map(p=>p[0])),y0=Math.min(...all.map(p=>p[1])),w=Math.max(...all.map(p=>p[0]))-x0,h=Math.max(...all.map(p=>p[1]))-y0;
  if(w<=0||h<=0)return null;

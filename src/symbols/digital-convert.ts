@@ -1,0 +1,120 @@
+import {NativeModules} from 'react-native';
+import {PluginCommAPI,PluginFileAPI,PluginNoteAPI,PluginManager} from 'sn-plugin-lib';
+import {noteStableFileId,pageIdAt,readSymbolPageRevs} from '../notepage';
+const {safe,unwrap}=require('./keyword-prototype');
+const {detect}=require('./historical-index');
+const {planDigitalSymbol}=require('./digital-symbol-plan');
+const {samePath,matchingPaths,exactUnchanged,strokeSignature}=require('./conversion-guard');
+const {DashboardNative}=NativeModules;
+type Point={x:number;y:number};
+type Definition={id:string;icon:number[][][];convert?:boolean;live?:boolean};
+type Hint={id:string;strokes:{num:number;points:Point[]}[]};
+type Stroke={element:any;elementIndex:number;layer:number;points:Point[];raw:Point[];penType:number;color:number;thickness:number;pressure:any[];flags:any[];angles:any[];contours:any[];recogn:any[];erase:any[];markerDirection:any[];userData:string};
+type Location={path:string;page:number};
+type Outcome={status:'converted'|'skipped'|'recovery';count:number;backup?:string};
+let locked=false;
+const WIDTH=1920,HEIGHT=2560;
+const px=(p:Point):Point=>({x:1919*(1-p.y/16224),y:2559*p.x/21632});
+async function context():Promise<Location>{return {path:unwrap(await PluginCommAPI.getCurrentFilePath()),page:unwrap(await PluginCommAPI.getCurrentPageNum())};}
+const same=(a:Location,b:Location)=>a.path===b.path&&a.page===b.page;
+async function release(elements:any[]){for(const e of elements){try{if(typeof e.recycle==='function')await e.recycle();else if(e.uuid)await PluginCommAPI.recycleElement(e.uuid);}catch{}}}
+async function values(a:any,required=false):Promise<any[]>{
+ if(!a){if(required)throw Error('Missing stroke data');return [];}
+ const n=unwrap(await a.size());if(!Number.isInteger(n)||n<0||n>20000)throw Error('Unsupported stroke data');
+ const out=[];for(let i=0;i<n;i+=500){const take=Math.min(500,n-i),v=unwrap(await a.getRange(i,take));if(!Array.isArray(v)||v.length!==take)throw Error('Incomplete stroke data');out.push(...v);}return out;
+}
+async function snapshot(loc:Location){
+ const elements=unwrap(await PluginFileAPI.getElements(loc.page,loc.path));if(!Array.isArray(elements))throw Error('Unreadable page');
+ try{
+  // Initial supported scope is ink-only main-layer pages. Never risk replacing a native link, title, image or custom layer.
+  if(elements.length>3000||elements.some(e=>e.type!==0||e.layerNum!==0||!e.stroke||!Number.isInteger(e.numInPage)||e.numInPage<1))throw Error('Unsupported mixed-element page');
+  if(new Set(elements.map(e=>e.numInPage)).size!==elements.length)throw Error('Unstable stroke identity');
+  const strokes:Stroke[]=[];
+  for(const e of elements){
+   const raw=await values(e.stroke.points,true) as Point[];
+   if(raw.length<2||raw.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y)||p.x<0||p.x>21632||p.y<0||p.y>16224))throw Error('Unsupported stroke coordinates');
+   strokes.push({element:e,elementIndex:e.numInPage,layer:0,points:raw.map(px),raw,penType:e.stroke.penType,color:e.stroke.penColor,thickness:e.thickness,pressure:await values(e.stroke.pressures),flags:await values(e.stroke.flagDraw),angles:await values(e.angles),contours:await values(e.contoursSrc),recogn:await values(e.stroke.recognPoints),erase:await values(e.stroke.eraseLineTrailNums),markerDirection:await values(e.stroke.markPenDirection),userData:e.userData??''});
+  }
+  return {elements,strokes};
+ }catch(e){await release(elements);throw e;}
+}
+async function makeStroke(points:Point[],page:number,thickness:number,handles:any[]){
+ const e:any=unwrap(await PluginCommAPI.createElement(0));if(!e?.stroke||!e.uuid)throw Error('Stroke creation unavailable');handles.push(e);
+ e.pageNum=page;e.layerNum=0;e.thickness=thickness;e.stroke.penType=10;e.stroke.penColor=0;
+ for(let i=0;i<points.length;i++){const p=points[i],q={x:Math.round(p.x),y:Math.round(p.y)};if(!await e.stroke.points.add(i,q)||!await e.stroke.pressures.add(i,2000)||!await e.stroke.flagDraw.add(i,true))throw Error('Stroke construction failed');}
+ return e;
+}
+function candidates(strokes:Stroke[],library:Definition[],hint?:Hint){
+ const eligible=strokes.filter(s=>s.penType!==11),hits=detect(eligible,library);
+ const result:{sourceIndices:number[];paths:Point[][];thickness:number}[]=[];
+ for(const hit of hits){
+  const definition=library.find(d=>d.id===hit.id&&d.convert===true);if(!definition||hint&&hit.id!==hint.id)continue;
+  const selected=hit.strokeIds.map((i:number)=>eligible[i]);if(selected.some((s:Stroke)=>!s||s.penType===11||s.color!==0||s.erase.length||s.userData))continue;
+  if(hint&&(selected.length!==hint.strokes.length||!hint.strokes.every(h=>selected.some((s:Stroke)=>s.elementIndex===h.num&&samePath(s.points,h.points,1.5)))))continue;
+  const remapped={...hit,strokeIds:selected.map((s:Stroke)=>strokes.indexOf(s))};
+  const plan=planDigitalSymbol({hit:remapped,definition,strokes,pageWidth:WIDTH,pageHeight:HEIGHT});
+  if(!plan||matchingPaths(selected.map((s:Stroke)=>s.points),plan.paths,2.5))continue;
+  const thickness=Math.round(selected.reduce((sum:number,s:Stroke)=>sum+s.thickness,0)/selected.length);
+  if(!Number.isFinite(thickness)||thickness<100||thickness>1200)continue;
+  // Never overlap another proposed replacement.
+  if(result.some(p=>p.sourceIndices.some(i=>plan.sourceIndices.includes(i))))continue;
+  result.push({...plan,thickness});if(hint||result.length>=12)break;
+ }
+ return result;
+}
+export async function convertSymbolPage(loc:Location,library:Definition[],cancel:()=>boolean,hint?:Hint):Promise<Outcome>{
+ if(locked||cancel()||!safe(loc.path)||!Number.isInteger(loc.page)||loc.page<0||!library.some(d=>d.convert))return {status:'skipped',count:0};
+ locked=true;let backup:string|undefined;let attempted=false;let before:Awaited<ReturnType<typeof snapshot>>|undefined;let after:Awaited<ReturnType<typeof snapshot>>|undefined;const created:any[]=[];
+ try{
+  const active=same(await context(),loc);
+  // File-level replacement is only attempted for a closed notebook, not a different page in the open note.
+  if(!active&&(await context()).path===loc.path)return {status:'skipped',count:0};
+  if(hint&&!active)return {status:'skipped',count:0};
+  if(active&&unwrap(await PluginNoteAPI.saveCurrentNote())!==true)throw Error('Save refused');
+  if(cancel())return {status:'skipped',count:0};
+  const size=unwrap(await PluginFileAPI.getPageSize(loc.path,loc.page));if(size?.width!==WIDTH||size?.height!==HEIGHT)return {status:'skipped',count:0};
+  const permission=await PluginManager.hasPermission('plugin.permission.FILE:WRITE');if(permission!==1&&permission!==2)return {status:'skipped',count:0};
+  const stamp=await DashboardNative.symbolFileStamp(loc.path),fileId=await noteStableFileId(loc.path),pageId=await pageIdAt(loc.path,loc.page);
+  if(!stamp||!fileId||!pageId)return {status:'skipped',count:0};
+  before=await snapshot(loc);const plans=candidates(before.strokes,library,hint);if(!plans.length||cancel())return {status:'skipped',count:0};
+  // Closed-file writes use an isolated staging copy. The SDK is never allowed to mutate the original closed note directly.
+  const removed=plans.flatMap(p=>p.sourceIndices),paths=plans.flatMap(p=>p.paths);
+  if(!active){
+   const stage=await DashboardNative.prepareSymbolStage(loc.path,stamp);if(!stage?.token||!stage?.path)return {status:'skipped',count:0};
+   backup=stage.token;
+   const staged={path:stage.path,page:loc.page};
+   let copy:Awaited<ReturnType<typeof snapshot>>|undefined;
+   let checked:Awaited<ReturnType<typeof snapshot>>|undefined;
+   try{
+    copy=await snapshot(staged);if(copy.strokes.length!==before.strokes.length||copy.strokes.some((s,i)=>s.elementIndex!==before!.strokes[i].elementIndex||strokeSignature(s)!==strokeSignature(before!.strokes[i])))throw Error('Staging copy differs');
+    const revs=await readSymbolPageRevs(loc.path);if(!revs||cancel())throw Error('Notebook revisions unavailable');
+    for(const p of plans)for(const path of p.paths)await makeStroke(path,loc.page,p.thickness,created);
+    if(cancel()||(await context()).path===loc.path||await DashboardNative.symbolFileStamp(loc.path)!==stamp)throw Error('Notebook changed');
+    // Insert first, then remove the verified original indices on the disposable copy.
+    if(unwrap(await PluginFileAPI.insertElements(stage.path,loc.page,created))!==true)throw Error('Staging insert refused');
+    const mid=await snapshot(staged);
+    try{if(!exactUnchanged(copy.strokes,mid.strokes,[],paths)||removed.some(i=>!mid.strokes.some(s=>s.elementIndex===i&&strokeSignature(s)===strokeSignature(copy!.strokes.find(s=>s.elementIndex===i)!))))throw Error('Staging insert not verified');}
+    finally{await release(mid.elements);}
+    if(unwrap(await PluginFileAPI.deleteElements(stage.path,loc.page,removed))!==true)throw Error('Staging delete refused');
+    checked=await snapshot(staged);if(!exactUnchanged(copy.strokes,checked.strokes,removed,paths))throw Error('Staging replacement not verified');
+    const other=await DashboardNative.verifySymbolStagePages(stage.token,loc.page);if(other!==true)throw Error('Unrelated notebook pages could not be verified');
+    if(cancel()||(await context()).path===loc.path||await DashboardNative.symbolFileStamp(loc.path)!==stamp||await noteStableFileId(loc.path)!==fileId||await pageIdAt(loc.path,loc.page)!==pageId)throw Error('Notebook changed');
+    attempted=true;
+    if(await DashboardNative.commitSymbolStage(stage.token,stamp)!==true)throw Error('Staging commit not confirmed');
+    return {status:'converted',count:plans.length,backup};
+   }finally{if(copy)await release(copy.elements);if(checked)await release(checked.elements);if(!attempted)await DashboardNative.discardSymbolStage(stage.token).catch(()=>{});}
+  }
+  // Open-file atomic batch. Retain a private full-file recovery copy before a single mutation.
+  for(const p of plans)for(const path of p.paths)await makeStroke(path,loc.page,p.thickness,created);
+  if(cancel()||!same(await context(),loc)||await DashboardNative.symbolFileStamp(loc.path)!==stamp)return {status:'skipped',count:0};
+  backup=await DashboardNative.backupSymbolNotebook(loc.path,stamp);if(typeof backup!=='string'||!backup)return {status:'skipped',count:0};
+  if(cancel()||!same(await context(),loc)||await DashboardNative.symbolFileStamp(loc.path)!==stamp||await pageIdAt(loc.path,loc.page)!==pageId)return {status:'skipped',count:0,backup};
+  attempted=true;
+  if(unwrap(await PluginCommAPI.batchUpdatePageElements(removed,created,loc.page,0))!==true)throw Error('Batch replacement refused');
+  // Read the saved note and verify all nonselected ink plus all inserted paths.
+  after=await snapshot(loc);if(!exactUnchanged(before.strokes,after.strokes,removed,paths)||await noteStableFileId(loc.path)!==fileId||await pageIdAt(loc.path,loc.page)!==pageId)throw Error('Replacement could not be verified');
+  if(await DashboardNative.markSymbolBackupVerified(backup)!==true)throw Error('Recovery state unavailable');
+  return {status:'converted',count:plans.length,backup};
+ }catch{return {status:attempted?'recovery':'skipped',count:0,backup};}
+ finally{if(before)await release(before.elements);if(after)await release(after.elements);await release(created);locked=false;}
+}
