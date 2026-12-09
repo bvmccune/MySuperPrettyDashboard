@@ -246,3 +246,22 @@ export async function noteStableFileId(path: string): Promise<string> {
   if (!id || id.length > 256 || /[\u0000-\u001f<>]/.test(id)) throw new Error('The notebook identity cannot be read right now.');
   return id;
 }
+
+/** Content hashes for symbol indexing; length-only revisions can miss equal-sized edits.
+ * Hash the saved stroke block natively, never transfer its raw contents to JS. */
+export async function readSymbolPageRevs(path:string):Promise<{page:number;rev:string}[]|null>{
+ const fp=await readFooterPages(path);if(!fp)return null;
+ const out:{page:number;rev:string}[]=[];
+ for(const p of fp.pages){
+  const block=await readBlock(path,p.addr,fp.size);if(!block)return null;
+  const id=pageIdFromBlock(block);if(!id)return null;
+  const m=/<TOTALPATH:(\d+)>/.exec(block);
+  if(!m)return null;
+  const addr=Number(m[1]);if(!Number.isSafeInteger(addr)||addr<0)return null;
+  const hash=addr===0?'empty':await DashboardNative.hashSymbolStrokeBlock(path,addr,fp.size);
+  if(typeof hash!=='string'||!hash)return null;
+  out.push({page:p.page,rev:id+':'+hash});
+ }
+ if(new Set(out.map(x=>x.rev.split(':')[0])).size!==out.length)return null;
+ return out;
+}

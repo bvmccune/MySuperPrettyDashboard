@@ -61,3 +61,16 @@ test('recognizes real boxed X ink within a task enclosure for search and reconci
  const {regionSignature}=require('../src/symbols/task-transaction');
  assert.equal(regionSignature(page,first),regionSignature(strokes,second));
 });
+
+test('page hash cache reuses moved and unchanged pages and rereads equal-length edits',async()=>{
+ const {refreshPages}=require('../src/symbols/page-cache');let reads=[];
+ const read=async p=>{reads.push(p.rev);return p.rev==='a:1'?['boxed-x']:[];};
+ const a=await refreshPages({revs:[{page:0,rev:'a:1'},{page:1,rev:'b:1'}],read});
+ reads=[];const b=await refreshPages({revs:[{page:0,rev:'b:1'},{page:1,rev:'a:1'},{page:2,rev:'c:1'}],previous:a.rows,read});
+ assert.deepEqual(reads,['c:1']);assert.equal(b.reused,2);assert.deepEqual(b.rows[1].ids,['boxed-x']);
+ reads=[];await refreshPages({revs:[{page:0,rev:'b:2'}],previous:b.rows,read});assert.deepEqual(reads,['b:2']);
+});
+test('page refresh cancellation rejects partial cache',async()=>{
+ const {refreshPages}=require('../src/symbols/page-cache');let stopped=false;
+ await assert.rejects(refreshPages({revs:[{page:0,rev:'a:1'}],read:async()=>{stopped=true;return [];},cancel:()=>stopped}));
+});

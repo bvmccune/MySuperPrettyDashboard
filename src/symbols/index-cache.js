@@ -7,7 +7,7 @@ async function refresh({files,signature,previous={},read,stamp,cancel=()=>false,
   try{const a=await stamp(f.path);if(!a)throw Error('Unreadable file');let rows;
    const old=Object.prototype.hasOwnProperty.call(previous,f.path)?previous[f.path]:null;
    if(old&&old.stamp===a&&Array.isArray(old.rows)&&old.rows.every(r=>Number.isInteger(r.page)&&r.page>=0&&Array.isArray(r.ids)&&r.ids.every(id=>typeof id==='string'))){rows=old.rows;reused++;}
-   else {rows=await read(f);if(cancel())break;if(await stamp(f.path)!==a)throw Error('File changed');}
+   else {rows=await read(f,old?.rows??[]);if(cancel())break;if(await stamp(f.path)!==a)throw Error('File changed');}
    next[f.path]={stamp:a,rows};for(const row of rows)hits.push({path:f.path,mtime:f.mtime,...row});
   }catch{failed++;}
   done++;progress(done,files.length);

@@ -78,6 +78,39 @@ public class DashboardNativeModule extends ReactContextBaseJavaModule {
             if (ok) promise.resolve(true); else promise.reject("SYMBOL_INDEX", "Cannot save symbol index");
         } catch (Exception e) { promise.reject("SYMBOL_INDEX", "Cannot save symbol index"); }
     }
+    /** Hash a saved note stroke block without loading its contents into JavaScript. */
+    @ReactMethod
+    public void hashSymbolStrokeBlock(String path, double offset, double expectedSize, Promise promise) {
+        try {
+            File f = new File(path).getCanonicalFile();
+            String root = Environment.getExternalStorageDirectory().getCanonicalPath();
+            String actual = f.getPath();
+            if (!(actual.startsWith(root + "/Note/") || actual.startsWith(root + "/Document/")) ||
+                !actual.toLowerCase(java.util.Locale.ROOT).endsWith(".note") || !f.isFile() || !f.canRead() ||
+                offset != (long) offset || expectedSize != (long) expectedSize) { promise.resolve(null); return; }
+            long modified = f.lastModified();
+            try (java.io.RandomAccessFile raf = new java.io.RandomAccessFile(f, "r")) {
+                long size = raf.length(), off = (long) offset;
+                if (size != (long) expectedSize || off <= 0 || off > size - 4) { promise.resolve(null); return; }
+                raf.seek(off);
+                long len = Integer.toUnsignedLong(Integer.reverseBytes(raf.readInt()));
+                if (len > 64L * 1024 * 1024 || len > size - off - 4) { promise.resolve(null); return; }
+                java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+                byte[] buf = new byte[32768];
+                for (long left = len; left > 0;) {
+                    int count = (int) Math.min(buf.length, left);
+                    raf.readFully(buf, 0, count);
+                    digest.update(buf, 0, count);
+                    left -= count;
+                }
+                if (raf.length() != size || f.lastModified() != modified) { promise.resolve(null); return; }
+                StringBuilder out = new StringBuilder(64);
+                for (byte value : digest.digest()) out.append(String.format(java.util.Locale.ROOT, "%02x", value & 0xff));
+                promise.resolve(out.toString());
+            }
+        } catch (Exception ignored) { promise.resolve(null); }
+    }
+
     @ReactMethod
     public void symbolFileStamp(String path, Promise promise) {
         try {
