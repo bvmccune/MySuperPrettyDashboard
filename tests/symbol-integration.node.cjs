@@ -74,3 +74,13 @@ test('page refresh cancellation rejects partial cache',async()=>{
  const {refreshPages}=require('../src/symbols/page-cache');let stopped=false;
  await assert.rejects(refreshPages({revs:[{page:0,rev:'a:1'}],read:async()=>{stopped=true;return [];},cancel:()=>stopped}));
 });
+
+test('retraining preserves stable symbol ID, keyword, task route and independent live setting',async()=>{
+ const {createStore}=require('../src/symbols/private-library');let disk=null;
+ const store=createStore({read:async()=>disk,write:async v=>{disk=v;}});
+ await store.init();await store.setOptions('boxed-x',{name:'Synthetic',registerKeyword:false,searchable:true,live:false,route:'synthetic-list'});
+ const example=[{points:[{x:0,y:0},{x:80,y:0},{x:80,y:80},{x:0,y:80},{x:0,y:0}]},{points:[{x:10,y:10},{x:70,y:70}]},{points:[{x:70,y:10},{x:10,y:70}]}];
+ await store.retrain('boxed-x',example);
+ const restored=createStore({read:async()=>disk,write:async()=>{}});await restored.init();
+ const item=restored.list().find(s=>s.id==='boxed-x');assert.equal(item.keyword,'SS0001');assert.equal(item.name,'Synthetic');assert.equal(item.live,false);assert.equal(item.searchable,true);assert.equal(item.registerKeyword,false);assert.equal(restored.routes()['boxed-x'],'synthetic-list');assert.equal(item.example.length,3);
+});
