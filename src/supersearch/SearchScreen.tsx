@@ -10,9 +10,12 @@
 import {SearchMode,SearchModeSelector,rememberSearchMode} from './SearchMode';
 import {approvedIcon,ApprovedIcon} from '../approvedIcons';
 import {renderPagePreview,Preview} from '../prettyPagePreview';
+import {SymbolIcon,SymbolDefinition} from './SymbolTeacher';
+import {cachedSymbolHits} from '../symbols/historical-search';
+import {scanKeywords,KeywordHit} from '../scanner';
 import {SymbolPanel} from './SymbolPanel';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
-import {Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions} from 'react-native';
+import {Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, Modal} from 'react-native';
 import {PluginManager, PluginNoteAPI} from 'sn-plugin-lib';
 import {PrettyScreenHeader,PrettyNavArrow} from '../PrettyScreen';
 import {dashboardFont} from '../prettyDesign';
@@ -480,6 +483,9 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
   const generation=useRef(0);
   const [granted,setGranted]=useState(false);
   const [resultPage,setResultPage]=useState(0);
+  const [symbolDefs,setSymbolDefs]=useState<SymbolDefinition[]>([]),[symbolId,setSymbolId]=useState(''),[symbolMenu,setSymbolMenu]=useState(false),[symbolHits,setSymbolHits]=useState<KeywordHit[]>([]),[symbolSearched,setSymbolSearched]=useState(false),[symbolBusy,setSymbolBusy]=useState(false);
+  const symbolGeneration=useRef(0);
+  const symbolRuntime=require('../symbols/runtime');
   const [viewMode,setViewMode]=useState<'list'|'grid'>('list');
   const [jump,setJump]=useState(false),[jumpText,setJumpText]=useState('');
   const {width}=useWindowDimensions();
@@ -586,7 +592,10 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(()=>{if(granted&&active&&mode!=='symbols')void refresh();},[granted,active,mode]);
-  const changeMode=(m:SearchMode)=>{generation.current++;modeRef.current=m;setMode(m);rememberSearchMode(m);props.onModeChange?.(m);setActive(null);setQuery('');setError('');setResultPage(0);if(m==='dates')setPage('dates');};
+  useEffect(()=>{let live=true;if(mode==='symbols'&&page==='search'){void symbolRuntime.list().then((defs:SymbolDefinition[])=>{if(live)setSymbolDefs(defs.filter(d=>d.searchable!==false));}).catch(()=>{if(live)setError('Private symbol library unavailable.');});}return()=>{live=false;};},[mode,page]);
+  const chooseSymbol=(id:string)=>{symbolGeneration.current++;setSymbolId(id);setSymbolMenu(false);setSymbolHits([]);setSymbolSearched(false);setSymbolBusy(false);setResultPage(0);};
+  async function runSymbolSearch(){const def=symbolDefs.find(d=>d.id===symbolId);if(!def||symbolBusy)return;const gen=++symbolGeneration.current;setSymbolBusy(true);setSymbolSearched(true);setError('');setSymbolHits([]);setResultPage(0);try{const cached=await cachedSymbolHits();let hits=cached;if(def.registerKeyword!==false){const native=await scanKeywords(['/storage/emulated/0/Note','/storage/emulated/0/Document'],false);hits=[...hits,...native.hits];}if(alive.current&&gen===symbolGeneration.current){const unique=new Map<string,KeywordHit>();for(const hit of hits)if(hit.keyword===def.keyword)unique.set(JSON.stringify([hit.file,hit.page]),hit);setSymbolHits([...unique.values()].sort((a,b)=>b.mtime-a.mtime||a.file.localeCompare(b.file)||a.page-b.page));}}catch{if(alive.current&&gen===symbolGeneration.current)setError('Symbol search could not be completed.');}finally{if(alive.current&&gen===symbolGeneration.current)setSymbolBusy(false);}}
+  const changeMode=(m:SearchMode)=>{symbolGeneration.current++;setSymbolBusy(false);setSymbolSearched(false);setSymbolHits([]);generation.current++;modeRef.current=m;setMode(m);rememberSearchMode(m);props.onModeChange?.(m);setActive(null);setQuery('');setError('');setResultPage(0);if(m==='dates')setPage('dates');};
   // The results follow the index (it grows while reading) and the options, without losing the chosen chip.
   const res = useMemo(
     () => (index && active && mode!=='symbols' ? search(index, active.q, {mode,when: active.when, settings, headings: heads, scope: active.scope, starred: active.starred}) : null),
@@ -634,7 +643,9 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
     else props.openFolder(parentOf(path));
   };
 
-  const rows=useMemo(()=>unifiedResults(res,filter,index),[res,filter,index]);
+  const selectedSymbol=symbolDefs.find(d=>d.id===symbolId);
+  const rows=useMemo(()=>mode==='symbols'?symbolHits.filter(h=>!scope||h.file===scope||h.file.startsWith(scope+'/')).map(h=>({key:'symbol:'+h.file+':'+h.page,path:h.file,page:h.page,name:h.file.split('/').pop()??h.file,body:selectedSymbol?.name??selectedSymbol?.keyword??'',icon:'A01' as ApprovedIcon,mtime:h.mtime} as UnifiedResult)):unifiedResults(res,filter,index),[res,filter,index,mode,symbolHits,scope,selectedSymbol]);
+  const showingResults=mode==='symbols'?symbolSearched:!!res;
   const perPage=viewMode==='grid'?6:8,totalPages=Math.max(1,Math.ceil(rows.length/perPage)),shown=Math.min(resultPage,totalPages-1);
   const visible=rows.slice(shown*perPage,(shown+1)*perPage);
   if (inkAsk)
@@ -693,23 +704,25 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
     <PrettyScreenHeader title="Search" left={{label:'Close',icon:'B57',onPress:props.onBack??props.onClose}} right={{label:'Settings',icon:'B17',onPress:()=>setPage(mode==='symbols'?'symbols':'settings')}}/>
     <View style={{flexDirection:'row',alignItems:'center',borderBottomWidth:1,borderColor:INK,minHeight:52}}>
       <SearchModeSelector mode={mode} onChange={changeMode}/>
-      {mode==='symbols'?<Text style={[st.rowName,{flex:1,paddingLeft:12}]}>Select a symbol below</Text>:<TextInput value={query} onChangeText={setQuery} onSubmitEditing={()=>go(query)} placeholder={mode==='dates'?'Choose a date':'Search'} placeholderTextColor="#777" returnKeyType="search" autoCorrect={false} autoCapitalize="none" style={{flex:1,minWidth:0,fontFamily:dashboardFont(500),fontSize:21,color:INK,paddingHorizontal:12}}/>}
+      {mode==='symbols'?<Pressable accessibilityLabel="Choose symbol" onPress={()=>setSymbolMenu(true)} style={{flex:1,flexDirection:'row',alignItems:'center',gap:8,paddingLeft:8}}>{selectedSymbol&&<SymbolIcon symbol={selectedSymbol}/>}<Text style={[st.rowName,{flex:1}]}>{selectedSymbol?.name??'Select symbol'}</Text><Image source={approvedIcon('B27')} style={{width:20,height:20}}/></Pressable>:<TextInput value={query} onChangeText={setQuery} onSubmitEditing={()=>go(query)} placeholder={mode==='dates'?'Choose a date':'Search'} placeholderTextColor="#777" returnKeyType="search" autoCorrect={false} autoCapitalize="none" style={{flex:1,minWidth:0,fontFamily:dashboardFont(500),fontSize:21,color:INK,paddingHorizontal:12}}/>}
       {!!query&&action('B56','Clear search',()=>go(''))}
-      {mode!=='symbols'&&action('B16','Search',()=>mode==='dates'&&!query?setPage('dates'):go(query),true)}
+      {action('B16','Search',()=>mode==='symbols'?void runSymbolSearch():mode==='dates'&&!query?setPage('dates'):go(query),true)}
+      {symbolMenu&&<Modal transparent visible animationType="none" onRequestClose={()=>setSymbolMenu(false)}><View style={{flex:1}}><Pressable style={{position:'absolute',top:0,bottom:0,left:0,right:0}} onPress={()=>setSymbolMenu(false)}/><View style={{position:'absolute',top:108,left:210,right:48,maxHeight:'70%',backgroundColor:'#fff',borderWidth:1}}><ScrollView>{symbolDefs.map(d=><View key={d.id}><Pressable onPress={()=>chooseSymbol(d.id)} delayLongPress={200} onLongPress={()=>{setSymbolMenu(false);setPage('symbols');}} style={{flexDirection:'row',alignItems:'center',padding:8,gap:8}}><SymbolIcon symbol={d}/><Text style={[st.rowName,{flex:1}]}>{d.name??d.keyword}</Text>{d.id===symbolId&&<Image source={approvedIcon('B63')} style={{width:24,height:24}}/>}</Pressable><DottedRule/></View>)}{!symbolDefs.length&&<Text style={{padding:12,color:INK}}>No searchable symbols.</Text>}</ScrollView></View></View></Modal>}
     </View>
     <View style={{flexDirection:'row',alignItems:'center',borderBottomWidth:1,borderColor:LINE,paddingLeft:14,minHeight:48}}>
-      <Text style={[st.rowPath,{flex:1}]}>{counts?pl(rows.length,'result'):[whenLabel(when),settings.sort==='best'?'Best match':'Newest first',scope?'Folder selected':''].filter(Boolean).join(' · ')}</Text>
-      {mode==='symbols'?action('B17','Manage symbols',()=>setPage('symbols')):<>{action('B35','Filter / Sort',()=>setPage('filters'))}{action('B36','List view',()=>{setViewMode('list');setResultPage(0);},viewMode==='list')}{action('B38','Page previews',()=>{setViewMode('grid');setResultPage(0);},viewMode==='grid')}</>}
+      <Text style={[st.rowPath,{flex:1}]}>{showingResults?pl(rows.length,'result'):[whenLabel(when),settings.sort==='best'?'Best match':'Newest first',scope?'Folder selected':''].filter(Boolean).join(' · ')}</Text>
+      {<>{mode==='symbols'?action('B17','Manage symbols',()=>setPage('symbols')):action('B35','Filter / Sort',()=>setPage('filters'))}{action('B36','List view',()=>{setViewMode('list');setResultPage(0);},viewMode==='list')}{action('B38','Page previews',()=>{setViewMode('grid');setResultPage(0);},viewMode==='grid')}</>}
     </View>
     <ScrollView contentContainerStyle={{padding:18,paddingBottom:30}} keyboardShouldPersistTaps="handled">
-      {mode==='symbols'?<SymbolPanel openFile={props.openFile}/>:<>
+      {<>
       {!!error&&<Text style={st.p}>{error}</Text>}
       {!allowed&&<Text style={st.p}>File read permission required.</Text>}
       {progress&&<Text style={st.small}>{progress.what}… {progress.done} / {progress.total}</Text>}
-      {res?<>{res.range&&<Text style={st.h2}>{shortDay(res.range.from)} – {shortDay(res.range.to)}</Text>}{!counts?.[filter]&&!progress&&<Text style={st.p}>No matching results.</Text>}{viewMode==='grid'?<View style={{flexDirection:'row',flexWrap:'wrap'}}>{visible.map(row=><SearchPreview key={row.key} row={row} width={Math.floor((width-36)/3)} onOpen={()=>open(row.path,row.page)}/>)}</View>:visible.map(row=><View key={row.key}><Pressable onPress={()=>open(row.path,row.page)} style={{minHeight:68,paddingVertical:9,flexDirection:'row',alignItems:'center'}}><Image source={approvedIcon(row.icon)} style={{width:26,height:26,marginRight:12}} resizeMode="contain"/><View style={{flex:1,minWidth:0}}><Text style={st.noteName} numberOfLines={1}>{row.name}</Text>{row.pageHit?<Snip segs={snippet(row.body,res.match,res.dayWords)}/>:<Text style={st.rowPath} numberOfLines={2}>{row.body}</Text>}</View>{row.page>0&&<Text style={st.pageNo}>Page {row.page}</Text>}</Pressable>{row.page===-1&&<Pressable onPress={()=>searchIn(row.path)}><Text style={st.small}>Search in folder</Text></Pressable>}<DottedRule/></View>)}</>:settings.recent.length>0&&<><Label left="Recent searches"/>{settings.recent.map(q=><Pressable key={q} onPress={()=>go(q)} style={st.row}><Image source={approvedIcon('B07')} style={{width:22,height:22,marginRight:12}}/><Text style={st.rowName}>{q}</Text></Pressable>)}</>}
+      {symbolBusy&&<Text style={st.small}>Reading symbol index…</Text>}
+      {showingResults?<>{res?.range&&<Text style={st.h2}>{shortDay(res.range.from)} – {shortDay(res.range.to)}</Text>}{!rows.length&&!progress&&!symbolBusy&&<Text style={st.p}>No matching results.</Text>}{viewMode==='grid'?<View style={{flexDirection:'row',flexWrap:'wrap'}}>{visible.map(row=><SearchPreview key={row.key} row={row} width={Math.floor((width-36)/3)} onOpen={()=>open(row.path,row.page)}/>)}</View>:visible.map(row=><View key={row.key}><Pressable onPress={()=>open(row.path,row.page)} style={{minHeight:68,paddingVertical:9,flexDirection:'row',alignItems:'center'}}>{mode==='symbols'&&selectedSymbol?<SymbolIcon symbol={selectedSymbol}/>:<Image source={approvedIcon(row.icon)} style={{width:26,height:26,marginRight:12}} resizeMode="contain"/>}<View style={{flex:1,minWidth:0}}><Text style={st.noteName} numberOfLines={1}>{row.name}</Text>{row.pageHit&&res?<Snip segs={snippet(row.body,res.match,res.dayWords)}/>:<Text style={st.rowPath} numberOfLines={2}>{row.body}</Text>}</View>{row.page>0&&<Text style={st.pageNo}>Page {row.page}</Text>}</Pressable>{row.page===-1&&<Pressable onPress={()=>searchIn(row.path)}><Text style={st.small}>Search in folder</Text></Pressable>}<DottedRule/></View>)}</>:mode!=='symbols'&&settings.recent.length>0&&<><Label left="Recent searches"/>{settings.recent.map(q=><Pressable key={q} onPress={()=>go(q)} style={st.row}><Image source={approvedIcon('B07')} style={{width:22,height:22,marginRight:12}}/><Text style={st.rowName}>{q}</Text></Pressable>)}</>}
       </>}
     </ScrollView>
-    {res&&rows.length>0&&<View style={{borderTopWidth:1,borderColor:INK,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:14,paddingVertical:8}}><PrettyNavArrow label="First page" edge disabled={shown===0} onPress={()=>setResultPage(0)}/><PrettyNavArrow label="Previous page" disabled={shown===0} onPress={()=>setResultPage(shown-1)}/>{jump?<><TextInput value={jumpText} onChangeText={setJumpText} keyboardType="number-pad" style={{borderWidth:1,minWidth:60,color:INK}}/><Pressable onPress={()=>{const n=Number(jumpText);if(Number.isInteger(n)&&n>=1&&n<=totalPages)setResultPage(n-1);setJump(false);}}><Text style={st.rowName}>Go</Text></Pressable></>:<Pressable accessibilityLabel="Go to results page" onPress={()=>{setJumpText(String(shown+1));setJump(true);}}><Text style={[st.rowName,{textDecorationLine:'underline'}]}>{shown+1} / {totalPages}</Text></Pressable>}<PrettyNavArrow label="Next page" forward disabled={shown+1>=totalPages} onPress={()=>setResultPage(shown+1)}/><PrettyNavArrow label="Last page" edge forward disabled={shown+1>=totalPages} onPress={()=>setResultPage(totalPages-1)}/></View>}
+    {showingResults&&rows.length>0&&<View style={{borderTopWidth:1,borderColor:INK,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:14,paddingVertical:8}}><PrettyNavArrow label="First page" edge disabled={shown===0} onPress={()=>setResultPage(0)}/><PrettyNavArrow label="Previous page" disabled={shown===0} onPress={()=>setResultPage(shown-1)}/>{jump?<><TextInput value={jumpText} onChangeText={setJumpText} keyboardType="number-pad" style={{borderWidth:1,minWidth:60,color:INK}}/><Pressable onPress={()=>{const n=Number(jumpText);if(Number.isInteger(n)&&n>=1&&n<=totalPages)setResultPage(n-1);setJump(false);}}><Text style={st.rowName}>Go</Text></Pressable></>:<Pressable accessibilityLabel="Go to results page" onPress={()=>{setJumpText(String(shown+1));setJump(true);}}><Text style={[st.rowName,{textDecorationLine:'underline'}]}>{shown+1} / {totalPages}</Text></Pressable>}<PrettyNavArrow label="Next page" forward disabled={shown+1>=totalPages} onPress={()=>setResultPage(shown+1)}/><PrettyNavArrow label="Last page" edge forward disabled={shown+1>=totalPages} onPress={()=>setResultPage(totalPages-1)}/></View>}
   </View>;
 }
 
