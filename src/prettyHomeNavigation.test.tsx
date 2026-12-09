@@ -149,7 +149,7 @@ it('waits for saved shortcuts before opening an editor that could replace them',
   await act(async()=>{touch('Add Quick access shortcut').props.onPress();});
   expect(app!.root.findByType('Modal' as any).props.visible).toBe(false);
   await act(async()=>{finishPrefs({...DEFAULT_PRETTY,quick:[{kind:'folder',path:'/storage/emulated/0/Note/Saved',label:'Saved folder',icon:'files'}]});});
-  await act(async()=>{touch('Reorder Quick access').props.onPress();});
+  await act(async()=>{touch('Edit Quick access').props.onPress();});
   expect(touch('Select shortcut 1: Saved folder')).toBeTruthy();
 });
 
@@ -277,14 +277,14 @@ it('distinguishes true overlaps from exact back-to-back boundaries',()=>{
   expect(rail.merged).toHaveLength(1);
 });
 
-it('routes completion and long press editing to the real-task write bridge',async()=>{
+it('routes completion and tap editing to the real-task write bridge',async()=>{
   const task={id:'abc',title:'Test task',due:null,detail:'',listId:'one'};
   const read=readNativeSupernoteTasks as jest.Mock;
   read.mockResolvedValue({tasks:[task],truncated:false});
   load.mockResolvedValue(DEFAULT_PRETTY);
   await act(async()=>{app=create(<PrettyHome config={null} nonce={0} onSettings={()=>{}}/>);});
   const touch=(label:string)=>app!.root.findAllByType('TouchableOpacity' as any).find(n=>n.props.accessibilityLabel===label)!;
-  await act(async()=>{touch('Open task Test task; long press to edit').props.onLongPress();});
+  await act(async()=>{touch('Edit task Test task').props.onPress();});
   const input=app!.root.findAllByType('TextInput' as any).find(n=>n.props.accessibilityLabel!=='Search query')!;
   await act(async()=>{input.props.onChangeText('Changed task');});
   await act(async()=>{await touch('Save').props.onPress();});
@@ -362,7 +362,7 @@ it('edits a real task due date through the calendar picker, saving only after ta
   load.mockResolvedValue(DEFAULT_PRETTY);
   await act(async()=>{app=create(<PrettyHome config={null} nonce={0} onSettings={()=>{}}/>);});
   const touch=(label:string)=>app!.root.findAllByType('TouchableOpacity' as any).find(n=>n.props.accessibilityLabel===label)!;
-  await act(async()=>{touch('Open task Date test; long press to edit').props.onLongPress();});
+  await act(async()=>{touch('Edit task Date test').props.onPress();});
   await act(async()=>{touch('Choose due date').props.onPress();});
   await act(async()=>{touch('2026-11-25').props.onPress();});
   await act(async()=>{touch('Save').props.onPress();});
@@ -430,6 +430,9 @@ it('separates add, edit and reorder shortcut interactions',async()=>{
   await act(async()=>{app=create(<PrettyHome config={null} nonce={0} onSettings={()=>{}}/>);});
   const touch=(label:string)=>app!.root.findAllByType('TouchableOpacity' as any).find(n=>n.props.accessibilityLabel===label)!;
   const hasText=(value:string)=>app!.root.findAllByType('Text' as any).some(n=>n.props.children===value);
+  expect(touch('Add Quick access shortcut').props.onLongPress).toBeUndefined();
+  expect(touch('Quick access: Example').props.delayLongPress).toBe(200);
+  expect(touch('View all Quick access')).toBeTruthy();
   await act(async()=>{touch('Add Quick access shortcut').props.onPress();});
   expect(hasText('Add shortcut')).toBe(true);
   await act(async()=>{touch('Choose Notebook').props.onPress();});
@@ -441,8 +444,8 @@ it('separates add, edit and reorder shortcut interactions',async()=>{
   expect(hasText('Edit shortcut')).toBe(true);
   expect(touch('Filled star')).toBeTruthy();
   await act(async()=>{touch('Cancel').props.onPress();});
-  await act(async()=>{touch('Reorder Quick access').props.onPress();});
-  expect(hasText('Reorder quick access')).toBe(true);
+  await act(async()=>{touch('Edit Quick access').props.onPress();});
+  expect(hasText('Manage quick access')).toBe(true);
   expect(app!.root.findAllByType('TextInput' as any).filter(n=>n.props.accessibilityLabel!=='Search query')).toHaveLength(0);
 });
 
@@ -467,7 +470,7 @@ it('does not redirect a task with an unresolved notebook link to native To-do',a
   await act(async()=>{app=create(<PrettyHome config={null} nonce={0} onSettings={()=>{}}/>);});
   const touch=(label:string)=>app!.root.findAllByType('TouchableOpacity' as any).find(n=>n.props.accessibilityLabel===label)!;
   expect(touch('Open linked note for Plain fixture')).toBeUndefined();
-  expect(touch('Open task Linked fixture; long press to edit').props.onPress).toBeUndefined();
+  expect(touch('Edit task Linked fixture').props.onPress).toBeDefined();
   (launchApp as jest.Mock).mockClear();
   await act(async()=>{await touch('Open linked note for Linked fixture').props.onPress();});
   expect(launchApp).not.toHaveBeenCalled();
@@ -490,7 +493,7 @@ it('shows the linked notebook icon and sends its resolved page and stable ID to 
     await act(async()=>{app=create(<PrettyHome config={null} nonce={0} onSettings={()=>{}}/>);});
     const touch=(label:string)=>app!.root.findAllByType('TouchableOpacity' as any).find(n=>n.props.accessibilityLabel===label)!;
     expect(touch('Open linked note for Unlinked fixture')).toBeUndefined();
-    expect(touch('Open task Linked page fixture; long press to edit').props.onPress).toBeUndefined();
+    expect(touch('Edit task Linked page fixture').props.onPress).toBeDefined();
     await act(async()=>{await touch('Open linked note for Linked page fixture').props.onPress();});
     expect(resolve.mock.calls[0][0]).toEqual(link);
     expect(openVerifiedTaskPage).toHaveBeenCalledWith(target.path,4,'page-origin');
@@ -557,7 +560,8 @@ it('creates a native task from the dashboard while retaining View all',async()=>
   const buttons=()=>app!.root.findAllByType('TouchableOpacity' as any);
   const add=buttons().find(n=>n.props.accessibilityLabel==='Create new task')!;
   expect(add).toBeTruthy();
-  expect(buttons().find(n=>n.props.accessibilityLabel==='View all To-do')).toBeTruthy();
+  const viewAll=buttons().find(n=>n.props.accessibilityLabel==='View all To-do')!;
+  expect(viewAll).toBeTruthy();expect(buttons().indexOf(viewAll)).toBeLessThan(buttons().indexOf(add));
   await act(async()=>{add.props.onPress();});
   const input=app!.root.findAllByType('TextInput' as any).find(n=>n.props.accessibilityLabel==='New task name')!;
   expect(input).toBeTruthy();
@@ -566,4 +570,18 @@ it('creates a native task from the dashboard while retaining View all',async()=>
   expect(save.props.disabled).toBe(false);
   await act(async()=>{save.props.onPress();});
   expect(createNativeTodo).toHaveBeenCalledWith({title:'Example task',due:null,listId:'test-list'});
+});
+
+it('opens the due-date picker directly and commits the chosen date once',async()=>{
+  const read=readNativeSupernoteTasks as jest.Mock;
+  read.mockResolvedValue({tasks:[{id:'direct-date',title:'Date fixture',due:'2026-11-24',detail:'',listId:'one'}],truncated:false});
+  load.mockResolvedValue(DEFAULT_PRETTY);
+  await act(async()=>{app=create(<PrettyHome config={null} nonce={0} onSettings={()=>{}}/>);});
+  const touch=(label:string)=>app!.root.findAllByType('TouchableOpacity' as any).find(n=>n.props.accessibilityLabel===label)!;
+  expect(touch('Edit task Date fixture').props.onLongPress).toBeUndefined();
+  await act(async()=>{touch('Edit due date for Date fixture').props.onPress();});
+  await act(async()=>{touch('2026-11-25').props.onPress();});
+  await act(async()=>{touch('Save').props.onPress();});
+  expect(updateNativeTodo).toHaveBeenCalledWith('direct-date',{due:'2026-11-25'});
+  read.mockResolvedValue({tasks:[],truncated:false});
 });
