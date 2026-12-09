@@ -1,9 +1,10 @@
-import React,{useState} from 'react';
-import {Modal,NativeModules,Text,TouchableOpacity,View} from 'react-native';
-import {PrettyScreenHeader} from '../PrettyScreen';
+import React,{useState,useRef} from 'react';
+import {Image,Modal,NativeModules,Pressable,Text,TouchableOpacity,View,useWindowDimensions} from 'react-native';
+import {approvedIcon} from '../approvedIcons';
+import {DottedRule} from '../PrettyDivider';
 import {dashboardFont} from '../prettyDesign';
 export const SEARCH_TYPES=[
- ['all','All','All'],['files','Files and folders','Files'],['handwriting','Handwriting','Ink'],['typed','Typed text','Text'],['keywords','Keywords','Key'],['symbols','Symbols','Sym'],['headings','Headings','Head'],['stars','Stars','Stars'],['dates','Dates','Date']
+ ['all','All','All','B16'],['files','Files and folders','Files','B02'],['keywords','Keywords','Key','B09'],['stars','Stars','Stars','B05'],['handwriting','Handwriting','Ink','B51'],['typed','Typed text','Text','B24'],['headings','Headings','Head','B45'],['symbols','Symbols','Sym','A01'],['dates','Dates','Date','B13']
 ] as const;
 export type SearchMode=typeof SEARCH_TYPES[number][0];
 export function validMode(value:unknown):SearchMode{return SEARCH_TYPES.some(row=>row[0]===value)?value as SearchMode:'all';}
@@ -16,8 +17,13 @@ export function rememberSearchMode(mode:SearchMode):void{
  tail=tail.catch(()=>{}).then(async()=>{const n=NativeModules.SuperSearchNative;if(n)await n.writeText((await n.dataDir())+'/search-mode.json',JSON.stringify(value));}).catch(()=>{});
 }
 export function SearchModeSelector({mode,onChange,compact=false,scale=1}:{mode:SearchMode;onChange:(m:SearchMode)=>void;compact?:boolean;scale?:number}){
- const [open,setOpen]=useState(false);const active=SEARCH_TYPES.find(row=>row[0]===mode)??SEARCH_TYPES[0];
- return <><TouchableOpacity accessibilityRole="button" accessibilityLabel={'Search type: '+active[1]} onPress={()=>setOpen(true)} style={{width:compact?42*scale:undefined,minHeight:compact?43*scale:40,paddingHorizontal:compact?2*scale:12,alignItems:'center',justifyContent:'center',borderRightWidth:compact?1:0,borderColor:'#aaa'}}>
- <Text numberOfLines={1} style={{fontFamily:dashboardFont(500),fontSize:(compact?11:18)*scale,color:'#000'}}>{compact?active[2]:active[1]}</Text><Text style={{fontFamily:dashboardFont(500),fontSize:(compact?10:12)*scale,color:'#000'}}>B27</Text></TouchableOpacity>
- {open&&<Modal visible animationType="none" onRequestClose={()=>setOpen(false)}><View style={{flex:1,backgroundColor:'#fff'}}><PrettyScreenHeader title="Search type" left={{label:'Cancel',onPress:()=>setOpen(false)}}/>{SEARCH_TYPES.map(row=><TouchableOpacity key={row[0]} accessibilityRole="button" accessibilityLabel={row[1]} accessibilityState={{selected:mode===row[0]}} onPress={()=>{rememberSearchMode(row[0]);onChange(row[0]);setOpen(false);}} style={{padding:20,borderBottomWidth:1,borderColor:'#aaa',backgroundColor:mode===row[0]?'#111':'#fff'}}><Text style={{fontFamily:dashboardFont(500),fontSize:21,color:mode===row[0]?'#fff':'#000'}}>{row[1]}</Text></TouchableOpacity>)}</View></Modal>}</>;
+ const [anchor,setAnchor]=useState<{x:number;y:number}|null>(null);
+ const ref=useRef<View>(null);const {width,height}=useWindowDimensions();
+ const active=SEARCH_TYPES.find(row=>row[0]===mode)??SEARCH_TYPES[0];
+ const icon=(id:typeof SEARCH_TYPES[number][3]|'B27'|'B28'|'B63',size:number)=><Image source={approvedIcon(id)} resizeMode="contain" style={{width:size,height:size}}/>;
+ const itemHeight=Math.min(50,Math.floor((height-30)/9)),menuWidth=Math.min(width-8,270*scale);
+ const open=()=>ref.current?.measureInWindow((x,y,w,h)=>setAnchor({x:Math.max(0,Math.min(x,width-menuWidth)),y:Math.max(0,Math.min(y+h,height-itemHeight*9-12))}));
+ return <><View ref={ref} collapsable={false}><TouchableOpacity accessibilityRole="button" accessibilityLabel={'Search type: '+active[1]} accessibilityState={{expanded:!!anchor}} onPress={open} style={{width:compact?54*scale:210*scale,minHeight:compact?43*scale:52*scale,flexDirection:compact?'column':'row',gap:compact?0:8*scale,paddingHorizontal:compact?2*scale:12*scale,alignItems:'center',justifyContent:'center',borderRightWidth:1,borderColor:'#111'}}>
+ {icon(active[3],(compact?15:24)*scale)}<Text numberOfLines={1} style={{fontFamily:dashboardFont(500),fontSize:(compact?10:17)*scale,color:'#000',flexShrink:1}}>{compact?active[2]:active[1]}</Text>{icon(anchor?'B28':'B27',(compact?10:17)*scale)}</TouchableOpacity></View>
+ {anchor&&<Modal transparent visible animationType="none" onRequestClose={()=>setAnchor(null)}><View style={{flex:1}}><Pressable accessibilityLabel="Dismiss search type menu" onPress={()=>setAnchor(null)} style={{position:'absolute',top:0,bottom:0,left:0,right:0}}/><View style={{position:'absolute',left:anchor.x,top:anchor.y,width:menuWidth,borderWidth:1,backgroundColor:'#fff'}}>{SEARCH_TYPES.map((row,i)=><View key={row[0]}><TouchableOpacity accessibilityRole="button" accessibilityLabel={row[1]} accessibilityState={{selected:mode===row[0]}} onPress={()=>{rememberSearchMode(row[0]);onChange(row[0]);setAnchor(null);}} style={{height:itemHeight,paddingHorizontal:12,flexDirection:'row',alignItems:'center',gap:12}}>{icon(row[3],24)}<Text style={{fontFamily:dashboardFont(500),fontSize:18,color:'#000',flex:1}}>{row[1]}</Text>{mode===row[0]&&icon('B63',20)}</TouchableOpacity>{i<SEARCH_TYPES.length-1&&<DottedRule/>}</View>)}</View></View></Modal>}</>;
 }
