@@ -13,6 +13,12 @@ This registry governs the approved design and permitted meaning of SmartyNote ic
 | A05 | crystal.svg | Quick Access quadrant |
 | A06 | lizard.svg | Recent notes quadrant |
 
+## Quick Access icon selection
+
+Every approved functional icon (B01–B78, including B64 and icons reserved for future functional use) is available as a user-selectable Quick Access shortcut icon, regardless of the shortcut destination or its type. This is an explicit exception to the per-icon functional usage restrictions: the selected artwork is a visual identifier only and does not change the shortcut action, trigger the icon's normal function, or authorize additional use elsewhere in the UI. Use the exact approved SVGs and stable icon IDs from the manifest. Do not add unapproved artwork or duplicate source assets.
+
+The functional-use restrictions below apply to system-assigned controls and indicators, not to user-selected Quick Access shortcut artwork. Existing whimsical artwork assignments remain unchanged.
+
 ## Functional artwork
 
 | ID | Canonical filename | Approved meaning and use / restrictions |

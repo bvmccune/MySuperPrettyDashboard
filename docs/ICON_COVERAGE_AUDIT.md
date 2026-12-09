@@ -24,3 +24,7 @@ B69 (filled star) is approved for pages containing handwritten stars, in additio
 ## Final artwork and usage ratification
 
 All 84 approved SVGs and the six outstanding usage decisions are ratified. B37 opens the full native To-do list from its quadrant; B39 opens full Recent Notes from its quadrant; B22 enters folders/destinations in addition to next navigation; B54/B55 apply to all pagination; B35 opens filtering/sorting options instead of a direct order toggle; B23 Insert adds symbols using the add-shortcut pattern (text-only Add Symbol was not approved). These decisions supersede provisional restrictions in the historical snapshot above. No further required static artwork or unresolved usage decisions are identified within the reviewed scope. This is design approval, not implementation or device-test approval. Use the registry and hash manifest for migration; preserve the public-safe rules and existing layout. Legacy assets and placeholders still require migration, cleanup and validation.
+
+## Quick Access icon picker coverage
+
+All 78 approved B-series icons are authorized for user-selected Quick Access shortcut artwork, including reserved icons and B64. The picker must not restrict the available functional icons by shortcut type or normal icon semantics. Use stable IDs and the approved manifest; preserve shortcut actions independently of the selected visual. This is a design requirement, not a claim that the existing picker has been migrated. No new artwork is required.
