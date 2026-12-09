@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "status": "approved-source-staged-build-migration-pending",
-  "approved_count": 70,
+  "approved_count": 81,
   "usage_registry": "docs/ICON_REGISTRY.md",
   "icons": [
     {
@@ -353,6 +353,61 @@
       "id": "B64",
       "file": "overlapping-events.svg",
       "git_blob_sha": "bc70b9051045e0cc853ccc22f7a56371d2ee2327"
+    },
+    {
+      "id": "B65",
+      "file": "go-to-page.svg",
+      "git_blob_sha": "2fd85a6743d10061ec0040679ffb2f098cb2afba"
+    },
+    {
+      "id": "B67",
+      "file": "wifi-disconnected.svg",
+      "git_blob_sha": "8817395a58609d8c02b4ca49ec36c6ee9951ab75"
+    },
+    {
+      "id": "B69",
+      "file": "starred.svg",
+      "git_blob_sha": "837b78be0abdc2af85b62b2c6ce43ece6b1e3b30"
+    },
+    {
+      "id": "B70",
+      "file": "document.svg",
+      "git_blob_sha": "9c2e9fbd0aa652ba54740ee4544f3db5adb386ab"
+    },
+    {
+      "id": "B71",
+      "file": "inbox.svg",
+      "git_blob_sha": "44965b123d08a8c079528b60896a68ecbcc6655a"
+    },
+    {
+      "id": "B73",
+      "file": "mystyle.svg",
+      "git_blob_sha": "f05085328000d07d9a3d42fe7aee7f184e6bf9ee"
+    },
+    {
+      "id": "B74",
+      "file": "completed.svg",
+      "git_blob_sha": "14ede88e3a22c464d3d1abe938422e4c4b5496f7"
+    },
+    {
+      "id": "B75",
+      "file": "move-to.svg",
+      "git_blob_sha": "0078f39f1b3ea47fe86c9fc556b1794ba7c314d4"
+    },
+    {
+      "id": "B76",
+      "file": "digest.svg",
+      "git_blob_sha": "62c5457604425bd78c12808e3db73baf92291fc9"
+    },
+    {
+      "id": "B77",
+      "file": "scan-text.svg",
+      "git_blob_sha": "73bdbd72375aa37018ad8b064d71ac42c07f6ebd"
+    },
+    {
+      "id": "B78",
+      "file": "manual-entry.svg",
+      "git_blob_sha": "c403bbcddb4a9692ec40378c8983dafcf5aa46ec"
     }
   ]
 }

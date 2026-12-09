@@ -12,3 +12,7 @@ Source inspected at commit `680918b634043087a263d89633935e16f981d258`. This is a
 - Non-notebook file types currently use generic representations or actual picture thumbnails. Separate PDF/EPUB/picture fallback icons are optional design decisions, not automatic new requirements. Add-symbol currently has a text label; B23 must not be used to create symbols. No new icon is required if the text control remains intentional.
 - Proposed additional native reference icons: Go To Page (boxed arrow), Recognition Language (globe); not approved for inclusion until the artwork review is completed. Export already has B32.
 - Do not commit reference screenshots or real notes/thumbnail data. Preserve all existing build assets until the reviewed collection is integrated and tested. Update allowlist and docs after each approved batch.
+
+## Batch 8–9 approved artwork update
+
+B65, B67, B69–B71 and B73–B78 are now approved sources. B67 replaces the legacy disconnected Wi-Fi drawing; B69 replaces the legacy filled Favorites star; B70 supplies distinct document art; B74 supplies the completed-task state. B65 covers direct page-number navigation. Remaining artwork and restrictions are tracked in the registry; historical gaps above describe the original inspected snapshot, not current approval status. B66, B68 and B72 are excluded from the approved asset directory and manifest pending artwork revision. No new feature is authorized merely by an artwork approval.

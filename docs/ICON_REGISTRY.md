@@ -1,6 +1,6 @@
 # Icon registry — artwork review in progress
 
-This registry governs the approved design and permitted meaning of SmartyNote icons. It does not certify that the current build contains the reviewed artwork. Artwork approval and usage approval are separate. Earlier artwork approvals are superseded by this review. There are 70 approved SVGs (6 whimsical, 63 functional controls and 1 overlapping-event indicator). Exact reviewed artwork is staged in [assets/icons](../assets/icons/); [manifest.json](../assets/icons/manifest.json) maps stable IDs to canonical filenames and verified Git blob hashes. This is the authoritative reviewed collection; legacy build assets remain transitional until migration.
+This registry governs the approved design and permitted meaning of SmartyNote icons. It does not certify that the current build contains the reviewed artwork. Artwork approval and usage approval are separate. Earlier artwork approvals are superseded by this review. There are 81 approved SVGs (6 original whimsical/repurposed designs, 74 functional controls and 1 overlapping-event indicator). Exact reviewed artwork is staged in [assets/icons](../assets/icons/); [manifest.json](../assets/icons/manifest.json) maps stable IDs to canonical filenames and verified Git blob hashes. This is the authoritative reviewed collection; legacy build assets remain transitional until migration.
 
 ## Whimsical artwork
 
@@ -67,7 +67,6 @@ This registry governs the approved design and permitted meaning of SmartyNote ic
 | B48 | more-options.svg | Contextual actions for Search, symbols and Quick Access |
 | B49 | calendar-events.svg | External read-only calendar events and schedule ONLY; NOT date search or event creation |
 | B50 | new-task.svg | Create native task, including confirmed recognized handwritten task |
-
 | B51 | handwriting.svg | Handwriting search mode, handwriting search results and handwriting input functionality |
 | B52 | left-arrow.svg | Reserved for future use; not interchangeable with paging chevrons |
 | B53 | right-arrow.svg | Reserved for future use; not interchangeable with paging chevrons |
@@ -82,17 +81,28 @@ This registry governs the approved design and permitted meaning of SmartyNote ic
 | B62 | checkmark.svg | Reserved for future use; not task completion |
 | B63 | selected-option.svg | Universal dropdown selection indicator, including search type, sort and filter |
 | B64 | overlapping-events.svg | Overlapping external calendar events on Home, seven-day schedule and event details; preserve existing geometry and placement |
+| B65 | go-to-page.svg | Navigate directly to a specified page number; open a page-number navigation dialog |
+| B67 | wifi-disconnected.svg | Home Screen disconnected Wi-Fi status; approved gray variant of B20 |
+| B69 | starred.svg | Favorited file; selected Favorites toggle; Favorites Quick Access and Favorites functionality; not handwritten-star results |
+| B70 | document.svg | Generic non-notebook documents; document search mode and results; Document Quick Access shortcuts; Document folder identification |
+| B71 | inbox.svg | Reserved for future use; no current assignment |
+| B73 | mystyle.svg | Native MyStyle folder identification and MyStyle Quick Access shortcut |
+| B74 | completed.svg | Completed tasks; Completed task list; completed task selection state |
+| B75 | move-to.svg | Move task to another task list; move file to another folder; retain for future use; distinct from B43 shortcut reordering |
+| B76 | digest.svg | Identify Supernote Digest functionality; retain for future use |
+| B77 | scan-text.svg | Identify Scan Text functionality; retain for future use |
+| B78 | manual-entry.svg | Identify manual-entry functionality; retain for future use |
 
 B64 is the sole approved non-Supernote functional icon exception (apart from the separate whimsical collection). Original TRMNL-derived geometry: diameter 12, overlap 2, container 23 x 13 reference units; retain existing dynamic implementation or equivalent rendering with the same proportions. B58–B61 follow approved control illustrations, not independently verified native references. Checked selection artwork has transparent cutouts. B35 is the filter/sort menu control; separate sort-direction artwork remains undecided. B22 folder navigation is not approved.
 
 ## Remaining review
 
-Remaining priority gaps: native file Favorites, starred page, disconnected Wi-Fi, non-notebook file/document, completed task (only needed for a visible completed state). Go To Page and Recognition Language artwork are proposed, pending review; Export uses existing B32. PDF, EPUB, picture, separate sort-direction indicator and recognize-as-text remain candidates; do not create or assign automatically. Dynamic taught symbol artwork is private runtime data, not a shipped static asset. No additional assignments are inferred from filenames.
+Remaining artwork review: B66 Recognition Language (revise; not approved for upload), B68 Favorites outline (revise; not approved for upload), B72 Screenshot/image-file icon (revise; not approved for upload). The approved B69 filled star covers Favorites functionality. A separate handwritten-star page result icon remains outstanding. Separate PDF/EPUB icons and sort-direction artwork remain optional decisions. No additional assignments are inferred from filenames. Dynamic taught symbol artwork is private runtime data, not a shipped static asset.
 
 ## Final migration gate
 
 - Preserve exact reviewed SVGs; do not infer usage from filenames or substitute generic icon libraries. Keep the original shape, scale, optical weight and permitted exceptions. Canonical filenames may change without changing SVG artwork.
-- New functional vectors: 120 x 120 canvas, 24 x 24 viewBox, nominal 1.9 stroke, transparent background, pure black with explicitly approved exceptions (e.g. incomplete task gray check). Match native reference proportions, including smaller triangles. Use real vector geometry, not raster tracing by background removal. Back/forward and expand/collapse are exact mirrored pairs.
+- New functional vectors: 120 x 120 canvas, 24 x 24 viewBox, nominal 1.9 stroke, transparent background, pure black with explicitly approved exceptions (e.g. incomplete task gray check and B67 disconnected Wi-Fi). Match native reference proportions, including smaller triangles. Use real vector geometry, not raster tracing by background removal. Back/forward and expand/collapse are exact mirrored pairs.
 - Retain reserved designs even if unused. Do not retain unapproved, rejected or duplicate sources, including obsolete compressed archives and generated rasters. Replace superseded programmatic glyphs only after their approved replacements are ready.
 - Use assets/icons/ and manifest.json as the authoritative approved source and allowlist with stable IDs, filenames and hashes; permitted uses are defined in this registry. Generate only necessary derived assets when migrating the build. Validate source and package allowlists, references and forbidden extras in CI. No unapproved assets in final package.
 - Until the review is complete, existing build inputs remain transitional; do not delete them or claim compliance prematurely. No new substitute artwork. Temporary labeled text controls are allowed only for development where a final icon is not yet assigned.
