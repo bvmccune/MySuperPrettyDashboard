@@ -28,10 +28,10 @@ function initialize(sdk,native){
    onStatus:s=>{keywordStatus=s;}
   });
   const definition=id=>store.list().find(x=>x.id===id);
-  const label=id=>{const s=definition(id);return s?.registerKeyword?s.keyword:undefined;};
+  const label=id=>{const s=definition(id);return s?.live!==false&&s?.registerKeyword?s.keyword:undefined;};
   engine=createEngine(sdk,strokes=>{
-   const result=scan(strokes);result.hits=result.hits.filter(h=>definition(h.id));
-   if(!result.hits.length){const id=match(strokes,store.list());if(id)result.hits=[{id,strokeIds:strokes.map((_,i)=>i)}];}
+   const live=store.list().filter(s=>s.live!==false);const result=scan(strokes);result.hits=result.hits.filter(h=>live.some(s=>s.id===h.id&&!s.example));
+   if(!result.hits.length){const id=match(strokes,live);if(id)result.hits=[{id,strokeIds:strokes.map((_,i)=>i)}];}
    return result;
   },label,require('./owned-keywords').registerOwned,(loc,points,meta)=>{
    if(Object.keys(store.routes()).length)highlights.stroke(loc,points,meta);
@@ -47,10 +47,11 @@ function change(fn){invalidate();const run=tail.then(async()=>{await requireRead
 function setEnabled(v){return change(async()=>{if(!v)engine.enable(false);await store.setEnabled(v);if(v){engine.start();engine.enable(true);}});}
 async function list(){await requireReady();return store.list();}
 function add(strokes){return change(()=>store.add(strokes));}
+function retrain(id,strokes){return change(()=>store.retrain(id,strokes));}
 function remove(id){return change(()=>store.remove(id));}
 function snapshot(){return {...(engine?.snapshot()??{enabled:false}),autoTasks:store?.autoTasks()??false,taskStatus,keywordStatus};}
 async function routes(){await requireReady();return store.routes();}
 function setRoute(id,value){return change(()=>store.setRoute(id,value));}
 function setOptions(id,options){return change(()=>store.setOptions(id,options));}
 function setAutoTasks(v){return change(async()=>{await store.setAutoTasks(v);taskStatus='';});}
-module.exports={initialize,setEnabled,snapshot,list,add,remove,routes,setRoute,setAutoTasks,setOptions};
+module.exports={initialize,setEnabled,snapshot,list,add,retrain,remove,routes,setRoute,setAutoTasks,setOptions};
