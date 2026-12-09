@@ -13,6 +13,7 @@ import {renderPagePreview,Preview} from '../prettyPagePreview';
 import {SymbolIcon,SymbolDefinition} from './SymbolTeacher';
 import {cachedSymbolHits} from '../symbols/historical-search';
 import {scanKeywords,KeywordHit} from '../scanner';
+import {refreshHeadings,cachedHeadings} from './headings';
 import {SymbolPanel} from './SymbolPanel';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, Modal} from 'react-native';
@@ -559,7 +560,10 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
             setInkAsk({pages, per});
           }),
       });
-      if(gen===generation.current)setIndex(next);
+      if(gen===generation.current){setIndex(next);
+       if(currentMode==='headings'){const result=await refreshHeadings(next,()=>!alive.current||gen!==generation.current,(done,total)=>{if(alive.current&&gen===generation.current)setProgress({what:'Reading native headings',done,total});},fresh);if(alive.current&&gen===generation.current){setHeads(result.rows);if(result.failed)setError(result.failed+' headings could not be read; other results are available.');}}
+       else if(currentMode==='all'){const cached=await cachedHeadings(next);if(alive.current&&gen===generation.current)setHeads(cached);}
+      }
       // a short first read of PDF handwriting needs no question: it is simply on from now
       if (gen===generation.current&&(currentMode==='all'||currentMode==='handwriting')&&alive.current && settingsRef.current.pdfInk === null && inkCounts(next).total) setSettings({...settingsRef.current, pdfInk: true});
     } catch (e: any) {
@@ -598,7 +602,7 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
   useEffect(()=>{let live=true;if(mode==='symbols'&&page==='search'){void symbolRuntime.list().then((defs:SymbolDefinition[])=>{if(live)setSymbolDefs(defs.filter(d=>d.searchable!==false));}).catch(()=>{if(live)setError('Private symbol library unavailable.');});}return()=>{live=false;};},[mode,page]);
   const chooseSymbol=(id:string)=>{symbolGeneration.current++;setSymbolId(id);setSymbolMenu(false);setSymbolHits([]);setSymbolSearched(false);setSymbolBusy(false);setResultPage(0);};
   async function runSymbolSearch(){const def=symbolDefs.find(d=>d.id===symbolId);if(!def||symbolBusy)return;const gen=++symbolGeneration.current;setSymbolBusy(true);setSymbolSearched(true);setError('');setSymbolHits([]);setResultPage(0);try{const cached=await cachedSymbolHits();let hits=cached;if(def.registerKeyword!==false){const native=await scanKeywords(['/storage/emulated/0/Note','/storage/emulated/0/Document'],false);hits=[...hits,...native.hits];}if(alive.current&&gen===symbolGeneration.current){const unique=new Map<string,KeywordHit>();for(const hit of hits)if(hit.keyword===def.keyword)unique.set(JSON.stringify([hit.file,hit.page]),hit);setSymbolHits([...unique.values()].sort((a,b)=>b.mtime-a.mtime||a.file.localeCompare(b.file)||a.page-b.page));}}catch{if(alive.current&&gen===symbolGeneration.current)setError('Symbol search could not be completed.');}finally{if(alive.current&&gen===symbolGeneration.current)setSymbolBusy(false);}}
-  const changeMode=(m:SearchMode)=>{symbolGeneration.current++;setSymbolBusy(false);setSymbolSearched(false);setSymbolHits([]);generation.current++;modeRef.current=m;setMode(m);rememberSearchMode(m);props.onModeChange?.(m);setActive(null);setQuery('');setError('');setResultPage(0);if(m==='dates')setPage('dates');};
+  const changeMode=(m:SearchMode)=>{symbolGeneration.current++;setSymbolBusy(false);setSymbolSearched(false);setSymbolHits([]);generation.current++;modeRef.current=m;setMode(m);rememberSearchMode(m);props.onModeChange?.(m);setActive(null);setQuery('');setError('');setResultPage(0);setHeads([]);if(m==='dates')setPage('dates');};
   // The results follow the index (it grows while reading) and the options, without losing the chosen chip.
   const res = useMemo(
     () => (index && active && mode!=='symbols' ? search(index, active.q, {mode,when: active.when, settings, headings: heads, scope: active.scope, starred: active.starred}) : null),

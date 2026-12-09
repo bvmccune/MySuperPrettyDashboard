@@ -27,7 +27,7 @@ async function snapshot(loc:Location){
  const elements=unwrap(await PluginFileAPI.getElements(loc.page,loc.path));if(!Array.isArray(elements))throw Error('Unreadable page');
  try{
   // Initial supported scope is ink-only main-layer pages. Never risk replacing a native link, title, image or custom layer.
-  if(elements.length>3000||elements.some(e=>e.type!==0||e.layerNum!==0||!e.stroke||!Number.isInteger(e.numInPage)||e.numInPage<1))throw Error('Unsupported mixed-element page');
+  if(elements.length>3000||elements.some(e=>e.type!==0||e.layerNum!==0||!e.stroke||!Number.isInteger(e.numInPage)||e.numInPage<0))throw Error('Unsupported mixed-element page');
   if(new Set(elements.map(e=>e.numInPage)).size!==elements.length)throw Error('Unstable stroke identity');
   const strokes:Stroke[]=[];
   for(const e of elements){
