@@ -16,13 +16,13 @@ function createEngine(sdk,recognize=scan,resolveLabel=id=>require('./keyword-pro
  try{
  const ink=els.filter(e=>e?.type===0&&e.stroke&&e.layerNum===0);
  if(!ink.length){buffer=[];onReset();return;}
- const loc=await location();if(!safe(loc.path)||!Number.isInteger(loc.page)||loc.page<0){buffer=[];place='';return;}
- if(place!==loc.key||start-last>4000){buffer=[];place=loc.key;}last=start;
- const size=unwrap(await comm.getPageDisplaySize());if(size?.width!==1920||size?.height!==2560){buffer=[];return;}
+ const loc=await location();if(!safe(loc.path)||!Number.isInteger(loc.page)||loc.page<0){buffer=[];place='';onReset();return;}
+ if(place!==loc.key){buffer=[];onReset();place=loc.key;}else if(start-last>4000){buffer=[];}last=start;
+ const size=unwrap(await comm.getPageDisplaySize());if(size?.width!==1920||size?.height!==2560){buffer=[];onReset();return;}
  for(const e of ink){
- if(e.pageNum!==loc.page){buffer=[];continue;}
- const a=e.stroke.points,n=unwrap(await a.size());if(!Number.isInteger(n)||n<2||n>2048){buffer=[];continue;}
- const raw=unwrap(await a.getRange(0,n));if(!Array.isArray(raw)||raw.length!==n||raw.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y)||p.x<0||p.x>21632||p.y<0||p.y>16224)){buffer=[];continue;}
+ if(e.pageNum!==loc.page){buffer=[];onReset();continue;}
+ const a=e.stroke.points,n=unwrap(await a.size());if(!Number.isInteger(n)||n<2||n>2048){buffer=[];onReset();continue;}
+ const raw=unwrap(await a.getRange(0,n));if(!Array.isArray(raw)||raw.length!==n||raw.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y)||p.x<0||p.x>21632||p.y<0||p.y>16224)){buffer=[];onReset();continue;}
  if(gen!==epoch||!enabled)return;
  const points=raw.map(p=>({x:1919*(1-p.y/16224),y:2559*p.x/21632}));const meta={num:e.numInPage,penType:e.stroke.penType,radius:Number(e.thickness)/200};onStroke(loc,points,meta);if(meta.penType===11){buffer=[];continue;}buffer.push({layer:0,points,num:meta.num});buffer=buffer.slice(-5);
  let hit=null,matched=[];for(let k=2;k<=buffer.length;k++){const part=buffer.slice(-k);const h=recognize(part).hits.find(x=>x.strokeIds.length===k);if(h){hit=h;matched=part;break;}}
