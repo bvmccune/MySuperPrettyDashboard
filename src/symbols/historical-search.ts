@@ -33,3 +33,19 @@ export async function historicalSearch(cancel:()=>boolean,progress:(done:number,
  return {hits,failed:result.failed,complete:!discovery.truncated&&!cancel()&&result.complete&&persisted};
  }finally{running=false;}
 }
+/** Read existing index only. Never scan handwriting from the search screen. */
+export async function cachedSymbolHits():Promise<KeywordHit[]>{
+ const library=await runtime.list();
+ const signature=JSON.stringify(['recognizer-v2',library.map((s:any)=>[s.id,s.keyword,s.example??null])]);
+ const raw=await DashboardNative.loadSymbolIndex().catch(()=>null);
+ const files=decode(raw,signature);
+ const byId=new Map<string,string>(library.filter((s:any)=>s.searchable!==false).map((s:any)=>[s.id,s.keyword]));
+ const hits:KeywordHit[]=[];
+ for(const [file,entry] of Object.entries(files) as [string,any][]){
+  if(!safe(file)||!Array.isArray(entry?.rows))continue;
+  const stamp=await DashboardNative.symbolFileStamp(file).catch(()=>null);
+  if(!stamp||stamp!==entry.stamp)continue;
+  for(const row of entry.rows){if(!Number.isInteger(row.page)||row.page<0||!Array.isArray(row.ids))continue;for(const id of row.ids){const keyword=byId.get(id);if(keyword)hits.push({keyword,file,page:row.page+1,mtime:0});}}
+ }
+ return hits;
+}
