@@ -14,7 +14,7 @@ type Location={path:string;page:number};
 type Outcome={status:'converted'|'skipped'|'recovery';count:number;backup?:string};
 let locked=false;
 const WIDTH=1920,HEIGHT=2560;
-const px=(p:Point):Point=>({x:1919*(1-p.y/16224),y:2559*p.x/21632});
+const px=(p:Point):Point=>({x:p.x,y:p.y});
 async function context():Promise<Location>{return {path:unwrap(await PluginCommAPI.getCurrentFilePath()),page:unwrap(await PluginCommAPI.getCurrentPageNum())};}
 const same=(a:Location,b:Location)=>a.path===b.path&&a.page===b.page;
 async function release(elements:any[]){for(const e of elements){try{if(typeof e.recycle==='function')await e.recycle();else if(e.uuid)await PluginCommAPI.recycleElement(e.uuid);}catch{}}}
@@ -32,7 +32,7 @@ async function snapshot(loc:Location){
   const strokes:Stroke[]=[];
   for(const e of elements){
    const raw=await values(e.stroke.points,true) as Point[];
-   if(raw.length<2||raw.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y)||p.x<0||p.x>21632||p.y<0||p.y>16224))throw Error('Unsupported stroke coordinates');
+   if(raw.length<2||raw.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y)||p.x<0||p.x>1920||p.y<0||p.y>2560))throw Error('Unsupported stroke coordinates');
    strokes.push({element:e,elementIndex:e.numInPage,layer:0,points:raw.map(px),raw,penType:e.stroke.penType,color:e.stroke.penColor,thickness:e.thickness,pressure:await values(e.stroke.pressures),flags:await values(e.stroke.flagDraw),angles:await values(e.angles),contours:await values(e.contoursSrc),recogn:await values(e.stroke.recognPoints),erase:await values(e.stroke.eraseLineTrailNums),markerDirection:await values(e.stroke.markPenDirection),userData:e.userData??''});
   }
   return {elements,strokes};

@@ -5,6 +5,7 @@ import {noteStableFileId,pageIdAt} from '../notepage';
 import {createLinkedSymbolTask,verifyLinkedSymbolTask,SymbolTaskDraft} from '../prettyCloud';
 const {safe,unwrap}=require('./keyword-prototype');
 const {detect}=require('./historical-index');
+const {samePath}=require('./conversion-guard');
 const {selectHighlighted,box}=require('./highlight-region');
 const {selectRegion,regionSignature,createTransaction}=require('./task-transaction');
 const {createJournal}=require('./task-journal');
@@ -19,7 +20,7 @@ function today(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth
 export async function previewCurrentTask(routes:Record<string,string>,hint?:{path:string;page:number;points?:{x:number;y:number}[];kind?:string;symbolId?:string;markers?:any[];symbols?:any[]},cancel:()=>boolean=()=>false):Promise<TaskPreview>{
  const {path,page}=await current();
  if(cancel()||(hint&&(hint.path!==path||hint.page!==page)))throw Error('Gesture context changed.');
- unwrap(await PluginNoteAPI.saveCurrentNote());
+ if(unwrap(await PluginNoteAPI.saveCurrentNote())!==true)throw Error('Notebook save refused.');
  const stamp=await DashboardNative.symbolFileStamp(path);
  if(!stamp)throw Error('Notebook is unreadable.');
  const fileId=await noteStableFileId(path),pageId=await pageIdAt(path,page);
@@ -33,17 +34,14 @@ export async function previewCurrentTask(routes:Record<string,string>,hint?:{pat
  for(const e of els){if(e.type!==0)continue;if(e.layerNum!==0)throw Error('Unsupported ink layer.');
  const a=e.stroke?.points;if(!a)throw Error('Invalid ink.');const n=unwrap(await a.size());
  if(!Number.isInteger(n)||n<2||n>20000)throw Error('Unsupported stroke.');
- const raw=unwrap(await a.getRange(0,n));if(!Array.isArray(raw)||raw.length!==n||raw.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y)||p.x<0||p.x>21632||p.y<0||p.y>16224))throw Error('Invalid coordinates.');
- strokes.push({element:e,marker:e.stroke.penType===11,num:e.numInPage,raw,points:raw.map(p=>({x:1919*(1-p.y/16224),y:2559*p.x/21632}))});}
+ const raw=unwrap(await a.getRange(0,n));if(!Array.isArray(raw)||raw.length!==n||raw.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y)||p.x<0||p.x>1920||p.y<0||p.y>2560))throw Error('Invalid coordinates.');
+ strokes.push({element:e,marker:e.stroke.penType===11,num:e.numInPage,raw,points:raw.map(p=>({x:p.x,y:p.y}))});}
  if(hint?.kind==='highlight'){
   const id=hint.symbolId!,listId=routes[id];if(!listId||!hint.markers?.length||!hint.symbols?.length)throw Error('No routed highlight selection.');
-  const all=[...hint.markers,...hint.symbols];
-  const near=(a:any,b:any)=>Math.max(Math.abs(a.l-b.l),Math.abs(a.r-b.r),Math.abs(a.t-b.t),Math.abs(a.b-b.b))<=8;
-  const fits=(raw:boolean)=>all.every(m=>strokes.some(s=>s.num===m.num&&near(box(raw?s.raw:s.points),box(m.points))));
-  const rawFits=fits(true),convertedFits=fits(false);if(!rawFits&&!convertedFits)throw Error('Highlight coordinates not verified.');
-  if(rawFits&&!convertedFits)for(const s of strokes)s.points=s.raw;
-  const markerIndices=hint.markers.map(m=>strokes.findIndex(s=>s.num===m.num&&s.marker));
-  const symbolIndices=hint.symbols.map(m=>strokes.findIndex(s=>s.num===m.num&&!s.marker));
+  // SDK 0.2.3: pen-up event geometry is EMR, saved elements are already page pixels.
+  const find=(m:any,marker:boolean)=>{const matches=strokes.map((s,i)=>s.marker===marker&&s.num===m.num&&samePath(s.points,m.points,3)?i:-1).filter(i=>i>=0);return matches.length===1?matches[0]:-1;};
+  const markerIndices=hint.markers.map(m=>find(m,true));
+  const symbolIndices=hint.symbols.map(m=>find(m,false));
   if([...markerIndices,...symbolIndices].some(i=>i<0)||new Set([...markerIndices,...symbolIndices]).size!==markerIndices.length+symbolIndices.length)throw Error('Highlight or symbol changed.');
   const region=selectHighlighted(strokes,hint.markers,symbolIndices);if(!region)throw Error('Ambiguous highlighted text.');
   const title=await recognize(region.textIndices.map((i:number)=>strokes[i].element),size);if(!title||title.length>500)throw Error('Task handwriting could not be recognized.');

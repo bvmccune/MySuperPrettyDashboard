@@ -101,3 +101,10 @@ test('conversion opt-in is independent and defaults off for migrated libraries',
  await store.setOptions('boxed-x',{convert:true,registerKeyword:false,searchable:false,route:'example'});
  const saved=store.list().find(x=>x.id==='boxed-x');assert.equal(saved.convert,true);assert.equal(saved.registerKeyword,false);assert.equal(saved.searchable,false);assert.equal(store.routes()['boxed-x'],'example');
 });
+
+test('saved page elements use page pixels without applying the pen-up EMR transform again',async()=>{
+ const {readPage}=require('../src/symbols/page-reader');
+ const points=[{x:440,y:800},{x:480,y:840}];let recycled=0;
+ const sdk={PluginFileAPI:{getPageSize:async()=>({width:1920,height:2560}),getElements:async()=>[{type:0,layerNum:0,uuid:'synthetic',stroke:{penType:10,points:{size:async()=>points.length,getRange:async()=>points}}}]},PluginCommAPI:{recycleElement:async()=>{recycled++;}}};
+ assert.deepEqual(await readPage(sdk,'/storage/emulated/0/Note/Example.note',0),[{points}]);assert.equal(recycled,1);
+});

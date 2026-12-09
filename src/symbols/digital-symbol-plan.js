@@ -16,7 +16,8 @@ function planDigitalSymbol({hit,definition,strokes,pageWidth,pageHeight}){
  const all=paths.flat(),x0=Math.min(...all.map(p=>p[0])),y0=Math.min(...all.map(p=>p[1])),w=Math.max(...all.map(p=>p[0]))-x0,h=Math.max(...all.map(p=>p[1]))-y0;
  if(w<=0||h<=0)return null;
  const scale=Math.min((right-left)/w,(bottom-top)/h),x=left+(right-left-w*scale)/2,y=top+(bottom-top-h*scale)/2;
- const replacement=paths.map(path=>path.map(p=>({x:x+(p[0]-x0)*scale,y:y+(p[1]-y0)*scale})));
+ const replacement=paths.map(path=>{const base=path.map(p=>({x:x+(p[0]-x0)*scale,y:y+(p[1]-y0)*scale})),out=[base[0]];for(let i=1;i<base.length;i++){const a=base[i-1],b=base[i],n=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.y-a.y)/5));for(let j=1;j<=n;j++)out.push({x:a.x+(b.x-a.x)*j/n,y:a.y+(b.y-a.y)*j/n});}return out;});
+ if(replacement.some(path=>path.length>256))return null;
  // Reject ambiguous nearby/intersecting ink instead of touching it.
  const chosen=new Set(indices);
  for(const s of strokes){if(chosen.has(s.elementIndex))continue;if(!Array.isArray(s.points)||!s.points.every(pointsValid))return null;const l=Math.min(...s.points.map(p=>p.x)),r=Math.max(...s.points.map(p=>p.x)),t=Math.min(...s.points.map(p=>p.y)),b=Math.max(...s.points.map(p=>p.y));if(l<=right&&r>=left&&t<=bottom&&b>=top)return null;}
