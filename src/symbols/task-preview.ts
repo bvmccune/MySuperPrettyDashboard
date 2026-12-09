@@ -5,17 +5,18 @@ import {noteStableFileId,pageIdAt} from '../notepage';
 import {createLinkedSymbolTask,verifyLinkedSymbolTask,SymbolTaskDraft} from '../prettyCloud';
 const {safe,unwrap}=require('./keyword-prototype');
 const {detect}=require('./historical-index');
+const {selectHighlighted,box}=require('./highlight-region');
 const {selectRegion,regionSignature,createTransaction}=require('./task-transaction');
 const {createJournal}=require('./task-journal');
 const runtime=require('./runtime');
 const {DashboardNative}=NativeModules;
 const journal=createJournal({read:()=>DashboardNative.loadSymbolTaskJournal(),write:(v:string)=>DashboardNative.saveSymbolTaskJournal(v)});
 const transaction=createTransaction({journal,create:createLinkedSymbolTask,verify:verifyLinkedSymbolTask});
-export type TaskPreview=SymbolTaskDraft&{explicitEnclosure:true;regionId:string;symbolId:string;stamp:string};
+export type TaskPreview=SymbolTaskDraft&{explicitEnclosure?:true;explicitHighlight?:true;regionId:string;symbolId:string;stamp:string};
 async function current(){const path=unwrap(await PluginCommAPI.getCurrentFilePath()),page=unwrap(await PluginCommAPI.getCurrentPageNum());if(!safe(path)||!Number.isInteger(page)||page<0)throw Error('Open a supported notebook page first.');return {path:stringPath(path),page:page as number};}
 function stringPath(p:unknown):string{return String(p);}
 function today(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
-export async function previewCurrentTask(routes:Record<string,string>,hint?:{path:string;page:number;points:{x:number;y:number}[]},cancel:()=>boolean=()=>false):Promise<TaskPreview>{
+export async function previewCurrentTask(routes:Record<string,string>,hint?:{path:string;page:number;points?:{x:number;y:number}[];kind?:string;symbolId?:string;markers?:any[];symbols?:any[]},cancel:()=>boolean=()=>false):Promise<TaskPreview>{
  const {path,page}=await current();
  if(cancel()||(hint&&(hint.path!==path||hint.page!==page)))throw Error('Gesture context changed.');
  unwrap(await PluginNoteAPI.saveCurrentNote());
@@ -28,15 +29,31 @@ export async function previewCurrentTask(routes:Record<string,string>,hint?:{pat
  const els=unwrap(await PluginFileAPI.getElements(page,path));
  if(!Array.isArray(els))throw Error('Cannot read page.');
  try{
- const strokes:{points:{x:number;y:number}[],element:any}[]=[];
+ const strokes:{points:{x:number;y:number}[],element:any;marker:boolean;num:number;raw:{x:number;y:number}[]}[]=[];
  for(const e of els){if(e.type!==0)continue;if(e.layerNum!==0)throw Error('Unsupported ink layer.');
  const a=e.stroke?.points;if(!a)throw Error('Invalid ink.');const n=unwrap(await a.size());
  if(!Number.isInteger(n)||n<2||n>20000)throw Error('Unsupported stroke.');
  const raw=unwrap(await a.getRange(0,n));if(!Array.isArray(raw)||raw.length!==n||raw.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y)||p.x<0||p.x>21632||p.y<0||p.y>16224))throw Error('Invalid coordinates.');
- strokes.push({element:e,points:raw.map(p=>({x:1919*(1-p.y/16224),y:2559*p.x/21632}))});}
+ strokes.push({element:e,marker:e.stroke.penType===11,num:e.numInPage,raw,points:raw.map(p=>({x:1919*(1-p.y/16224),y:2559*p.x/21632}))});}
+ if(hint?.kind==='highlight'){
+  const id=hint.symbolId!,listId=routes[id];if(!listId||!hint.markers?.length||!hint.symbols?.length)throw Error('No routed highlight selection.');
+  const all=[...hint.markers,...hint.symbols];
+  const near=(a:any,b:any)=>Math.max(Math.abs(a.l-b.l),Math.abs(a.r-b.r),Math.abs(a.t-b.t),Math.abs(a.b-b.b))<=8;
+  const fits=(raw:boolean)=>all.every(m=>strokes.some(s=>s.num===m.num&&near(box(raw?s.raw:s.points),box(m.points))));
+  const rawFits=fits(true),convertedFits=fits(false);if(!rawFits&&!convertedFits)throw Error('Highlight coordinates not verified.');
+  if(rawFits&&!convertedFits)for(const s of strokes)s.points=s.raw;
+  const markerIndices=hint.markers.map(m=>strokes.findIndex(s=>s.num===m.num&&s.marker));
+  const symbolIndices=hint.symbols.map(m=>strokes.findIndex(s=>s.num===m.num&&!s.marker));
+  if([...markerIndices,...symbolIndices].some(i=>i<0)||new Set([...markerIndices,...symbolIndices]).size!==markerIndices.length+symbolIndices.length)throw Error('Highlight or symbol changed.');
+  const region=selectHighlighted(strokes,hint.markers,symbolIndices);if(!region)throw Error('Ambiguous highlighted text.');
+  const title=await recognize(region.textIndices.map((i:number)=>strokes[i].element),size);if(!title||title.length>500)throw Error('Task handwriting could not be recognized.');
+  const regionId=await DashboardNative.hashHex('SHA-256',regionSignature(strokes,region));
+  const after=await current();if(cancel()||after.path!==path||after.page!==page||await DashboardNative.symbolFileStamp(path)!==stamp)throw Error('Notebook changed; retry.');
+  return {explicitHighlight:true,title,due:today(),path,page,fileId,pageId,regionId,symbolId:id,listId,stamp};
+ }
  if(strokes.length<4)throw Error('Draw a task symbol, handwriting and a closing loop.');
  const loop=strokes.pop()!;
- if(hint&&JSON.stringify(loop.points)!==JSON.stringify(hint.points))throw Error('Enclosure changed.');
+ if(hint?.points&&JSON.stringify(loop.points)!==JSON.stringify(hint.points))throw Error('Enclosure changed.');
  const library=await runtime.list();
  const region=selectRegion(loop.points,strokes,detect(strokes,library),routes);
  if(!region)throw Error('No unambiguous enclosed task found.');

@@ -4,12 +4,13 @@ const {match}=require('./symbol-library');
 const {createStore}=require('./private-library');
 const {createAutomation}=require('./task-automation');
 const hints=require('./task-gesture');
+const highlights=require('./highlight-session').createHighlightSession();
 const {createIdleReconciler}=require('./idle-reconcile');
 const {safe,unwrap}=require('./keyword-prototype');
 let engine,store,ready,automation,reconciler,taskStatus='',keywordStatus='';
 let tail=Promise.resolve();
 function invalidateTask(){hints.clear();automation?.invalidate();}
-function invalidate(){invalidateTask();reconciler?.invalidate();}
+function invalidate(){highlights.clear();invalidateTask();reconciler?.invalidate();}
 function initialize(sdk,native){
  if(!engine){
   store=createStore({read:()=>native.loadSymbolLibrary(),write:v=>native.saveSymbolLibrary(v)});
@@ -32,10 +33,11 @@ function initialize(sdk,native){
    const result=scan(strokes);result.hits=result.hits.filter(h=>definition(h.id));
    if(!result.hits.length){const id=match(strokes,store.list());if(id)result.hits=[{id,strokeIds:strokes.map((_,i)=>i)}];}
    return result;
-  },label,require('./owned-keywords').registerOwned,(loc,points)=>{
-   invalidateTask();
-   if(Object.keys(store.routes()).length&&hints.offer(loc.path,loc.page,points))automation.offer(hints.peek());
-  },()=>{invalidateTask();reconciler.activity();});
+  },label,require('./owned-keywords').registerOwned,(loc,points,meta)=>{
+   if(Object.keys(store.routes()).length)highlights.stroke(loc,points,meta);
+  },()=>{invalidateTask();reconciler.activity();},(loc,id,strokes)=>{
+   const hint=highlights.match(loc,id,strokes);if(hint&&store.routes()[id])automation.offer(hint);
+  },()=>highlights.clear());
   ready=store.init().then(enabled=>{if(enabled){engine.start();engine.enable(true);}return true;}).catch(()=>false);
  }
  return engine;

@@ -13,7 +13,7 @@ function createAutomation({preview,submit,enabled,routes,onStatus=()=>{},delay=9
     const assignments=routes();
     const draft=await preview(assignments,job.hint,cancelled);
     if(cancelled()||routes()[draft.symbolId]!==draft.listId)return;
-    onStatus('Submitting enclosed task');
+    onStatus('Submitting selected task');
     const result=await submit(draft,()=>cancelled()||routes()[draft.symbolId]!==draft.listId);
     onStatus(result.status==='created'?'Task verified':'Submission pending; check native To-do');
    }catch(_){if(!cancelled())onStatus('No verified task created; check native To-do before retrying');}

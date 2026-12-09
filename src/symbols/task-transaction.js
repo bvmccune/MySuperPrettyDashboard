@@ -16,7 +16,7 @@ function regionSignature(strokes,region){return JSON.stringify(['ink-v1',region.
 function createTransaction({journal,create,verify}){let busy=false;return async function submit(draft,cancel=()=>false,guard=async()=>{}){
  if(cancel())throw Error('Task cancelled');
  if(busy)throw Error('Task operation in progress');
- if(!draft.explicitEnclosure||!draft.fileId||!draft.pageId||!draft.regionId||!draft.symbolId||!draft.listId||!draft.title?.trim()||!/^\d{4}-\d{2}-\d{2}$/.test(draft.due))throw Error('Incomplete task');
+ if((!draft.explicitEnclosure&&!draft.explicitHighlight)||!draft.fileId||!draft.pageId||!draft.regionId||!draft.symbolId||!draft.listId||!draft.title?.trim()||!/^\d{4}-\d{2}-\d{2}$/.test(draft.due))throw Error('Incomplete task');
  busy=true;try{
  const key=JSON.stringify([draft.fileId,draft.pageId,draft.regionId,draft.symbolId]);
  const previous=await journal.get(key);if(previous){if(previous.status==='pending'&&previous.id&&await verify(previous.id,draft)){await journal.put(key,{status:'created',id:previous.id});return {status:'created',id:previous.id};}return {status:previous.status,id:previous.id};}
