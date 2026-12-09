@@ -193,6 +193,7 @@ export type Progress = (what: string, done: number, total: number) => void;
 
 export interface UpdateOptions {
   namesOnly?: boolean;
+  metadataOnly?: boolean;
   fresh?: boolean;
   isCancelled?: () => boolean;
   /** The file open underneath: read again whatever its saved copy says. */
@@ -210,7 +211,8 @@ let refreshQueue: Promise<unknown> = Promise.resolve();
 export function updateIndex(index: Index, s: Settings, o: UpdateOptions): Promise<Index> {
   const next = refreshQueue.catch(()=>{}).then(async()=>{
     if(o.isCancelled?.())return index;
-    return updateIndexInternal(await loadIndex(),s,o);
+    const cached=o.metadataOnly?await readJson<Index>('metadata-index.json'):await loadIndex();
+    return updateIndexInternal(cached&&cached.v===VERSION&&cached.notes&&cached.marks&&Array.isArray(cached.files)?cached:EMPTY(),s,o);
   });
   refreshQueue=next;
   return next;
@@ -218,6 +220,9 @@ export function updateIndex(index: Index, s: Settings, o: UpdateOptions): Promis
 async function updateIndexInternal(index: Index, s: Settings, o: UpdateOptions): Promise<Index> {
   requireSearchBridge();
   const fresh = !!o.fresh;
+  const metadataOnly=o.metadataOnly===true;
+  const cacheName=metadataOnly?'metadata-index.json':'index.json';
+  if(metadataOnly&&(typeof N.scanNoteMetadata!=='function'||typeof N.scanMarkMetadata!=='function'))throw Error('Search metadata bridge unavailable.');
   const sd: string[] = (await Promise.resolve(N.storageVolumes?.()).catch(() => null)) ?? [];
   const list: string = (await N.listAll([...ROOTS, ...sd], SKIP_DIRS)) ?? '';
 
@@ -274,7 +279,7 @@ async function updateIndexInternal(index: Index, s: Settings, o: UpdateOptions):
     }
     if (dirty && now - savedAt > 20000) {
       savedAt = now;
-      await writeJson('index.json', next).catch(() => {});
+      await writeJson(cacheName, next).catch(() => {});
     }
   };
   o.onReady?.(snapshot());
@@ -284,7 +289,7 @@ async function updateIndexInternal(index: Index, s: Settings, o: UpdateOptions):
     progress('Reading notebooks', i, noteTodo.length);
     const f = noteTodo[i];
     try {
-      const r = await N.scanNote(f.path);
+      const r = await (metadataOnly?N.scanNoteMetadata(f.path):N.scanNote(f.path));
       next.notes[f.path] = {mtime: f.mtime, size: f.size, rv: NOTE_READER, pages: r?.pages ?? [], kws: r?.kws ?? []};
       dirty = true;
     } catch {
@@ -298,7 +303,7 @@ async function updateIndexInternal(index: Index, s: Settings, o: UpdateOptions):
     progress('Reading notes on PDFs and books', i, markTodo.length);
     const f = markTodo[i];
     try {
-      const r = await N.scanMark(f.path);
+      const r = await (metadataOnly?N.scanMarkMetadata(f.path):N.scanMark(f.path));
       // a page that hasn't changed keeps the handwriting already read
       const before = new Map((index.marks[f.path]?.pages ?? []).map(pg => [pg.p, pg]));
       const pages: MarkPage[] = (r?.pages ?? []).map((pg: MarkPage) => {
@@ -314,7 +319,7 @@ async function updateIndexInternal(index: Index, s: Settings, o: UpdateOptions):
   // The document open underneath: writing not saved yet. Its new pages come from the document itself,
   // and the page on screen is read again.
   const openDoc = o.openFile && !isNote(o.openFile) ? o.openFile : null;
-  if (openDoc && !o.isCancelled?.()) {
+  if (!metadataOnly && openDoc && !o.isCancelled?.()) {
     const mp = openDoc + '.mark';
     const live = unwrap<number[]>(await Promise.resolve(PluginFileAPI.getMarkPages(openDoc)).catch(() => null)) ?? [];
     const cur = unwrap<number>(await Promise.resolve(PluginCommAPI.getCurrentPageNum()).catch(() => null));
@@ -332,7 +337,7 @@ async function updateIndexInternal(index: Index, s: Settings, o: UpdateOptions):
 
   // Handwriting on PDFs: only pages not read yet. The first time, a sample is timed; a long job is
   // asked about first.
-  if (s.pdfInk !== false && !o.isCancelled?.()) {
+  if (!metadataOnly && s.pdfInk !== false && !o.isCancelled?.()) {
     const todo: {path: string; p: number}[] = [];
     for (const [path, rec] of Object.entries(next.marks)) for (const pg of rec.pages) if (!pg.blank && pg.text === undefined && (pg.fails ?? 0) < 3) todo.push({path, p: pg.p});
     if (todo.length) {
@@ -373,7 +378,7 @@ async function updateIndexInternal(index: Index, s: Settings, o: UpdateOptions):
     }
   }
   o.onProgress('', 0, 0);
-  if (dirty) await writeJson('index.json', next);
+  if (dirty) await writeJson(cacheName, next);
   return next;
 }
 

@@ -480,6 +480,7 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
   const [page, setPage] = useState<'search' | 'settings' | 'dates' | 'filters' | 'symbols'>('search');
   const [mode,setMode]=useState<SearchMode>(props.initialMode??'all');
   const modeRef=useRef(mode);
+  const activeRef=useRef<Active|null>(null);
   const generation=useRef(0);
   const [granted,setGranted]=useState(false);
   const [resultPage,setResultPage]=useState(0);
@@ -494,6 +495,7 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
   const [progress, setProgress] = useState<{what: string; done: number; total: number} | null>(null);
   const [query, setQuery] = useState(props.initialQuery?.trim() ?? '');
   const [active, setActive] = useState<Active | null>(()=>props.initialQuery?.trim()?{q:props.initialQuery.trim(),when:{kind:'all'},scope:null,starred:false}:null);
+  activeRef.current=active;
   const [when, setWhen] = useState<When>({kind: 'all'});
   const [scope, setScope] = useState<string | null>(null);
   const [starred, setStarred] = useState(false);
@@ -544,6 +546,7 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
       if(currentMode!=='files')firstRun.current = false;
       const next = await updateIndex(base, currentMode==='all'||currentMode==='handwriting'?settingsRef.current:{...settingsRef.current,pdfInk:false}, {
         namesOnly:currentMode==='files',
+        metadataOnly:currentMode==='keywords'||currentMode==='headings'||(currentMode==='stars'&&!activeRef.current?.q.trim()),
         fresh,
         isCancelled:()=>!alive.current||gen!==generation.current,
         openFile: open,

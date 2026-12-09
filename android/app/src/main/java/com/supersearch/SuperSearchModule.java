@@ -540,6 +540,64 @@ public class SuperSearchModule extends ReactContextBaseJavaModule {
         }
     }
 
+    /** Metadata-only search; do not read recognised text or typed ink. */
+    @ReactMethod
+    public void scanNoteMetadata(String path, Promise promise) {
+        try (RandomAccessFile r = new RandomAccessFile(path, "r")) {
+            long len = r.length();
+            String foot = footer(r, len);
+            WritableArray out = Arguments.createArray();
+            for (long[] pg : pages(foot)) {
+                String meta = latin1(block(r, len, pg[1]));
+                WritableMap m = Arguments.createMap();
+                m.putInt("p", (int) pg[0]);
+                m.putString("created", created(meta));
+                long rt = num(RTEXT, meta), tp = num(TOTALPATH, meta), rf = num(RFILE, meta);
+                m.putString("text", "");
+                m.putString("boxes", "");
+                m.putBoolean("blank", tp == 0);
+                m.putInt("stars", stars(meta));
+                double[] d = rf > 0 ? inkDates(block(r, len, rf)) : new double[] {0, 0};
+                m.putDouble("first", d[0]);
+                m.putDouble("last", d[1]);
+                out.pushMap(m);
+            }
+            WritableMap res = Arguments.createMap();
+            res.putArray("pages", out);
+            res.putArray("kws", keywords(r, len, foot));
+            promise.resolve(res);
+        } catch (Exception e) {
+            promise.reject("SCAN_FAILED", e.getClass().getSimpleName() + ": " + e.getMessage(), e);
+        }
+    }
+
+    @ReactMethod
+    public void scanMarkMetadata(String path, Promise promise) {
+        try (RandomAccessFile r = new RandomAccessFile(path, "r")) {
+            long len = r.length();
+            String foot = footer(r, len);
+            WritableArray out = Arguments.createArray();
+            for (long[] pg : pages(foot)) {
+                String meta = latin1(block(r, len, pg[1]));
+                long tp = num(TOTALPATH, meta);
+                WritableMap m = Arguments.createMap();
+                m.putInt("p", (int) pg[0]);
+                m.putString("created", created(meta));
+                m.putString("boxes", "");
+                m.putString("sig", Integer.toHexString(meta.hashCode()));
+                m.putBoolean("blank", tp == 0);
+                m.putInt("stars", stars(meta));
+                out.pushMap(m);
+            }
+            WritableMap res = Arguments.createMap();
+            res.putArray("pages", out);
+            res.putArray("kws", keywords(r, len, foot));
+            promise.resolve(res);
+        } catch (Exception e) {
+            promise.reject("SCAN_FAILED", e.getClass().getSimpleName() + ": " + e.getMessage(), e);
+        }
+    }
+
     // ------------------------------------------------------------------ opening
     private void start(String pkg, String cls, String key, String value, boolean folder, Promise promise) {
         try {
