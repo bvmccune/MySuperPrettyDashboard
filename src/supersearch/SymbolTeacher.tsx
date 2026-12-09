@@ -7,9 +7,11 @@ export type InkStroke={points:Point[]};
 export type SymbolDefinition={id:string,keyword:string,icon:number[][][],name?:string,registerKeyword?:boolean,searchable?:boolean;live?:boolean;convert?:boolean};
 const SIZE=260;
 function InkLines({paths,size,inverted=false}:{paths:Point[][],size:number,inverted?:boolean}){
- return <View pointerEvents="none" style={{position:'absolute',top:0,left:0,width:size,height:size}}>{paths.flatMap((p,i)=>p.slice(1).map((b,j)=>{const a=p[j],dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);return <View key={i+':'+j} style={{position:'absolute',width:Math.max(1,len),height:2,left:(a.x+b.x-len)/2,top:(a.y+b.y)/2-1,backgroundColor:inverted?'#fff':'#000',transform:[{rotate:Math.atan2(dy,dx)+'rad'}]}}/>;}))}</View>;
+ return <View pointerEvents="none" style={{position:'absolute',top:0,left:0,width:size,height:size}}>{paths.flatMap((p,i)=>p.slice(1).map((b,j)=>{const a=p[j],dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);return <View key={i+':'+j} style={{position:'absolute',width:Math.max(1,len),height:2,left:(a.x+b.x-len)/2,top:(a.y+b.y)/2-1,backgroundColor:inverted?'#fff':'#000',transform:[{rotate:(Math.atan2(dy,dx)*180/Math.PI)+'deg'}]}}/>;}))}</View>;
 }
 export function SymbolIcon({symbol,selected=false}:{symbol:SymbolDefinition,selected?:boolean}){
+ const valid=Array.isArray(symbol?.icon)&&symbol.icon.length>0&&symbol.icon.every(s=>Array.isArray(s)&&s.length>=2&&s.length<=256&&s.every(p=>Array.isArray(p)&&p.length===2&&p.every(n=>typeof n==='number'&&Number.isFinite(n))));
+ if(!valid)return <View style={{width:48,height:48,alignItems:'center',justifyContent:'center'}}><Text style={{color:selected?'#fff':'#000',fontSize:12}}>No preview</Text></View>;
  const all=symbol.icon.flat();const l=Math.min(...all.map(p=>p[0])),t=Math.min(...all.map(p=>p[1])),w=Math.max(...all.map(p=>p[0]))-l,h=Math.max(...all.map(p=>p[1]))-t;const scale=38/Math.max(w,h,.01);return <View style={{width:48,height:48}}><InkLines size={48} inverted={selected} paths={symbol.icon.map(s=>s.map(p=>({x:5+(38-w*scale)/2+(p[0]-l)*scale,y:5+(38-h*scale)/2+(p[1]-t)*scale})))}/></View>;
 }
 export function SymbolTeacher({close,save,title='Add symbol'}:{close:()=>void,save:(strokes:InkStroke[])=>Promise<void>,title?:string}){

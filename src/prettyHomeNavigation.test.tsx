@@ -334,7 +334,7 @@ it('submits a dashboard query to enhanced search and long press opens native sea
   await act(async()=>{input.props.onChangeText('configuration');});
   await act(async()=>{search.props.onPress();});
   const result=app!.root.findByType('SearchScreen' as any);
-  expect(result.props.initialQuery).toBe('configuration');
+  expect(result.props.initialQuery).toBe('configuration');expect(result.props.initialSubmit).toBe(true);
   await act(async()=>{result.props.onBack();});
   expect(app!.root.findAllByType('TextInput' as any).find(n=>n.props.accessibilityLabel==='Search query')!.props.value).toBe('');
   expect(search.props.delayLongPress).toBe(200);

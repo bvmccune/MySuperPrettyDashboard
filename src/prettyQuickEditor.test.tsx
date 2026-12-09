@@ -194,3 +194,8 @@ it('adds native Favorites with filled star and no page option',async()=>{
  expect(touch('Specific page')).toBeUndefined();await press('Add');
  expect(disk.quick[0]).toEqual({kind:'note-last',path:'app:favorites',label:'Favorites',icon:'B69'});
 });
+
+it('provides immediate edit from shortcut management and collapses the full icon catalog',async()=>{
+ await render(null,[folder('Example')]);await press('Edit Example');expect(input('Shortcut name').props.value).toBe('Example');
+ expect(touch('All icons')).toBeTruthy();await press('All icons');await change('Filter icons','favorites');expect(touch('Filled star / Favorites')).toBeTruthy();await press('Filled star / Favorites');await press('Save');expect(disk.quick[0].icon).toBe('B69');
+});
