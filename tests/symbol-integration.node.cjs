@@ -84,3 +84,20 @@ test('retraining preserves stable symbol ID, keyword, task route and independent
  const restored=createStore({read:async()=>disk,write:async()=>{}});await restored.init();
  const item=restored.list().find(s=>s.id==='boxed-x');assert.equal(item.keyword,'SS0001');assert.equal(item.name,'Synthetic');assert.equal(item.live,false);assert.equal(item.searchable,true);assert.equal(item.registerKeyword,false);assert.equal(restored.routes()['boxed-x'],'synthetic-list');assert.equal(item.example.length,3);
 });
+
+test('digital conversion verification rejects changed unrelated strokes and ambiguous inserted strokes',()=>{
+ const {samePath,exactUnchanged}=require('../src/symbols/conversion-guard');
+ const make=(id,y)=>({elementIndex:id,layer:0,penType:10,color:0,thickness:200,points:[{x:10,y},{x:70,y}],raw:[{x:10,y},{x:70,y}],pressure:[1000,1000],flags:[true,true]});
+ const source=make(1,10),other=make(2,80),replacement=make(3,12);
+ assert.equal(samePath(source.points,replacement.points),true);
+ assert.equal(exactUnchanged([source,other],[other,replacement],[1],[replacement.points]),true);
+ assert.equal(exactUnchanged([source,other],[{...other,pressure:[1000,999]},replacement],[1],[replacement.points]),false);
+ assert.equal(exactUnchanged([source,other],[other,replacement,{...replacement,elementIndex:4}],[1],[replacement.points]),false);
+});
+test('conversion opt-in is independent and defaults off for migrated libraries',async()=>{
+ const {createStore}=require('../src/symbols/private-library');let raw=null;
+ const store=createStore({read:async()=>raw,write:async s=>{raw=s;}});await store.init();
+ assert.equal(store.list().find(x=>x.id==='boxed-x').convert,false);
+ await store.setOptions('boxed-x',{convert:true,registerKeyword:false,searchable:false,route:'example'});
+ const saved=store.list().find(x=>x.id==='boxed-x');assert.equal(saved.convert,true);assert.equal(saved.registerKeyword,false);assert.equal(saved.searchable,false);assert.equal(store.routes()['boxed-x'],'example');
+});

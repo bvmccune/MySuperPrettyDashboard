@@ -4,7 +4,7 @@ import {dashboardFont} from '../prettyDesign';
 import {View,Text,Pressable,Modal,GestureResponderEvent} from 'react-native';
 export type Point={x:number,y:number};
 export type InkStroke={points:Point[]};
-export type SymbolDefinition={id:string,keyword:string,icon:number[][][],name?:string,registerKeyword?:boolean,searchable?:boolean;live?:boolean};
+export type SymbolDefinition={id:string,keyword:string,icon:number[][][],name?:string,registerKeyword?:boolean,searchable?:boolean;live?:boolean;convert?:boolean};
 const SIZE=260;
 function InkLines({paths,size,inverted=false}:{paths:Point[][],size:number,inverted?:boolean}){
  return <View pointerEvents="none" style={{position:'absolute',top:0,left:0,width:size,height:size}}>{paths.flatMap((p,i)=>p.slice(1).map((b,j)=>{const a=p[j],dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);return <View key={i+':'+j} style={{position:'absolute',width:Math.max(1,len),height:2,left:(a.x+b.x-len)/2,top:(a.y+b.y)/2-1,backgroundColor:inverted?'#fff':'#000',transform:[{rotate:Math.atan2(dy,dx)+'rad'}]}}/>;}))}</View>;

@@ -8,9 +8,9 @@ const highlights=require('./highlight-session').createHighlightSession();
 const {createIdleReconciler}=require('./idle-reconcile');
 const {safe,unwrap}=require('./keyword-prototype');
 let engine,store,ready,automation,reconciler,taskStatus='',keywordStatus='';
-let tail=Promise.resolve();
+let tail=Promise.resolve(),pendingConversion=null,conversionStatus='';
 function invalidateTask(){hints.clear();automation?.invalidate();}
-function invalidate(){highlights.clear();invalidateTask();reconciler?.invalidate();}
+function invalidate(){pendingConversion=null;highlights.clear();invalidateTask();reconciler?.invalidate();}
 function initialize(sdk,native){
  if(!engine){
   store=createStore({read:()=>native.loadSymbolLibrary(),write:v=>native.saveSymbolLibrary(v)});
@@ -23,7 +23,20 @@ function initialize(sdk,native){
   });
   reconciler=createIdleReconciler({
    capture:async()=>{const path=unwrap(await sdk.PluginCommAPI.getCurrentFilePath()),page=unwrap(await sdk.PluginCommAPI.getCurrentPageNum());return safe(path)&&Number.isInteger(page)&&page>=0?{path,page}:null;},
-   reconcile:async(page,cancel)=>{const removed=await require('./owned-keywords').reconcileCurrentPage(store.list(),cancel,page).catch(()=>[]);if(!cancel())await require('./historical-search').refreshActiveSymbolFile(page,cancel);return removed;},
+   reconcile:async(page,cancel)=>{
+    const pending=pendingConversion;pendingConversion=null;
+    if(pending&&pending.loc.path===page.path&&pending.loc.page===page.page&&!cancel()){
+     const definition=store.list().find(s=>s.id===pending.id&&s.live!==false&&s.convert===true);
+     if(definition){
+      const result=await require('./digital-convert').convertSymbolPage(page,[definition],cancel,{id:pending.id,strokes:pending.strokes});
+      if(result.status==='recovery'){conversionStatus='Conversion stopped. An original notebook recovery copy is available.';return [];}
+      if(result.status==='converted'){conversionStatus='Digital symbol saved and verified';return [];}
+     }
+    }
+    const removed=await require('./owned-keywords').reconcileCurrentPage(store.list(),cancel,page).catch(()=>[]);
+    if(!cancel())await require('./historical-search').refreshActiveSymbolFile(page,cancel);
+    return removed;
+   },
    enabled:()=>store.enabled(),busy:()=>engine?.snapshot().busy||automation.busy(),
    onStatus:s=>{keywordStatus=s;}
   });
@@ -37,7 +50,8 @@ function initialize(sdk,native){
    if(Object.keys(store.routes()).length)highlights.stroke(loc,points,meta);
   },()=>{invalidateTask();reconciler.activity();},(loc,id,strokes)=>{
    const hint=highlights.match(loc,id,strokes);if(hint&&store.routes()[id])automation.offer(hint);
-  },()=>highlights.clear());
+   if(definition(id)?.convert===true)pendingConversion={loc,id,strokes:strokes.map(s=>({num:s.num,points:s.points}))};
+  },()=>{highlights.clear();pendingConversion=null;});
   ready=store.init().then(enabled=>{if(enabled){engine.start();engine.enable(true);}return true;}).catch(()=>false);
  }
  return engine;
@@ -49,7 +63,7 @@ async function list(){await requireReady();return store.list();}
 function add(strokes){return change(()=>store.add(strokes));}
 function retrain(id,strokes){return change(()=>store.retrain(id,strokes));}
 function remove(id){return change(()=>store.remove(id));}
-function snapshot(){return {...(engine?.snapshot()??{enabled:false}),autoTasks:store?.autoTasks()??false,taskStatus,keywordStatus};}
+function snapshot(){return {...(engine?.snapshot()??{enabled:false}),autoTasks:store?.autoTasks()??false,taskStatus,keywordStatus,conversionStatus};}
 async function routes(){await requireReady();return store.routes();}
 function setRoute(id,value){return change(()=>store.setRoute(id,value));}
 function setOptions(id,options){return change(()=>store.setOptions(id,options));}

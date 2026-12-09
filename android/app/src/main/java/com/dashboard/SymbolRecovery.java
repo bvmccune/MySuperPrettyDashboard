@@ -76,10 +76,11 @@ final class SymbolRecovery {
         }
         verified.sort(Comparator.comparingLong(t->{try{return record(t).optLong("created");}catch(Exception e){return Long.MAX_VALUE;}}));
         // Keep at least the newest two verified recovery copies; never purge an uncertain write.
+        int retained=verified.size();
         for(String token:verified){
             if(total+additional<=MAX_TOTAL)break;
-            if(verified.size()<=2)break;
-            File f=backup(token);long len=f.length();if(f.isFile()&&f.delete()){total-=len;prefs.edit().remove(token).commit();}
+            if(retained<=2)break;
+            File f=backup(token);long len=f.length();if(f.isFile()&&f.delete()){total-=len;retained--;prefs.edit().remove(token).commit();}
         }
         if(total+additional>MAX_TOTAL)throw new IOException("Recovery storage limit reached");
     }

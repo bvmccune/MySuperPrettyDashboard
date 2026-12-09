@@ -70,6 +70,7 @@ export async function convertSymbolPage(loc:Location,library:Definition[],cancel
   // File-level replacement is only attempted for a closed notebook, not a different page in the open note.
   if(!active&&(await context()).path===loc.path)return {status:'skipped',count:0};
   if(hint&&!active)return {status:'skipped',count:0};
+  if(active){const display=unwrap(await PluginCommAPI.getPageDisplaySize());if(display?.width!==WIDTH||display?.height!==HEIGHT)return {status:'skipped',count:0};}
   if(active&&unwrap(await PluginNoteAPI.saveCurrentNote())!==true)throw Error('Save refused');
   if(cancel())return {status:'skipped',count:0};
   const size=unwrap(await PluginFileAPI.getPageSize(loc.path,loc.page));if(size?.width!==WIDTH||size?.height!==HEIGHT)return {status:'skipped',count:0};
@@ -113,6 +114,7 @@ export async function convertSymbolPage(loc:Location,library:Definition[],cancel
   if(unwrap(await PluginCommAPI.batchUpdatePageElements(removed,created,loc.page,0))!==true)throw Error('Batch replacement refused');
   // Read the saved note and verify all nonselected ink plus all inserted paths.
   after=await snapshot(loc);if(!exactUnchanged(before.strokes,after.strokes,removed,paths)||await noteStableFileId(loc.path)!==fileId||await pageIdAt(loc.path,loc.page)!==pageId)throw Error('Replacement could not be verified');
+  if(cancel()||!same(await context(),loc))throw Error('Page changed during replacement');
   if(await DashboardNative.verifySymbolBackupPages(backup,loc.page)!==true)throw Error('Unrelated notebook metadata changed');
   if(await DashboardNative.markSymbolBackupVerified(backup)!==true)throw Error('Recovery state unavailable');
   return {status:'converted',count:plans.length,backup};
