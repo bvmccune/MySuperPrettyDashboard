@@ -16,3 +16,12 @@ test('disabled automation never submits',async()=>{const s=setup();s.disable();s
 test('route changes while OCR is pending prevent submission',async()=>{const s=setup();let resolve;s.preview.mockImplementation(()=>new Promise(r=>{resolve=r;}));s.coordinator.offer({page:0});await s.tick();s.change();resolve({symbolId:'symbol',listId:'list'});await flush();expect(s.submit).not.toHaveBeenCalled();});
 test('known pending ID is reverified, never posted again',async()=>{let storage=null;const journal=createJournal({read:async()=>storage,write:async v=>{storage=v;}});const create=jest.fn(async()=>'synthetic-id'),verify=jest.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);const submit=createTransaction({journal,create,verify});const draft={explicitEnclosure:true,fileId:'f',pageId:'p',regionId:'r',symbolId:'s',listId:'l',title:'Example task',due:'2026-01-01'};await expect(submit(draft)).rejects.toThrow();expect(await submit(draft)).toEqual({status:'created',id:'synthetic-id'});expect(create).toHaveBeenCalledTimes(1);});
 test('unknown pending submission is never retried',async()=>{let storage=null;const journal=createJournal({read:async()=>storage,write:async v=>{storage=v;}});const create=jest.fn(async()=>{throw Error('network');}),verify=jest.fn();const submit=createTransaction({journal,create,verify});const draft={explicitEnclosure:true,fileId:'f',pageId:'p',regionId:'r',symbolId:'s',listId:'l',title:'Example task',due:'2026-01-01'};await expect(submit(draft)).rejects.toThrow();expect((await submit(draft)).status).toBe('pending');expect(create).toHaveBeenCalledTimes(1);});
+
+test('task OCR waits until pen event and keyword processing are idle',async()=>{
+ let next=0,busy=true;const timers=new Map();
+ const preview=jest.fn(async()=>({symbolId:'symbol',listId:'list'})),submit=jest.fn(async()=>({status:'created'}));
+ const coordinator=createAutomation({preview,submit,enabled:()=>true,routes:()=>({symbol:'list'}),ready:()=>!busy,schedule:fn=>{timers.set(++next,fn);return next;},unschedule:id=>timers.delete(id)});
+ const tick=async()=>{for(const [id,fn] of [...timers]){timers.delete(id);fn();}await flush();};
+ coordinator.offer({kind:'highlight'});await tick();expect(preview).not.toHaveBeenCalled();
+ busy=false;await tick();expect(preview).toHaveBeenCalledTimes(1);expect(submit).toHaveBeenCalledTimes(1);
+});

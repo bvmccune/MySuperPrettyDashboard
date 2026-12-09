@@ -132,3 +132,23 @@ test('highlighted text deduplication is independent of a redrawn execution symbo
  assert.equal(highlightedTextSignature(strokes,region),highlightedTextSignature(redrawn,region));
  assert.notEqual(highlightedTextSignature(strokes,region),highlightedTextSignature([strokes[0],{points:[{x:100,y:12},{x:131,y:15}]}],region));
 });
+
+test('rapid sequential marker and box-X pen events are retained and create one valid selection',async()=>{
+ const {createEngine}=require('../src/symbols/event-engine');
+ const {createHighlightSession}=require('../src/symbols/highlight-session');
+ const session=createHighlightSession(),found=[],recycled=[];
+ const path='/storage/emulated/0/Note/Synthetic.note';
+ const sdk={PluginManager:{},PluginCommAPI:{getCurrentFilePath:async()=>path,getCurrentPageNum:async()=>0,getPageDisplaySize:async()=>({width:1920,height:2560}),recycleElement:async id=>{recycled.push(id)}},PluginFileAPI:{}};
+ const worker=createEngine(sdk,undefined,()=>undefined,undefined,(loc,points,meta)=>session.stroke(loc,points,meta),()=>{},(loc,id,strokes)=>{found.push(session.match(loc,id,strokes));},()=>session.clear());
+ const element=(id,penType,points)=>({uuid:String(id),type:0,layerNum:0,pageNum:0,numInPage:id,thickness:2000,stroke:{penType,points:{size:async()=>points.length,getRange:async()=>points.map(p=>({x:p.y*21632/2559,y:(1-p.x/1919)*16224}))}}});
+ const box=[{x:20,y:20},{x:40,y:20},{x:60,y:20},{x:60,y:40},{x:60,y:60},{x:40,y:60},{x:20,y:60},{x:20,y:40},{x:20,y:20}];
+ worker.enable(true);
+ await Promise.all([
+ worker.handle([element(1,11,[{x:80,y:40},{x:140,y:40},{x:200,y:40}])]),
+ worker.handle([element(2,10,box)]),
+ worker.handle([element(3,10,[{x:28,y:28},{x:52,y:52}])]),
+ worker.handle([element(4,10,[{x:52,y:28},{x:28,y:52}])])
+ ]);
+ assert.equal(worker.snapshot().dropped,0);assert.equal(worker.snapshot().busy,false);assert.equal(recycled.length,4);
+ assert.equal(found.length,1);assert.equal(found[0].symbolId,'boxed-x');assert.equal(found[0].markers.length,1);assert.equal(found[0].symbols.length,3);
+});

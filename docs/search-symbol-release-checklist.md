@@ -3,7 +3,7 @@
 This is the development branch's acceptance checklist. Do not mark an item complete until its implementation and relevant regression checks pass. Device-dependent behavior requires Manta validation. Source implementation alone is not device validation.
 
 ## Search experience
-- [ ] Search-type selection directly from the dashboard, within its existing search box footprint.
+- [ ] Search-type selection directly from the dashboard, within the expanded search box.
 - [ ] Persist and restore the last selected search type across launches.
 - [ ] Search-specific indexing and execution: select the appropriate source before querying; keyword and symbol lookups must not trigger unrelated handwriting recognition or historical scanning.
 - [ ] Unified results across search types, with consistent list and lazy-loaded page-preview modes for page-based results.
@@ -18,9 +18,9 @@ This is the development branch's acceptance checklist. Do not mark an item compl
 - [ ] Support the native categories (file, keyword, star and handwriting) and integrated SuperSearch categories: All, folders/file names, handwriting, typed text, keywords, headings, starred pages, dates, date mentions, handwritten PDF/book annotations, and custom symbols. Preserve existing document, picture and page filters; retain scope, date range, sorting and close-match controls.
 - [ ] Use the same search-type selector on the dashboard and results screen; changing type on results must not require returning Home. Provide type-appropriate input, including selection of a taught symbol instead of typing its keyword.
 - [ ] Search results for keywords, symbols, handwriting, stars, headings and dates must show actual page previews, not generic document thumbnails, using the existing Recent Pages preview design and navigation. Load previews only in preview mode and for visible results; selecting a result opens the correct notebook page.
-- [ ] Keep the search box in the existing right-half location. Selector stays inside it; no extra dashboard rows, resized quadrants, or changed adjacent button positions.
+- [ ] Expand the right-half search box into the retired launcher space. Selector stays inside it; no extra dashboard rows, resized quadrants, or moved New Note. Submit on the first tap.
 - [ ] Ordinary search must not expose teaching, task routing, conversion or index administration as primary controls. Keep SuperSearch as the underlying engine rather than a separate visible product experience.
-- [ ] Preserve search history and date activity dots. Do not confuse date of writing with a date mentioned in handwriting.
+- [ ] Preserve search history. Date activity dots belong only in date-specific views, not the ordinary search landing. Do not confuse date of writing with a date mentioned in handwriting.
 - [ ] Make native keyword names intuitive and visible in native search, not merely descriptive UI labels hiding SS0001-style metadata. Preserve older registrations safely.
 - [ ] Symbols excluded from native keyword registration but included in symbol search remain findable through the private index; task-only symbols can be excluded from both. Changing a setting must not silently remove unrelated or manually added metadata.
 
@@ -49,15 +49,15 @@ This is the development branch's acceptance checklist. Do not mark an item compl
 ## Design and packaging
 - [ ] Starry Night plugin launcher; remove Starry Night Home Screen shortcut.
 - [ ] Home Screen gear opens plugin settings.
-- [ ] Preserve existing Home Screen quadrants, clock, typography, search box position/size, New Note button position and spacing; no unsolicited layout changes.
+- [ ] Preserve existing Home Screen quadrants, clock, typography, expanded search box, New Note button position and spacing; no unsolicited layout changes.
 - [ ] Use the approved A01–A06 and B01–B78 icon manifest; do not independently design replacement icons. Use only maintainer-supplied final artwork, not generic libraries, generated glyphs or substitute artwork.
 - [ ] Approved collection integrated and verified when supplied; no private assets or personal content in public repository/package.
 - [ ] Preserve search query clearing when leaving dashboard search.
-- [ ] Run automated regression, type checks, packaging and independent validation; use existing 01.12.xxx development version convention.
+- [ ] Run automated regression, type checks, packaging and independent validation; use current 01.13.xxx device-test convention.
 - [ ] Validate on Manta firmware (Chauvet 3.32.46), including actual navigation, previews, indexing latency, recognition accuracy, persistence, task routing and safe conversion. Keep production unchanged until approved.
 
 ## Release gate
-All requirements remain open until verified or explicitly deferred by the maintainer. Record test evidence and limitations against the corresponding checklist item. Do not treat partial scaffolding or a successful package build as proof that device functionality is complete.
+All requirements remain open until verified or explicitly deferred by the maintainer. The [batch 13 acceptance matrix](01.13-device-test.md) records the latest review, evidence and blockers; it supplements, rather than replaces, this checklist. Record test evidence and limitations against the corresponding checklist item. Do not treat partial scaffolding or a successful package build as proof that device functionality is complete.
 
 ## Safety and device validation
 - Live conversion remains opt-in and requires observed pen-motion events, a quiet pen, stable page identity and a verified original backup. Conversion must stop on a new pen-down or changed context. In-memory replacement is saved before disk verification. Closed-note conversion uses a staged copy and verified original recovery file.

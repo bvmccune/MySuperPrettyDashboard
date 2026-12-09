@@ -24,6 +24,7 @@ function initialize(sdk,native){
    submit:(draft,cancel)=>require('./task-preview').submitConfirmedTask(draft,cancel,true),
    enabled:()=>store.enabled()&&store.autoTasks()&&Object.keys(store.routes()).length>0,
    routes:()=>store.routes(),
+   ready:()=>!penDown&&!engine?.snapshot().busy,
    onStatus:s=>{taskStatus=s;}
   });
   reconciler=createIdleReconciler({

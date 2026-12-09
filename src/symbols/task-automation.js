@@ -1,10 +1,14 @@
 'use strict';
 // No native handles or personal ink are persisted here.
-function createAutomation({preview,submit,enabled,routes,onStatus=()=>{},delay=900,schedule=setTimeout,unschedule=clearTimeout}){
+function createAutomation({preview,submit,enabled,routes,ready=()=>true,onStatus=()=>{},delay=900,schedule=setTimeout,unschedule=clearTimeout}){
  let generation=0,timer=null,running=false,pending=null;
  function invalidate(){generation++;if(timer!==null)unschedule(timer);timer=null;pending=null;}
  function drain(){
   if(running||!pending)return;
+  if(!ready()){
+   if(pending.retries++>=12){pending=null;onStatus('Pen or notebook processing did not become idle; no task created');return;}
+   if(timer===null)timer=schedule(()=>{timer=null;drain();},delay);return;
+  }
   const job=pending;pending=null;running=true;
   const cancelled=()=>job.generation!==generation||!enabled();
   void (async()=>{
@@ -29,7 +33,7 @@ function createAutomation({preview,submit,enabled,routes,onStatus=()=>{},delay=9
   invalidate();if(!hint||!enabled())return;
   onStatus('Task symbol received; checking highlights');
   const gen=generation;
-  timer=schedule(()=>{timer=null;if(gen!==generation||!enabled())return;pending={generation:gen,hint};drain();},delay);
+  timer=schedule(()=>{timer=null;if(gen!==generation||!enabled())return;pending={generation:gen,hint,retries:0};drain();},delay);
  }
  return {offer,invalidate,busy:()=>running||timer!==null||pending!==null};
 }
