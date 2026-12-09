@@ -26,7 +26,7 @@ export function reconcileCurrentPage(library:any[],cancel:()=>boolean,expectedPa
  const {fileId,pageId}=await identity(path,page),owned=await store.get(fileId,pageId);
  if(!owned.length||cancel())return [];
  if(unwrap(await PluginCommAPI.getCurrentFilePath())!==path||unwrap(await PluginCommAPI.getCurrentPageNum())!==page||cancel())throw Error('Page changed');
- unwrap(await PluginNoteAPI.saveCurrentNote());
+ if(unwrap(await PluginNoteAPI.saveCurrentNote())!==true)throw Error('Notebook save refused');
  const saved=await identity(path,page);if(saved.fileId!==fileId||saved.pageId!==pageId||cancel())throw Error('Page changed');
  const stamp=await DashboardNative.symbolFileStamp(path);if(!stamp)throw Error('Unreadable notebook');
  const strokes=await readPage({PluginFileAPI,PluginCommAPI},path,page);

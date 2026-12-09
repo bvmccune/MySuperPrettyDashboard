@@ -112,7 +112,10 @@ export async function convertSymbolPage(loc:Location,library:Definition[],cancel
   if(cancel()||!same(await context(),loc)||await DashboardNative.symbolFileStamp(loc.path)!==stamp||await pageIdAt(loc.path,loc.page)!==pageId)return {status:'skipped',count:0,backup};
   attempted=true;
   if(unwrap(await PluginCommAPI.batchUpdatePageElements(removed,created,loc.page,0))!==true)throw Error('Batch replacement refused');
-  // Read the saved note and verify all nonselected ink plus all inserted paths.
+  // In-memory replacement must be saved before a file-level read can verify it.
+  if(cancel()||!same(await context(),loc))throw Error('Page changed during replacement');
+  if(unwrap(await PluginNoteAPI.saveCurrentNote())!==true)throw Error('Replacement save refused');
+  if(cancel()||!same(await context(),loc))throw Error('Page changed while saving replacement');
   after=await snapshot(loc);if(!exactUnchanged(before.strokes,after.strokes,removed,paths)||await noteStableFileId(loc.path)!==fileId||await pageIdAt(loc.path,loc.page)!==pageId)throw Error('Replacement could not be verified');
   if(cancel()||!same(await context(),loc))throw Error('Page changed during replacement');
   if(await DashboardNative.verifySymbolBackupPages(backup,loc.page)!==true)throw Error('Unrelated notebook metadata changed');

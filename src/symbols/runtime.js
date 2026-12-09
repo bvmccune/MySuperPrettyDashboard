@@ -7,12 +7,16 @@ const hints=require('./task-gesture');
 const highlights=require('./highlight-session').createHighlightSession();
 const {createIdleReconciler}=require('./idle-reconcile');
 const {safe,unwrap}=require('./keyword-prototype');
-let engine,store,ready,automation,reconciler,taskStatus='',keywordStatus='';
+let engine,store,ready,automation,reconciler,activeSdk,taskStatus='',keywordStatus='';
 let tail=Promise.resolve(),pendingConversion=null,conversionStatus='';
+let motionSubscription=null,motionSeen=false,penDown=false;
+function startMotion(sdk){if(motionSubscription)return;try{motionSubscription=sdk.PluginManager.registerMotionListener(1,{onMsg:m=>{const action=m?.action;if(!Number.isInteger(action))return;motionSeen=true;if(action===0||action===2){if(!penDown){penDown=true;pendingConversion=null;automation?.invalidate();reconciler?.invalidate();}}else if(action===1||action===3){penDown=false;}}});}catch{motionSeen=false;}}
+function stopMotion(){try{motionSubscription?.remove();}catch{}motionSubscription=null;motionSeen=false;penDown=false;}
 function invalidateTask(){hints.clear();automation?.invalidate();}
 function invalidate(){pendingConversion=null;highlights.clear();invalidateTask();reconciler?.invalidate();}
 function initialize(sdk,native){
  if(!engine){
+  activeSdk=sdk;
   store=createStore({read:()=>native.loadSymbolLibrary(),write:v=>native.saveSymbolLibrary(v)});
   automation=createAutomation({
    preview:(...args)=>require('./task-preview').previewCurrentTask(...args),
@@ -27,8 +31,8 @@ function initialize(sdk,native){
     const pending=pendingConversion;pendingConversion=null;
     if(pending&&pending.loc.path===page.path&&pending.loc.page===page.page&&!cancel()){
      const definition=store.list().find(s=>s.id===pending.id&&s.live!==false&&s.convert===true);
-     if(definition){
-      const result=await require('./digital-convert').convertSymbolPage(page,[definition],cancel,{id:pending.id,strokes:pending.strokes});
+     if(definition&&motionSeen&&!penDown){
+      const result=await require('./digital-convert').convertSymbolPage(page,[definition],()=>cancel()||penDown||!motionSeen,{id:pending.id,strokes:pending.strokes});
       if(result.status==='recovery'){conversionStatus='Conversion stopped. An original notebook recovery copy is available.';return [];}
       if(result.status==='converted'){conversionStatus='Digital symbol saved and verified';return [];}
      }
@@ -37,7 +41,7 @@ function initialize(sdk,native){
     if(!cancel())await require('./historical-search').refreshActiveSymbolFile(page,cancel);
     return removed;
    },
-   enabled:()=>store.enabled(),busy:()=>engine?.snapshot().busy||automation.busy(),
+   enabled:()=>store.enabled(),busy:()=>penDown||engine?.snapshot().busy||automation.busy(),
    onStatus:s=>{keywordStatus=s;}
   });
   const definition=id=>store.list().find(x=>x.id===id);
@@ -50,15 +54,15 @@ function initialize(sdk,native){
    if(Object.keys(store.routes()).length)highlights.stroke(loc,points,meta);
   },()=>{invalidateTask();reconciler.activity();},(loc,id,strokes)=>{
    const hint=highlights.match(loc,id,strokes);if(hint&&store.routes()[id])automation.offer(hint);
-   if(definition(id)?.convert===true)pendingConversion={loc,id,strokes:strokes.map(s=>({num:s.num,points:s.points}))};
+   if(definition(id)?.convert===true&&motionSeen&&!penDown)pendingConversion={loc,id,strokes:strokes.map(s=>({num:s.num,points:s.points}))};
   },()=>{highlights.clear();pendingConversion=null;});
-  ready=store.init().then(enabled=>{if(enabled){engine.start();engine.enable(true);}return true;}).catch(()=>false);
+  ready=store.init().then(enabled=>{if(enabled){startMotion(sdk);engine.start();engine.enable(true);}return true;}).catch(()=>false);
  }
  return engine;
 }
 async function requireReady(){if(!await ready)throw Error('Private symbol storage unavailable');}
 function change(fn){invalidate();const run=tail.then(async()=>{await requireReady();invalidate();return fn();});tail=run.catch(()=>{});return run;}
-function setEnabled(v){return change(async()=>{if(!v)engine.enable(false);await store.setEnabled(v);if(v){engine.start();engine.enable(true);}});}
+function setEnabled(v){return change(async()=>{if(!v){engine.enable(false);stopMotion();}await store.setEnabled(v);if(v){startMotion(activeSdk);engine.start();engine.enable(true);}});}
 async function list(){await requireReady();return store.list();}
 function add(strokes){return change(()=>store.add(strokes));}
 function retrain(id,strokes){return change(()=>store.retrain(id,strokes));}
