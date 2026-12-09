@@ -1,10 +1,10 @@
 # Icon registry — artwork review in progress
 
-This registry governs the approved design and permitted meaning of SmartyNote icons. It does not certify that the current build contains the reviewed artwork. Artwork approval and usage approval are separate. Earlier artwork approvals are superseded by this review. There are 56 approved designs (6 whimsical, 50 functional); exact reviewed SVG bytes must be supplied and verified before integration. Filenames below identify reviewed designs or planned canonical names, not necessarily existing repository paths.
+This registry governs the approved design and permitted meaning of SmartyNote icons. It does not certify that the current build contains the reviewed artwork. Artwork approval and usage approval are separate. Earlier artwork approvals are superseded by this review. There are 70 approved SVGs (6 whimsical, 63 functional controls and 1 overlapping-event indicator). Exact reviewed artwork is staged in [assets/icons](../assets/icons/); [manifest.json](../assets/icons/manifest.json) maps stable IDs to canonical filenames and verified Git blob hashes. This is the authoritative reviewed collection; legacy build assets remain transitional until migration.
 
 ## Whimsical artwork
 
-| ID | Reviewed filename | Use |
+| ID | Canonical filename | Use |
 |---|---|---|
 | A01 | jellyfish.svg | App branding; retain; not the plugin launcher after the Starry Night change |
 | A02 | stardust-v4.svg | Plugin launcher; remove from Home Screen |
@@ -15,22 +15,22 @@ This registry governs the approved design and permitted meaning of SmartyNote ic
 
 ## Functional artwork
 
-| ID | Reviewed filename | Approved meaning and use / restrictions |
+| ID | Canonical filename | Approved meaning and use / restrictions |
 |---|---|---|
 | B01 | battery.svg | Home Screen battery status |
-| B02 | files(1).svg | Quick Access folders, folder search and folder results |
+| B02 | files.svg | Quick Access folders, folder search and folder results |
 | B03 | lightning.svg | Charging indicator only |
-| B04 | edit(1).svg | Edit tasks, shortcuts and symbols; Quick Access edit header requested; further uses require review |
-| B05 | stars(1).svg | Star search and Stars Quick Access; NOT starred pages or file Favorites |
-| B06 | refresh(1).svg | Dashboard refresh, search refresh, symbol library refresh |
-| B07 | planned-matched(1).svg | Recent notes entries and recent searches; NOT planned items or Recent Notes header View all |
-| B08 | rename(1).svg | Rename notebooks, shortcuts and symbols |
-| B09 | keyword-corrected(1).svg | Keyword search, keyword results, register symbol as keyword |
-| B10 | calendar-dot(1).svg | Specific date, Today, date shortcut and task due date; additional uses require review |
+| B04 | edit.svg | Edit tasks, shortcuts and symbols; Quick Access edit header requested; further uses require review |
+| B05 | stars.svg | Star search and Stars Quick Access; NOT starred pages or file Favorites |
+| B06 | refresh.svg | Dashboard refresh, search refresh, symbol library refresh |
+| B07 | recent.svg | Recent notes entries and recent searches; NOT planned items or Recent Notes header View all |
+| B08 | rename.svg | Rename notebooks, shortcuts and symbols |
+| B09 | keyword.svg | Keyword search, keyword results, register symbol as keyword |
+| B10 | calendar-dot.svg | Specific date, Today, date shortcut and task due date; additional uses require review |
 | B11 | check-circle.svg | Incomplete task (light gray check); NOT completed task |
 | B12 | new-note.svg | Create new notebook only |
-| B13 | calendar(2).svg | Native Supernote dates, date searches, filters, date ranges and native Calendar; NOT external calendar events; preserve four interior date marks |
-| B14 | auto-refresh.svg | Text-recognition notebook (OCR), NOT automatic refresh; rename canonically to reflect this meaning |
+| B13 | calendar.svg | Native Supernote dates, date searches, filters, date ranges and native Calendar; NOT external calendar events; preserve four interior date marks |
+| B14 | ocr-notebook.svg | Text-recognition notebook (OCR), NOT automatic refresh; canonical filename reflects this meaning |
 | B15 | notebook.svg | Universal notebook representation, including notebook associated with a task; replaces task-notebook artwork |
 | B16 | search.svg | General/non-specific search |
 | B17 | settings.svg | SmartyNote, Search and SymbolSearch settings; dashboard gear opens plugin settings |
@@ -65,18 +65,35 @@ This registry governs the approved design and permitted meaning of SmartyNote ic
 | B46 | unlink.svg | Reserved |
 | B47 | delete.svg | Delete tracked symbol; remove shortcut, not original file |
 | B48 | more-options.svg | Contextual actions for Search, symbols and Quick Access |
-| B49 | new-event.svg | External read-only calendar events and schedule ONLY; canonical name calendar-events.svg; NOT date search or event creation |
+| B49 | calendar-events.svg | External read-only calendar events and schedule ONLY; NOT date search or event creation |
 | B50 | new-task.svg | Create native task, including confirmed recognized handwritten task |
+
+| B51 | handwriting.svg | Handwriting search mode, handwriting search results and handwriting input functionality |
+| B52 | left-arrow.svg | Reserved for future use; not interchangeable with paging chevrons |
+| B53 | right-arrow.svg | Reserved for future use; not interchangeable with paging chevrons |
+| B54 | first-page.svg | First page of paginated search results only; other preview navigation not approved |
+| B55 | last-page.svg | Last page of paginated search results only; other preview navigation not approved |
+| B56 | clear-text.svg | Universal clear-text control within editable fields, including search query and notebook name |
+| B57 | close.svg | Close secondary screens, dismiss dialogs/pop-ups and remove applied search filters |
+| B58 | radio-unselected.svg | Unselected single-choice option |
+| B59 | radio-selected.svg | Selected single-choice option |
+| B60 | checkbox-unchecked.svg | Unselected multiple-choice option |
+| B61 | checkbox-checked.svg | Selected multiple-choice option |
+| B62 | checkmark.svg | Reserved for future use; not task completion |
+| B63 | selected-option.svg | Universal dropdown selection indicator, including search type, sort and filter |
+| B64 | overlapping-events.svg | Overlapping external calendar events on Home, seven-day schedule and event details; preserve existing geometry and placement |
+
+B64 is the sole approved non-Supernote functional icon exception (apart from the separate whimsical collection). Original TRMNL-derived geometry: diameter 12, overlap 2, container 23 x 13 reference units; retain existing dynamic implementation or equivalent rendering with the same proportions. B58–B61 follow approved control illustrations, not independently verified native references. Checked selection artwork has transparent cutouts. B35 is the filter/sort menu control; separate sort-direction artwork remains undecided. B22 folder navigation is not approved.
 
 ## Remaining review
 
-Required gaps identified for further review: disconnected Wi-Fi, Favorites, starred page, handwriting, symbol search/library, first/last page, native screen close, circled clear, non-notebook document. PDF, EPUB, picture, selection indicator, completed task, overlap marker and recognize-as-text are candidates; do not create or assign automatically. Some controls may remain programmatic if expressly approved. Dynamic taught symbol artwork is private runtime data, not a shipped static asset.
+Remaining priority gaps: symbol search/library, native file Favorites, starred page, disconnected Wi-Fi, non-notebook file/document, completed task. PDF, EPUB, picture, separate sort-direction indicator and recognize-as-text remain candidates; do not create or assign automatically. Dynamic taught symbol artwork is private runtime data, not a shipped static asset. No additional assignments are inferred from filenames.
 
 ## Final migration gate
 
 - Preserve exact reviewed SVGs; do not infer usage from filenames or substitute generic icon libraries. Keep the original shape, scale, optical weight and permitted exceptions. Canonical filenames may change without changing SVG artwork.
 - New functional vectors: 120 x 120 canvas, 24 x 24 viewBox, nominal 1.9 stroke, transparent background, pure black with explicitly approved exceptions (e.g. incomplete task gray check). Match native reference proportions, including smaller triangles. Use real vector geometry, not raster tracing by background removal. Back/forward and expand/collapse are exact mirrored pairs.
 - Retain reserved designs even if unused. Do not retain unapproved, rejected or duplicate sources, including obsolete compressed archives and generated rasters. Replace superseded programmatic glyphs only after their approved replacements are ready.
-- Finalize assets/icons/ as the sole source directory and an explicit allowlist with stable IDs, filenames, approved uses and hashes; generate only necessary derived assets. Validate source and package allowlists, references and forbidden extras in CI. No unapproved assets in final package.
+- Use assets/icons/ and manifest.json as the authoritative approved source and allowlist with stable IDs, filenames and hashes; permitted uses are defined in this registry. Generate only necessary derived assets when migrating the build. Validate source and package allowlists, references and forbidden extras in CI. No unapproved assets in final package.
 - Until the review is complete, existing build inputs remain transitional; do not delete them or claim compliance prematurely. No new substitute artwork. Temporary labeled text controls are allowed only for development where a final icon is not yet assigned.
 - Verify public distribution rights and attribution as appropriate for third-party-inspired artwork. No claim of official affiliation or ownership of native designs.

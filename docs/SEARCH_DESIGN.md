@@ -4,10 +4,10 @@ Use the existing SuperSearch engine as the underlying search implementation, not
 
 ## Search types and results
 
-Support All/general (B16), files/folders (B02 folders, B15 notebooks, non-note file artwork pending), keyword (B09), symbols (artwork pending), star (B05 for mode only, starred-page artwork pending), headings (B45), dates/date mentions (B13), handwriting (artwork pending), typed text (B24). Preserve document, picture and page filters and PDF/book annotation search. Distinguish dates of writing from dates mentioned in content. Do not use B49 for date results; it is external calendar events only.
+Support All/general (B16), files/folders (B02 folders, B15 notebooks, non-note file artwork pending), keyword (B09), symbols (artwork pending), star (B05 for mode only, starred-page artwork pending), headings (B45), dates/date mentions (B13), handwriting (B51; also for results and handwriting input), typed text (B24). Preserve document, picture and page filters and PDF/book annotation search. Distinguish dates of writing from dates mentioned in content. Do not use B49 for date results; it is external calendar events only.
 
 - Execute and index only the relevant source; keyword/symbol lookup must not trigger unrelated handwriting recognition or historical scan.
-- Preserve folder scope, date ranges, sorting, close match controls and search history. B35 filter/sort; B10 specific date; B07 history; use native-style navigation and selection controls.
+- Preserve folder scope, date ranges, sorting, close match controls and search history. B35 filter/sort; B10 specific date; B07 history; B63 indicates the selected dropdown option. B56 clears editable input; B57 closes screens/dialogs and removes applied filters. B58/B59 are single-choice radio controls; B60/B61 are multiple-choice checkbox controls. B54/B55 navigate to the first/last page of paginated search results only; B21/B22 handle previous/next date/page navigation. B62, B52 and B53 remain reserved. Separate sort-direction artwork and folder-row chevron use are not approved.
 - Consistent results with native typography, dotted separators and B36 list / B38 page-preview controls across all relevant search types and Recent Notes. B37 is not a universal third view option. Actual page previews, lazy-loaded for visible results only; open exact page. Distinguish notebook B15 and individual page B26.
 - No teaching, task routing, conversion or index administration as primary search controls; dedicated symbol management screen.
 
