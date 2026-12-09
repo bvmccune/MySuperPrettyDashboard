@@ -21,7 +21,7 @@ export function quickIcon(item:QuickPin):FunctionalIcon{
   const chosen=item.icon;
   if(chosen&&FUNCTIONAL_ICONS.some(i=>i.id===chosen))return chosen as FunctionalIcon;
   if(chosen&&LEGACY_QUICK_ICONS.includes(chosen as typeof LEGACY_QUICK_ICONS[number]))return LEGACY_IDS[chosen as typeof LEGACY_QUICK_ICONS[number]];
-  return item.path==='app:calendar'?'B13':item.path==='app:stars'?'B05':item.path==='app:favorites'?'B69':item.kind==='folder'?'B02':item.kind==='note-page'&&/\.note$/i.test(item.path)?'B26':/\.note$/i.test(item.path)?'B15':'B70';
+  return item.path==='app:calendar'?'B13':item.path==='app:stars'?'B05':item.path==='app:favorites'?'B69':item.kind==='folder'?(item.path.replace(/\/$/,'').endsWith('/MyStyle')?'B73':'B02'):item.kind==='note-page'&&/\.note$/i.test(item.path)?'B26':/\.note$/i.test(item.path)?'B15':'B70';
 }
 function normalizeQuick(item:ShortcutItem):QuickPin{
   const pin=item as QuickPin;

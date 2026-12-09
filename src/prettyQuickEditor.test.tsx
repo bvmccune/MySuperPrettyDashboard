@@ -14,7 +14,7 @@ import {PrettyQuickEditor} from './PrettyQuickEditor';
 import {DEFAULT_PRETTY,PrettyPrefs,QuickPin,loadPrettyPrefsStrict,savePrettyPrefs} from './prettyPrefs';
 
 const storage='/storage/emulated/0';
-const folder=(label:string):QuickPin=>({kind:'folder',label,path:storage+'/Note/'+label,icon:'files'});
+const folder=(label:string):QuickPin=>({kind:'folder',label,path:storage+'/Note/'+label,icon:'B02'});
 const write=savePrettyPrefs as jest.Mock;
 const read=loadPrettyPrefsStrict as jest.Mock;
 const list=NativeModules.DashboardNative.listDir as jest.Mock;
@@ -54,19 +54,19 @@ it('creates a notebook page shortcut with an explicit Add and validates the page
   await change('Page number','2.5');await press('Add');expect(write).not.toHaveBeenCalled();
   await change('Page number','12');await change('Shortcut name','  Meeting notes  ');await press('Add');
   expect(write).toHaveBeenCalledTimes(1);
-  expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({quick:[{kind:'note-page',path:storage+'/Note/Example.note',label:'Meeting notes',page:12,icon:'notebook'}]}));
+  expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({quick:[{kind:'note-page',path:storage+'/Note/Example.note',label:'Meeting notes',page:12,icon:'B26'}]}));
 });
 
 it('preserves an edited name, icon and page when changing destination is cancelled',async()=>{
   await render(0,[{kind:'note-page',path:storage+'/Note/Original.note',page:8,label:'Original',icon:'notebook'}]);
-  await change('Shortcut name','My custom name');await press('Filled star');
+  await change('Shortcut name','My custom name');await press('Filled star / Favorites');
   await change('Page number','11');await press('Change destination');await press('Choose Folder');
   await press('Back');await press('Back');
   expect(input('Shortcut name').props.value).toBe('My custom name');
   expect(input('Page number').props.value).toBe('11');
-  expect(touch('Filled star').props.accessibilityState.checked).toBe(true);
+  expect(touch('Filled star / Favorites').props.accessibilityState.checked).toBe(true);
   expect(hasText('Note › Original.note')).toBe(true);expect(write).not.toHaveBeenCalled();
-  await press('Save');expect(disk.quick[0]).toEqual({kind:'note-page',path:storage+'/Note/Original.note',page:11,label:'My custom name',icon:'stars-filled'});
+  await press('Save');expect(disk.quick[0]).toEqual({kind:'note-page',path:storage+'/Note/Original.note',page:11,label:'My custom name',icon:'B69'});
 });
 
 it('distinguishes a folder from a file, bounds Up at each root and hides Android prefixes',async()=>{
@@ -82,7 +82,7 @@ it('distinguishes a folder from a file, bounds Up at each root and hides Android
   expect(touch('Go to folder Note')).toBeTruthy();expect(touch('Go to folder Personal')).toBeTruthy();
   await press('Use this folder');
   expect(input('Shortcut name').props.value).toBe('Personal');expect(hasText('Note › Personal')).toBe(true);
-  expect(touch('Folder').props.accessibilityState.checked).toBe(true);expect(touch('Specific page')).toBeUndefined();
+  expect(touch('Files').props.accessibilityState.checked).toBe(true);expect(touch('Specific page')).toBeUndefined();
   expect(app.root.findAllByType('Text' as any).some(node=>typeof node.props.children==='string'&&node.props.children.includes('/storage/'))).toBe(false);
   await press('Add');expect(disk.quick[0]).toEqual(folder('Personal'));
 });
@@ -101,9 +101,9 @@ it('uses a document icon and last viewed mode for a new document',async()=>{
     {path:storage+'/Document/Notebook.note',name:'Notebook.note',isDir:false},
   ]);
   await render(-1);await press('Choose Document');expect(touch('Choose Notebook.note')).toBeUndefined();await press('Choose Book.pdf');
-  expect(touch('Open book').props.accessibilityState.checked).toBe(true);
+  expect(touch('Document').props.accessibilityState.checked).toBe(true);
   expect(touch('Last viewed page').props.accessibilityState.selected).toBe(true);
-  await press('Add');expect(disk.quick[0]).toEqual({kind:'note-last',path:storage+'/Document/Book.pdf',label:'Book',icon:'open-notebook'});
+  await press('Add');expect(disk.quick[0]).toEqual({kind:'note-last',path:storage+'/Document/Book.pdf',label:'Book',icon:'B70'});
 });
 
 it('keeps reorder changes local until Save and supports moving across dashboard rows',async()=>{
@@ -190,7 +190,7 @@ it('routes device Back through destination navigation and ignores Back during a 
 it('adds native Favorites with filled star and no page option',async()=>{
  await render(-1);await press('Choose Favorites');
  expect(input('Shortcut name').props.value).toBe('Favorites');
- expect(touch('Filled star').props.accessibilityState.checked).toBe(true);
+ expect(touch('Filled star / Favorites').props.accessibilityState.checked).toBe(true);
  expect(touch('Specific page')).toBeUndefined();await press('Add');
- expect(disk.quick[0]).toEqual({kind:'note-last',path:'app:favorites',label:'Favorites',icon:'stars-filled'});
+ expect(disk.quick[0]).toEqual({kind:'note-last',path:'app:favorites',label:'Favorites',icon:'B69'});
 });

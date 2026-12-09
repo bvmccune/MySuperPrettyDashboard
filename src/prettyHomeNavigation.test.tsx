@@ -442,7 +442,7 @@ it('separates add, edit and reorder shortcut interactions',async()=>{
   await act(async()=>{touch('Cancel').props.onPress();});
   await act(async()=>{touch('Quick access: Example').props.onLongPress();});
   expect(hasText('Edit shortcut')).toBe(true);
-  expect(touch('Filled star')).toBeTruthy();
+  expect(touch('Filled star / Favorites')).toBeTruthy();
   await act(async()=>{touch('Cancel').props.onPress();});
   await act(async()=>{touch('Edit Quick access').props.onPress();});
   expect(hasText('Manage quick access')).toBe(true);

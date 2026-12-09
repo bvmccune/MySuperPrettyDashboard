@@ -22,25 +22,31 @@ it('drops retired weather and work hours settings',()=>{
   expect(prefs.size).toBe('large');expect(prefs).not.toHaveProperty('weatherLocation');expect(prefs).not.toHaveProperty('workHours');
 });
 it('persists the Stars shortcut as a separate destination',()=>{
-  expect(normalPretty({quick:[{kind:'note-last',path:'app:stars',label:'Stars'}]}).quick).toEqual([{kind:'note-last',path:'app:stars',label:'Stars',icon:'stars'}]);
+  expect(normalPretty({quick:[{kind:'note-last',path:'app:stars',label:'Stars'}]}).quick).toEqual([{kind:'note-last',path:'app:stars',label:'Stars',icon:'B05'}]);
 });
 
 it('preserves Calendar link and custom icon',()=>{
- const pin={kind:'note-last',path:'app:calendar',label:'My calendar',icon:'calendar'};
+ const pin={kind:'note-last',path:'app:calendar',label:'My calendar',icon:'B13'};
  expect(normalPretty({quick:[pin]}).quick).toEqual([pin]);
 });
 
-it('enforces the twelve approved quick access icons and migrates disallowed choices',()=>{
- expect(QUICK_ICONS).toEqual(['files','stars','stars-filled','keywords','recent','refresh','calendar-dot','auto-refresh','calendar','new-note','notebook','open-notebook']);
+it('supports all 78 approved functional icons and migrates disallowed choices',()=>{
+ expect(QUICK_ICONS.filter(x=>/^B\d{2}$/.test(x))).toEqual(Array.from({length:78},(_,i)=>'B'+String(i+1).padStart(2,'0')));
  const p=normalPretty({quick:[{kind:'note-last',label:'A',path:'/storage/emulated/0/Note/A.note',icon:'stardust'},{kind:'folder',label:'B',path:'/storage/emulated/0/Note/B',icon:'star-filled'}]});
- expect(p.quick.map(x=>x.icon)).toEqual(['notebook','files']);
+ expect(p.quick.map(x=>x.icon)).toEqual(['B15','B02']);
 });
 
 it('preserves the filled star through preference normalization',()=>{
- const pin={kind:'folder',path:'/storage/emulated/0/Note/Project',label:'Project',icon:'stars-filled'};
+ const pin={kind:'folder',path:'/storage/emulated/0/Note/Project',label:'Project',icon:'B69'};
  expect(normalPretty({quick:[pin]}).quick).toEqual([pin]);
 });
 
 it('keeps native file Favorites distinct from handwritten Stars',()=>{
- expect(normalPretty({quick:[{kind:'note-last',path:'app:favorites',label:'Favorites'},{kind:'note-last',path:'app:stars',label:'Stars'}]}).quick).toEqual([{kind:'note-last',path:'app:favorites',label:'Favorites',icon:'stars-filled'},{kind:'note-last',path:'app:stars',label:'Stars',icon:'stars'}]);
+ expect(normalPretty({quick:[{kind:'note-last',path:'app:favorites',label:'Favorites'},{kind:'note-last',path:'app:stars',label:'Stars'}]}).quick).toEqual([{kind:'note-last',path:'app:favorites',label:'Favorites',icon:'B69'},{kind:'note-last',path:'app:stars',label:'Stars',icon:'B05'}]);
+});
+
+it('migrates legacy choices without changing the destination and defaults specific pages to B26',()=>{
+ const path='/storage/emulated/0/Note/Example.note';
+ expect(normalPretty({quick:[{kind:'note-page',path,label:'Example',page:2}]}).quick[0]).toEqual({kind:'note-page',path,label:'Example',page:2,icon:'B26'});
+ expect(normalPretty({quick:[{kind:'note-last',path,label:'Example',icon:'stars-filled'}]}).quick[0]).toEqual({kind:'note-last',path,label:'Example',icon:'B69'});
 });

@@ -154,8 +154,9 @@ export function PrettyQuickEditor({prefs,initialIndex=null,onSaved,onClose,onBac
   };
   const fileMode=(specific:boolean)=>{
     if(!draft)return;
-    const base={path:draft.path,label:draft.label,icon:quickIcon(draft)};
-    changeDraft(specific?{...base,kind:'note-page',page:Number(pageText)||1}:{...base,kind:'note-last'});
+    const base={path:draft.path,label:draft.label};
+    const next:Pin=specific?{...base,kind:'note-page',page:Number(pageText)||1}:{...base,kind:'note-last'};
+    changeDraft({...next,icon:quickIcon(draft)===defaultIcon(draft)?defaultIcon(next):quickIcon(draft)});
     if(specific&&!pageText)setPageText('1');
   };
 
