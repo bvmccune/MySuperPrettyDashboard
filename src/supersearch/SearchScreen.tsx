@@ -7,6 +7,8 @@
  *
  * Shared with SuperHubOne (copied by its tools/sync-supersearch.sh): change it here.
  */
+import {SearchMode,SearchModeSelector,rememberSearchMode} from './SearchMode';
+import {approvedIcon,ApprovedIcon} from '../approvedIcons';
 import {SymbolPanel} from './SymbolPanel';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
@@ -55,6 +57,8 @@ export interface SearchScreenProps {
   /** Leave the plugin. */
   onClose: () => void;
   initialQuery?: string;
+  initialMode?: SearchMode;
+  onModeChange?: (mode:SearchMode)=>void;
   onNativeSearch?: () => void;
   /** Back to the page that opened it (SuperHubOne's home screen). */
   onBack?: () => void;
@@ -453,7 +457,12 @@ interface Active {
 }
 
 export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
-  const [page, setPage] = useState<'search' | 'settings' | 'dates'>('search');
+  const [page, setPage] = useState<'search' | 'settings' | 'dates' | 'filters' | 'symbols'>('search');
+  const [mode,setMode]=useState<SearchMode>(props.initialMode??'all');
+  const modeRef=useRef(mode);
+  const generation=useRef(0);
+  const [granted,setGranted]=useState(false);
+  const [resultPage,setResultPage]=useState(0);
   const [index, setIndexState] = useState<Index | null>(null);
   const [settings, setSettingsState] = useState<Settings>(DEFAULT_SETTINGS);
   const [progress, setProgress] = useState<{what: string; done: number; total: number} | null>(null);
@@ -493,6 +502,8 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
 
   /** Bring the index up to date. One at a time: a request while one runs is done after it. */
   const refresh = async (fresh = false): Promise<void> => {
+    const currentMode=modeRef.current,gen=generation.current;
+    if(currentMode==='symbols')return;
     if (!alive.current) return;
     if (running.current) {
       again.current = (again.current ?? false) || fresh;
@@ -505,12 +516,13 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
       const open = await currentFile();
       if (firstRun.current && props.saveOpenNote && open && isNote(open)) await Promise.resolve(PluginNoteAPI.saveCurrentNote()).catch(() => {});
       firstRun.current = false;
-      const next = await updateIndex(base, settingsRef.current, {
+      const next = await updateIndex(base, currentMode==='all'||currentMode==='handwriting'?settingsRef.current:{...settingsRef.current,pdfInk:false}, {
+        namesOnly:currentMode==='files',
         fresh,
-        isCancelled:()=>!alive.current,
+        isCancelled:()=>!alive.current||gen!==generation.current,
         openFile: open,
         onProgress: (what, done, total) => {if(alive.current)setProgress(total ? {what, done, total} : null);},
-        onReady: setIndex,
+        onReady: i=>{if(gen===generation.current)setIndex(i);},
         decideInk: (pages, per) =>
           new Promise<boolean>(resolve => {
             if(!alive.current){resolve(false);return;}
@@ -518,9 +530,9 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
             setInkAsk({pages, per});
           }),
       });
-      setIndex(next);
+      if(gen===generation.current)setIndex(next);
       // a short first read of PDF handwriting needs no question: it is simply on from now
-      if (alive.current && settingsRef.current.pdfInk === null && inkCounts(next).total) setSettings({...settingsRef.current, pdfInk: true});
+      if (gen===generation.current&&(currentMode==='all'||currentMode==='handwriting')&&alive.current && settingsRef.current.pdfInk === null && inkCounts(next).total) setSettings({...settingsRef.current, pdfInk: true});
     } catch (e: any) {
       if(alive.current)setError(e?.message==='Search engine unavailable in this build.'?e.message:'Could not index files. Try Refresh in Settings.');
     } finally {
@@ -548,15 +560,17 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
         setAllowed(false);
         return;
       }
-      if(alive.current)await refresh();
+      if(alive.current){setGranted(true);const cached=await loadIndex();setIndex(cached);}
     })();
     return ()=>{alive.current=false;inkAnswer.current?.(false);inkAnswer.current=null;};
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  useEffect(()=>{if(granted&&active&&mode!=='symbols')void refresh();},[granted,active,mode]);
+  const changeMode=(m:SearchMode)=>{generation.current++;modeRef.current=m;setMode(m);rememberSearchMode(m);props.onModeChange?.(m);setActive(null);setQuery('');setError('');setResultPage(0);if(m==='dates')setPage('dates');};
   // The results follow the index (it grows while reading) and the options, without losing the chosen chip.
   const res = useMemo(
-    () => (index && active ? search(index, active.q, {when: active.when, settings, headings: heads, scope: active.scope, starred: active.starred}) : null),
-    [index, active, settings.fuzzy, settings.added, settings.sort, settings.monthFirst, heads], // eslint-disable-line react-hooks/exhaustive-deps
+    () => (index && active && mode!=='symbols' ? search(index, active.q, {mode,when: active.when, settings, headings: heads, scope: active.scope, starred: active.starred}) : null),
+    [index, active, mode, settings.fuzzy, settings.added, settings.sort, settings.monthFirst, heads], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const busy = useMemo(() => (index ? busyDays(index) : new Set<DayKey>()), [index, settings.monthFirst]); // eslint-disable-line react-hooks/exhaustive-deps
   const stats = useMemo(() => (index ? {...indexStats(index), ink: inkCounts(index)} : null), [index]);
@@ -564,10 +578,10 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
   const go = (q: string, w: When = when, sc: string | null = scope, star: boolean = starred) => {
     setQuery(q);
     setMenu(false);
-    setFilter('all');
+    setResultPage(0);
     const t = q.trim();
     if (t) setSettings({...settingsRef.current, recent: [t, ...settingsRef.current.recent.filter(x => x.toLowerCase() !== t.toLowerCase())].slice(0, 8)});
-    if (!t && w.kind === 'all' && !sc && !star) {
+    if (!t && w.kind === 'all' && !sc && !star && mode!=='stars') {
       setActive(null);
       setError('');
       return;
@@ -641,6 +655,8 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
     );
 
   const counts = res ? countOf(res) : null;
+  const action=(id:ApprovedIcon,label:string,onPress:()=>void,filled=false)=><Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={{minWidth:48,minHeight:48,justifyContent:'center',alignItems:'center',backgroundColor:filled?'#111':'#fff'}}><Image source={approvedIcon(id)} resizeMode="contain" style={{width:25,height:25,tintColor:filled?'#fff':undefined}}/></Pressable>;
+  if(page==='symbols')return <View style={st.screen}><PrettyScreenHeader title="Symbol management" left={{label:'Close',icon:'B57',onPress:()=>setPage('search')}}/><ScrollView contentContainerStyle={{padding:22}}><SymbolPanel openFile={props.openFile}/></ScrollView></View>;
   const inkLeft = settings.pdfInk !== false && stats && stats.ink.left > 0 ? stats.ink : null;
   const chips: [Filter, string][] = [
     ['folders', 'Folders'],
@@ -649,144 +665,28 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
     ['pictures', 'Pictures and other'],
     ['pages', 'Pages'],
   ];
-  return (
-    <View style={st.screen}>
-      <PrettyScreenHeader title="Search" left={{label:'Back',onPress:props.onBack??props.onClose}} right={{label:'Settings',onPress:()=>setPage('settings')}}/>
-      {props.onNativeSearch&&<View style={{flexDirection:'row',justifyContent:'flex-end',paddingHorizontal:22,paddingTop:8}}><Btn small label="Native search" onPress={props.onNativeSearch}/></View>}
-      <ScrollView contentContainerStyle={{padding: 22, paddingBottom: 60}} keyboardShouldPersistTaps="handled">
-        <SymbolPanel openFile={props.openFile}/>
-        <View style={[st.rowWrap, {alignItems: 'center', flexWrap: 'nowrap'}]}>
-          <TextInput
-            value={query}
-            onChangeText={setQuery}
-            onSubmitEditing={() => go(query)}
-            placeholder="Words, a file name, or a day"
-            placeholderTextColor="#777777"
-            showSoftInputOnFocus
-            returnKeyType="search"
-            autoCorrect={false}
-            autoCapitalize="none"
-            style={st.input}
-          />
-          {query ? <Btn label="✕" onPress={() => go('')} /> : null}
-          <Btn filled label="Search" onPress={() => go(query)} />
-        </View>
-
-        <View style={[st.rowWrap, {alignItems: 'center'}]}>
-          <Pressable onPress={() => setMenu(x => !x)} style={st.dd}>
-            <Text style={st.ddLabel}>When</Text>
-            <Text style={st.ddValue}>{whenLabel(when)} ▾</Text>
-          </Pressable>
-          <Pressable onPress={() => setSettings({...settings, sort: settings.sort === 'best' ? 'newest' : 'best'})} style={st.dd}>
-            <Text style={st.ddLabel}>Order</Text>
-            <Text style={st.ddValue}>{settings.sort === 'best' ? 'Best match' : 'Newest first'} ⇅</Text>
-          </Pressable>
-          <Tick on={settings.fuzzy} label="Close matches" onPress={() => setSettings({...settings, fuzzy: !settings.fuzzy})} />
-          <Tick
-            on={starred}
-            label="⛤ Starred pages"
-            onPress={() => {
-              setStarred(!starred);
-              go(query, when, scope, !starred);
-            }}
-          />
-        </View>
-        {menu && (
-          <View style={st.menu}>
-            {(
-              [
-                [{kind: 'all'}, 'All time', ''],
-                [{kind: 'week'}, 'Last week', 'the past 7 days'],
-                [{kind: 'month'}, 'Last month', 'the past 30 days'],
-              ] as [When, string, string][]
-            ).map(([w, l, sub]) => (
-              <Pressable key={l} onPress={() => pickWhen(w)} style={st.menuRow}>
-                <Text style={[st.menuText, when.kind === w.kind && {fontWeight: '700'}]}>
-                  {when.kind === w.kind ? '✓ ' : ''}
-                  {l}
-                </Text>
-                {sub ? <Text style={st.small}>{sub}</Text> : null}
-              </Pressable>
-            ))}
-            <Pressable
-              onPress={() => {
-                setMenu(false);
-                setPage('dates');
-              }}
-              style={[st.menuRow, {borderBottomWidth: 0}]}>
-              <Text style={[st.menuText, when.kind === 'custom' && {fontWeight: '700'}]}>{when.kind === 'custom' ? `✓ ${whenLabel(when)}` : 'Choose dates…'}</Text>
-              <Text style={st.small}>from and to, on a calendar</Text>
-            </Pressable>
-          </View>
-        )}
-        {scope ? (
-          <View style={[st.rowWrap, {alignItems: 'center'}]}>
-            <Chip on label={`In ${scope.replace(/^\/storage\/emulated\/0\//, '')}  ✕`} onPress={() => searchIn(null)} />
-          </View>
-        ) : null}
-
-        {error ? <Text style={[st.p, {color: INK, fontWeight: '600'}]}>{error}</Text> : null}
-        {!allowed && <Text style={[st.p, {color: INK, fontWeight: '600'}]}>SmartyNote Search needs permission to read your files. Allow file access in Settings → Apps → Plugins.</Text>}
-        {progress && (
-          <Text style={st.small}>
-            {progress.what}… {progress.done.toLocaleString()} of {progress.total.toLocaleString()}. You can search while it reads.
-          </Text>
-        )}
-
-        {res ? (
-          <>
-            {res.day ? (
-              <View style={[st.rowWrap, {alignItems: 'center', flexWrap: 'nowrap', marginTop: 12}]}>
-                <PrettyNavArrow label="Previous day" onPress={() => stepDay(-1)}/>
-                <Text style={st.dayTitle}>{longDay(res.day)}</Text>
-                <PrettyNavArrow label="Next day" forward onPress={() => stepDay(1)}/>
-              </View>
-            ) : res.range ? (
-              <Text style={st.h2}>{res.range.from === res.range.to ? longDay(res.range.from) : `${shortDay(res.range.from)} – ${shortDay(res.range.to)}`}</Text>
-            ) : null}
-            <View style={[st.rowWrap, {marginTop: 12}]}>
-              <Chip label="Everything" on={filter === 'all'} onPress={() => setFilter('all')} />
-              {chips.map(([f, l]) => (
-                <Chip key={f} label={`${l} · ${counts![f]}`} on={filter === f} onPress={() => setFilter(f)} />
-              ))}
-            </View>
-            {inkLeft ? (
-              <Text style={st.small}>
-                Your handwriting on PDFs: {(inkLeft.total - inkLeft.left).toLocaleString()} of {pl(inkLeft.total, 'page')} read so far. Results from the rest will follow.
-              </Text>
-            ) : null}
-            <Text style={st.p}>{counts!.all ? `${pl(counts!.all, 'result')}. Tap one to open it.` : error?'Search incomplete.':progress?'Searching the current index…':'Nothing found. Settings explains which content can be searched.'}</Text>
-            <ResultList res={res} filter={filter} open={open} onScope={searchIn} />
-          </>
-        ) : (
-          <>
-            {settings.recent.length > 0 && (
-              <>
-                <Label left="Recent searches" />
-                <View style={st.rowWrap}>
-                  {settings.recent.map(q => (
-                    <Chip key={q} label={q} onPress={() => go(q)} />
-                  ))}
-                </View>
-              </>
-            )}
-            <Label left="Or tap a day · a dot means you wrote that day" />
-            <MonthCalendar month={month} setMonth={setMonth} busy={busy} onPick={k => go(shortDay(k, 'always'))} />
-            <View style={st.rowWrap}>
-              <Btn label="Today" onPress={() => go('today')} />
-              <Btn label="Yesterday" onPress={() => go('yesterday')} />
-            </View>
-            {stats && !progress ? (
-              <Text style={st.small}>
-                Up to date: {pl(stats.notebooks, 'notebook')} ({pl(stats.pages, 'page')}), {pl(stats.pdfs, 'PDF or book')} with your notes, {pl(stats.files, 'name')}.
-                {inkLeft ? ` Handwriting on PDFs: ${(inkLeft.total - inkLeft.left).toLocaleString()} of ${pl(inkLeft.total, 'page')} read; it carries on each time you open SuperSearch.` : ''}
-              </Text>
-            ) : null}
-          </>
-        )}
-      </ScrollView>
+  if(page==='filters')return <View style={st.screen}><PrettyScreenHeader title="Filter / Sort" left={{label:'Close',icon:'B57',onPress:()=>setPage('search')}} right={{label:'Done',onPress:()=>setPage('search')}}/><ScrollView contentContainerStyle={{padding:22}}><Label left="When"/>{([{kind:'all'},{kind:'week'},{kind:'month'}] as When[]).map(w=><Pressable key={w.kind} onPress={()=>pickWhen(w)} style={st.row}><Image source={approvedIcon(when.kind===w.kind?'B59':'B58')} style={{width:25,height:25,marginRight:14}}/><Text style={st.rowName}>{whenLabel(w)}</Text></Pressable>)}<Btn label="Choose dates…" onPress={()=>setPage('dates')}/><Label left="Sort"/>{(['best','newest'] as const).map(sort=><Pressable key={sort} onPress={()=>setSettings({...settings,sort})} style={st.row}><Image source={approvedIcon(settings.sort===sort?'B59':'B58')} style={{width:25,height:25,marginRight:14}}/><Text style={st.rowName}>{sort==='best'?'Best match':'Newest first'}</Text></Pressable>)}<Tick on={settings.fuzzy} label="Close matches" onPress={()=>setSettings({...settings,fuzzy:!settings.fuzzy})}/><Tick on={starred} label="Starred pages" onPress={()=>{setStarred(!starred);go(query,when,scope,!starred);}}/><Label left="Content"/>{([['all','Everything'],...chips] as [Filter,string][]).map(([f,l])=><Pressable key={f} style={st.row} onPress={()=>{setFilter(f);setResultPage(0);}}><Image source={approvedIcon(filter===f?'B59':'B58')} style={{width:25,height:25,marginRight:14}}/><Text style={st.rowName}>{l}</Text></Pressable>)}{scope&&<Btn label="Clear folder scope" onPress={()=>searchIn(null)}/>}</ScrollView></View>;
+  return <View style={st.screen}>
+    <PrettyScreenHeader title="Search" left={{label:'Close',icon:'B57',onPress:props.onBack??props.onClose}} right={{label:'Settings',icon:'B17',onPress:()=>setPage(mode==='symbols'?'symbols':'settings')}}/>
+    <View style={{flexDirection:'row',alignItems:'center',borderBottomWidth:1,borderColor:INK,minHeight:52}}>
+      <SearchModeSelector mode={mode} onChange={changeMode}/>
+      {mode==='symbols'?<Text style={[st.rowName,{flex:1,paddingLeft:12}]}>Select a symbol below</Text>:<TextInput value={query} onChangeText={setQuery} onSubmitEditing={()=>go(query)} placeholder={mode==='dates'?'Choose a date':'Search'} placeholderTextColor="#777" returnKeyType="search" autoCorrect={false} autoCapitalize="none" style={{flex:1,minWidth:0,fontFamily:dashboardFont(500),fontSize:21,color:INK,paddingHorizontal:12}}/>}
+      {!!query&&action('B56','Clear search',()=>go(''))}
+      {mode!=='symbols'&&action('B16','Search',()=>mode==='dates'&&!query?setPage('dates'):go(query),true)}
     </View>
-  );
+    <View style={{flexDirection:'row',alignItems:'center',borderBottomWidth:1,borderColor:LINE,paddingLeft:14,minHeight:48}}>
+      <Text style={[st.rowPath,{flex:1}]}>{counts?pl(counts[filter],'result'):[whenLabel(when),settings.sort==='best'?'Best match':'Newest first',scope?'Folder selected':''].filter(Boolean).join(' · ')}</Text>
+      {mode==='symbols'?action('B17','Manage symbols',()=>setPage('symbols')):action('B35','Filter / Sort',()=>setPage('filters'))}
+    </View>
+    <ScrollView contentContainerStyle={{padding:18,paddingBottom:30}} keyboardShouldPersistTaps="handled">
+      {mode==='symbols'?<SymbolPanel openFile={props.openFile}/>:<>
+      {!!error&&<Text style={st.p}>{error}</Text>}
+      {!allowed&&<Text style={st.p}>File read permission required.</Text>}
+      {progress&&<Text style={st.small}>{progress.what}… {progress.done} / {progress.total}</Text>}
+      {res?<>{res.range&&<Text style={st.h2}>{shortDay(res.range.from)} – {shortDay(res.range.to)}</Text>}{!counts?.[filter]&&!progress&&<Text style={st.p}>No matching results.</Text>}<ResultList res={res} filter={filter} open={open} onScope={searchIn}/></>:settings.recent.length>0&&<><Label left="Recent searches"/>{settings.recent.map(q=><Pressable key={q} onPress={()=>go(q)} style={st.row}><Image source={approvedIcon('B07')} style={{width:22,height:22,marginRight:12}}/><Text style={st.rowName}>{q}</Text></Pressable>)}</>}
+      </>}
+    </ScrollView>
+  </View>;
 }
 
 const st = StyleSheet.create({
