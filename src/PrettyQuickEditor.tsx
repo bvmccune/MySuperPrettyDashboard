@@ -157,7 +157,7 @@ export function PrettyQuickEditor({prefs,initialIndex=null,onSaved,onClose,onBac
     onClose();
   },[dir,selecting,draft,removing,fromReorder,onClose]);
   useEffect(()=>{onBackHandler?.(back);return()=>onBackHandler?.(null);},[onBackHandler,back]);
-  const title=removing?'Remove shortcut':dir?'Choose '+(browseKind==='note'?'notebook':browseKind):reorder?'Reorder quick access':adding?'Add shortcut':'Edit shortcut';
+  const title=removing?'Remove shortcut':dir?'Choose '+(browseKind==='note'?'notebook':browseKind):reorder?'Manage quick access':adding?'Add shortcut':'Edit shortcut';
   const canSave=!dir&&!selecting&&!removing&&(reorder||!!draft);
   const leftLabel=dir||selecting&&draft||fromReorder?'Back':'Cancel';
   const editSelected=()=>{
@@ -204,7 +204,7 @@ export function PrettyQuickEditor({prefs,initialIndex=null,onSaved,onClose,onBac
         </>}
       </>:reorder?<>
         <Text style={{...font,marginBottom:7}}>Same order as your dashboard</Text>
-        <Text style={{...secondary,marginBottom:16}}>Tap a shortcut to select it, then tap where it should go. The order runs left to right, then down.</Text>
+        <Text style={{...secondary,marginBottom:16}}>Select a shortcut to edit or move it. Tap a destination to reorder. The order runs left to right, then down.</Text>
         {!!pins.length&&<View style={{flexDirection:'row',flexWrap:'wrap',marginHorizontal:-4}}>{pins.map((pin,index)=>{
           const selected=selectedIndex===index;
           const label=selected?'Deselect '+pin.label:selectedIndex===null?'Select shortcut '+(index+1)+': '+pin.label:'Move '+pins[selectedIndex].label+' to position '+(index+1);
@@ -213,8 +213,8 @@ export function PrettyQuickEditor({prefs,initialIndex=null,onSaved,onClose,onBac
             <View style={{flexDirection:'row',alignItems:'center'}}><Image source={iconImage(quickIcon(pin))} style={{width:25,height:25,marginRight:8}} resizeMode="contain"/><Text style={{...font,flex:1}} numberOfLines={2}>{pin.label}</Text></View>
           </TouchableOpacity></View>;
         })}</View>}
-        {selectedIndex!==null&&<View style={{marginTop:18}}><Text style={{...secondary,marginBottom:10}}>{pins[selectedIndex].label} — position {selectedIndex+1} of {pins.length}</Text><View style={{flexDirection:'row',gap:10,flexWrap:'wrap'}}><Button title="Move earlier" disabled={selectedIndex===0||busy} onPress={()=>moveTo(selectedIndex-1)}/><Button title="Move later" disabled={selectedIndex===pins.length-1||busy} onPress={()=>moveTo(selectedIndex+1)}/><Button title="Edit selected shortcut" disabled={busy} onPress={editSelected}/><Button title="Deselect" disabled={busy} onPress={()=>setSelectedIndex(null)}/></View></View>}
-        {!pins.length&&<Text style={font}>No shortcuts yet. Tap + on the dashboard to add one.</Text>}
+        {selectedIndex!==null&&<View style={{marginTop:18}}><Text style={{...secondary,marginBottom:10}}>{pins[selectedIndex].label} — position {selectedIndex+1} of {pins.length}</Text><View style={{flexDirection:'row',gap:10,flexWrap:'wrap'}}><Button title="B43 Move earlier" label="Move earlier" disabled={selectedIndex===0||busy} onPress={()=>moveTo(selectedIndex-1)}/><Button title="B43 Move later" label="Move later" disabled={selectedIndex===pins.length-1||busy} onPress={()=>moveTo(selectedIndex+1)}/><Button title="B04 Edit selected shortcut" label="Edit selected shortcut" disabled={busy} onPress={editSelected}/><Button title="Deselect" disabled={busy} onPress={()=>setSelectedIndex(null)}/></View></View>}
+        {!pins.length&&<Text style={font}>No shortcuts yet. Tap Add on the Quick access list or the Insert tile on the dashboard to add one.</Text>}
       </>:selecting||!draft?<>
         <Text style={{...font,marginBottom:14}}>What should this shortcut open?</Text>
         {([
@@ -244,7 +244,7 @@ export function PrettyQuickEditor({prefs,initialIndex=null,onSaved,onClose,onBac
           return <View key={icon.key} style={{width:'25%',padding:4}}><TouchableOpacity accessibilityRole="radio" accessibilityLabel={icon.label} accessibilityState={{checked:selected,disabled:busy}} disabled={busy} onPress={()=>changeDraft({...draft,icon:icon.key})} style={{minHeight:78,alignItems:'center',justifyContent:'center',paddingHorizontal:4,paddingVertical:9,borderWidth:1,borderColor:selected?'#000':'#aaa',backgroundColor:selected?'#000':'#fff',borderRadius:4}}><Image source={icon.image} style={{width:29,height:29,tintColor:selected?'#fff':'#000',marginBottom:6}} resizeMode="contain"/><Text numberOfLines={2} style={{...secondary,textAlign:'center',color:selected?'#fff':'#000'}}>{icon.label}</Text></TouchableOpacity></View>;
         })}</View></View>
         <View style={section}><Text style={{...secondary,marginBottom:8}}>Preview</Text><View style={{width:'50%',minWidth:240}}><ShortcutPreview pin={draft}/></View></View>
-        {!adding&&<View style={{...section,marginTop:25,paddingTop:18,borderTopWidth:1,borderColor:'#bbb',alignItems:'flex-start'}}><Button title="Remove shortcut" disabled={busy} onPress={()=>{setRemoving(true);setStatus('');}}/></View>}
+        {!adding&&<View style={{...section,marginTop:25,paddingTop:18,borderTopWidth:1,borderColor:'#bbb',alignItems:'flex-start'}}><Button title="B47 Remove shortcut" label="Remove shortcut" disabled={busy} onPress={()=>{setRemoving(true);setStatus('');}}/></View>}
       </>}
     </ScrollView>
   </View>;
