@@ -152,3 +152,11 @@ test('rapid sequential marker and box-X pen events are retained and create one v
  assert.equal(worker.snapshot().dropped,0);assert.equal(worker.snapshot().busy,false);assert.equal(recycled.length,4);
  assert.equal(found.length,1);assert.equal(found[0].symbolId,'boxed-x');assert.equal(found[0].markers.length,1);assert.equal(found[0].symbols.length,3);
 });
+
+test('historical symbol reader tolerates one-point ink and still releases every native handle',async()=>{
+ const {readPage}=require('../src/symbols/page-reader');
+ const point={x:100,y:100},points=[{x:200,y:300},{x:220,y:320}];const released=[];
+ const el=(uuid,ps)=>({type:0,layerNum:0,uuid,stroke:{penType:10,points:{size:async()=>ps.length,getRange:async()=>ps}}});
+ const sdk={PluginFileAPI:{getPageSize:async()=>({width:1920,height:2560}),getElements:async()=>[el('dot',[point]),el('line',points)]},PluginCommAPI:{recycleElement:async id=>{released.push(id)}}};
+ assert.deepEqual(await readPage(sdk,'/storage/emulated/0/Note/Example.note',0),[{points}]);assert.deepEqual(released,['dot','line']);
+});

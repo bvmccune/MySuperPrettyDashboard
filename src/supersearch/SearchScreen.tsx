@@ -345,71 +345,27 @@ function ResultList({res, filter, open, onScope}: {res: Results; filter: Filter;
 }
 
 // ------------------------------------------------------------------ settings
-function SettingsPage({settings, setSettings, onBack, onReread, index, version, credit}: {settings: Settings; setSettings: (s: Settings) => void; onBack: () => void; onReread: () => void; index: Index | null; version: string; credit: string}) {
-  const s = index ? indexStats(index) : null;
-  const ink = index?.ink;
-  const counts = index ? inkCounts(index) : null;
-  return (
-    <View style={st.screen}>
-      <PrettyScreenHeader title="Search settings" left={{label:'Close',icon:'B57',onPress:onBack}} right={{label:'Done',onPress:onBack}}/>
-      <ScrollView contentContainerStyle={{padding: 22, paddingBottom: 60}}>
-        <Text style={st.h2}>What it searches</Text>
-        <Text style={st.bullet}>• Names of every folder and file in Note, Document, MyStyle, EXPORT, INBOX and SCREENSHOT, and on an SD card, pictures included.</Text>
-        <Text style={st.bullet}>• Inside notebooks: your handwriting (in real-time recognition notebooks), typed text boxes and keywords. Text boxes and keywords are found in every notebook, recognition or not.</Text>
-        <Text style={st.bullet}>• On PDFs and books: your typed text boxes and keywords, and your handwriting, read by the Supernote’s own handwriting recognition (see below).</Text>
-        <Text style={st.bullet}>• Stars: tick “⛤ Starred pages” to see only pages with a star (pentagram) you drew, on its own or with words or a day.</Text>
-        <Text style={st.bullet}>• Days: type a day (“nov 21”, “21/11”, “2026-11-21”, “11月21日”, “yesterday”, “monday”) or tap one on the calendar. Words and a day together (“banana nov 21”) find pages from that day with those words.</Text>
-        <Text style={st.p}>
-          Results come in this order: folders, files by name, then pages with the words inside them. Words match from their start, so “bana” finds banana; capitals and accents don’t matter. Put words in quotes to find them side by side (“ice cream”). Tap “Search in here” on a folder to search only inside it.
-        </Text>
-
-        <Text style={st.h2}>How days are found</Text>
-        <Text style={st.bullet}>• Named for the day: a file or folder whose name is a date, such as nov 21, nov_21, 2026-11-21 or the Supernote’s own 20261121_142036.</Text>
-        <Text style={st.bullet}>• Dated on the page: a date written or typed in the first two lines of a page.</Text>
-        <Text style={st.bullet}>• Written: when you first wrote on a page and when you last changed it. Real-time recognition notebooks record both.</Text>
-        <Text style={st.bullet}>• Page added: when the page was added to the notebook, or when you started writing on a PDF page. Blank pages are never listed.</Text>
-        <Text style={st.bullet}>• Mentions: a page that has the date written anywhere on it.</Text>
-
-        <Text style={st.h2}>What it can’t know</Text>
-        <Text style={st.bullet}>• Standard notebooks (not real-time recognition) keep no handwriting text and no record of when you wrote, only when each page was added.</Text>
-        <Text style={st.bullet}>• Each page keeps only when it was first written and when it last changed, not a time for each line. A later change replaces the earlier one.</Text>
-        <Text style={st.bullet}>• What is printed inside PDFs, books and pictures is not searched, only their names and your own writing on them.</Text>
-        <Text style={st.bullet}>• Handwriting is found only as well as the recognition read it. Close matches helps with small misreadings; you can also correct a word in the notebook’s Recognition Results.</Text>
-
-        <Text style={st.h2}>Options</Text>
-        <Text style={st.label}>Read my handwriting on PDFs and books</Text>
-        <Text style={st.small}>
-          Each page you wrote on is read once by the handwriting recognition, and again only when you change it.
-          {counts ? ` ${pl(counts.total, 'page')} with writing${counts.left ? `, ${counts.left.toLocaleString()} not read yet` : ', all read'}.` : ''}
-          {ink && ink.pages ? ` Last time: ${pl(ink.pages, 'page')} in ${minutes(ink.ms)} (${(ink.ms / 1000 / ink.pages).toFixed(1)} s a page)${ink.failed ? `, ${ink.failed} couldn’t be read` : ''}.` : ''}
-        </Text>
-        <YesNo value={settings.pdfInk !== false} onChange={v => setSettings({...settings, pdfInk: v})} />
-
-        <Text style={st.label}>Dates written with numbers</Text>
-        <Text style={st.small}>How to read 11/12: 11 December (day first, as in the UK, Europe and much of the world) or 12 November (month first, as in the US).</Text>
-        <YesNo value={!settings.monthFirst} onChange={v => setSettings({...settings, monthFirst: !v})} yes="Day first (21/11)" no="Month first (11/21)" />
-
-        <Text style={st.label}>List pages that were only added in the time searched</Text>
-        <Text style={st.small}>A page added but not written on in the time searched still shows, marked “Page added”. Turn this off to see only pages with writing from then.</Text>
-        <YesNo value={settings.added} onChange={v => setSettings({...settings, added: v})} />
-
-        <Text style={st.label}>Read everything again</Text>
-        <Text style={st.small}>
-          SuperSearch remembers what it has read and only reads what has changed.{s ? ` Read so far: ${pl(s.notebooks, 'notebook')} (${pl(s.pages, 'page')}), ${pl(s.pdfs, 'PDF or book')} with notes, ${pl(s.files, 'name')}.` : ''} Reading it all again is only needed if something looks wrong.
-        </Text>
-        <View style={st.rowWrap}>
-          <Btn label="Read all again" onPress={onReread} />
-          <Btn label="Clear recent searches" onPress={() => setSettings({...settings, recent: []})} />
-        </View>
-
-        <Text style={st.h2}>Privacy</Text>
-        <Text style={st.p}>SuperSearch only reads your files; it never changes them. What it remembers stays on this Supernote, outside the folders that sync, and nothing is sent anywhere. It has no internet access.</Text>
-        <Text style={[st.small, {marginTop: 20}]}>
-          SuperSearch {version} · {credit}
-        </Text>
-      </ScrollView>
-    </View>
-  );
+function SettingsPage({settings,setSettings,onBack,onReread,index,version,credit}:{settings:Settings;setSettings:(s:Settings)=>void;onBack:()=>void;onReread:()=>void;index:Index|null;version:string;credit:string}){
+ const [help,setHelp]=useState(false);
+ const info=index?indexStats(index):null,counts=index?inkCounts(index):null;
+ const option=(label:string,description:string,on:boolean,change:()=>void)=><View style={{position:'relative',paddingVertical:12}}><Pressable accessibilityRole="checkbox" accessibilityState={{checked:on}} onPress={change} style={{flexDirection:'row',alignItems:'center',gap:12,minHeight:46}}><View style={{flex:1}}><Text style={st.rowName}>{label}</Text><Text style={st.small}>{description}</Text></View><Image source={approvedIcon(on?'B61':'B60')} style={{width:26,height:26}} resizeMode="contain"/></Pressable><DottedRule/></View>;
+ const row=(label:string,icon:ApprovedIcon,onPress:()=>void)=><View style={{position:'relative'}}><Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={{flexDirection:'row',alignItems:'center',minHeight:58,gap:12}}><Image source={approvedIcon(icon)} style={{width:26,height:26}} resizeMode="contain"/><Text style={[st.rowName,{flex:1}]}>{label}</Text><Image source={approvedIcon('B22')} style={{width:18,height:18}}/></Pressable><DottedRule/></View>;
+ return <View style={st.screen}><PrettyScreenHeader title="Search settings" left={{label:'Close',icon:'B57',onPress:onBack}} right={{label:'Done',onPress:onBack}}/>
+ <ScrollView contentContainerStyle={{paddingHorizontal:22,paddingBottom:28}}>
+ <Label left="Search options"/>
+ {option('Recognize handwriting on PDFs and books',counts?pl(counts.total,'page')+' with handwriting; '+counts.left+' remaining.':'Read handwritten annotations with native recognition.',settings.pdfInk!==false,()=>setSettings({...settings,pdfInk:settings.pdfInk===false}))}
+ {option('Include newly added pages','Include pages added in the selected date range, even if no writing date is available.',settings.added,()=>setSettings({...settings,added:!settings.added}))}
+ <Label left="Numeric dates"/>
+ {([{monthFirst:true,label:'Month first (11/21)'},{monthFirst:false,label:'Day first (21/11)'}]).map(o=><View key={o.label} style={{position:'relative'}}><Pressable accessibilityRole="radio" accessibilityState={{checked:settings.monthFirst===o.monthFirst}} onPress={()=>setSettings({...settings,monthFirst:o.monthFirst})} style={{flexDirection:'row',alignItems:'center',minHeight:54,gap:12}}><Image source={approvedIcon(settings.monthFirst===o.monthFirst?'B59':'B58')} style={{width:26,height:26}}/><Text style={st.rowName}>{o.label}</Text></Pressable><DottedRule/></View>)}
+ <Label left="Maintenance"/>
+ {row('Refresh current search index','B06',onReread)}
+ {row('Clear recent searches','B47',()=>setSettings({...settings,recent:[]}))}
+ {info&&<Text style={[st.small,{marginTop:10}]}>{pl(info.notebooks,'notebook')} · {pl(info.pages,'page')} · {pl(info.files,'file or folder')}</Text>}
+ <Label left="About"/>
+ {row(help?'Hide search help':'Search help',help?'B28':'B27',()=>setHelp(v=>!v))}
+ {help&&<View style={{paddingVertical:10}}><Text style={st.p}>Search file names, recognized notebook handwriting, typed text, keywords, headings, stars, symbols and dates. A standard notebook does not store recognized handwriting or writing timestamps. PDFs and books support annotation search, not their printed text. Date mentions are distinct from recorded page dates. Search indexes are stored locally. Task creation and calendar integrations are separate network-enabled features.</Text></View>}
+ <Text style={[st.small,{marginTop:18}]}>SmartyNote {version} · {credit}</Text>
+ </ScrollView></View>;
 }
 
 /** Choose a span of days: tap the first, then the last. */

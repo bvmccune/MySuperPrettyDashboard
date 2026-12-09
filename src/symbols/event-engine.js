@@ -39,9 +39,10 @@ function createEngine(sdk,recognize=scan,resolveLabel=id=>require('./keyword-pro
  const size=unwrap(await comm.getPageDisplaySize());if(size?.width!==1920||size?.height!==2560){buffer=[];onReset();return;}
  for(const e of ink){
  if(e.pageNum!==loc.page){buffer=[];onReset();continue;}
- const a=e.stroke.points,n=unwrap(await a.size());if(!Number.isInteger(n)||n<2||n>2048){buffer=[];onReset();continue;}
+ const a=e.stroke.points,n=unwrap(await a.size());if(!Number.isInteger(n)||n<1||n>2048){buffer=[];onReset();continue;}
  const raw=unwrap(await a.getRange(0,n));if(!Array.isArray(raw)||raw.length!==n||raw.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y)||p.x<0||p.x>21632||p.y<0||p.y>16224)){buffer=[];onReset();continue;}
  if(gen!==epoch||!enabled)return;
+ if(n===1){buffer=[];onReset();continue;}
  const points=pagePoints(raw);const meta={num:e.numInPage,penType:e.stroke.penType,radius:Number(e.thickness)/200};onStroke(loc,points,meta);if(meta.penType===11){stats.message='Marker received';buffer=[];continue;}buffer.push({layer:0,points,num:meta.num});buffer=buffer.slice(-5);
  let hit=null,matched=[];for(let k=2;k<=buffer.length;k++){const part=buffer.slice(-k);const h=recognize(part).hits.find(x=>x.strokeIds.length===k);if(h){hit=h;matched=part;break;}}
  if(!hit)continue;

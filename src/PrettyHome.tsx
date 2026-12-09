@@ -198,6 +198,8 @@ export function PrettyHome({config,nonce,onSettings}:{
   const lastNoteScan=useRef(0),lastRecentRead=useRef(0),lastCalendarRead=useRef(0),lastTaskRead=useRef(0);
   const refreshGeneration=useRef(0);
   const [fileInfo,setFileInfo]=useState<Record<string,FileInfo>>({});
+  const metadataReads=useRef(new Map<string,{at:number;rows:Array<{path:string;mtime:number;createdAt?:number}>}>());
+  const metadataRefresh=useRef(0);
   const [createdNotes,setCreatedNotes]=useState<CreatedNote[]>([]);
   const [createdDays,setCreatedDays]=useState<Set<string>>(new Set());
   const [calendar,setCalendar]=useState<CalendarResult>(()=>currentCalendar());
@@ -249,7 +251,7 @@ export function PrettyHome({config,nonce,onSettings}:{
 
   useEffect(()=>{
     let live=true;
-    loadPrettyPrefs(config).then(p=>{if(live)setPrefs(p);}).catch(()=>{});
+    loadPrettyPrefs(config).then(p=>{if(live)setPrefs(old=>JSON.stringify(old)===JSON.stringify(p)?old:p);}).catch(()=>{});
     // A previously installed version may have left its floating bubble visible.
     DashboardNative.hideBubble().catch(()=>{});
     return ()=>{live=false;};
@@ -346,14 +348,20 @@ export function PrettyHome({config,nonce,onSettings}:{
     const items=[...pinned.map(p=>p.path),...favorites.map(p=>p.path),...recent.slice(0,20)].filter(p=>p.startsWith('/storage/'));
     const dirs=[...new Set(items.map(p=>p.substring(0,p.lastIndexOf('/'))))];
     let live=true;
+    const force=metadataRefresh.current!==refreshTick;metadataRefresh.current=refreshTick;
     Promise.all(dirs.map(async d=>{
-      try{return (await DashboardNative.listDir(d)) as Array<{path:string;mtime:number;createdAt?:number}>;}
-      catch{return [];}
+      const cached=metadataReads.current.get(d);
+      if(!force&&cached&&Date.now()-cached.at<60000)return cached.rows;
+      try{const rows=(await DashboardNative.listDir(d)) as Array<{path:string;mtime:number;createdAt?:number}>;
+        if(!Array.isArray(rows))throw Error('Invalid directory');
+        if(metadataReads.current.size>=64&&!metadataReads.current.has(d))metadataReads.current.delete(metadataReads.current.keys().next().value!);
+        metadataReads.current.set(d,{at:Date.now(),rows});return rows;
+      }catch{return cached?.rows??[];}
     })).then(groups=>{
       if(!live)return;
       const next:Record<string,FileInfo>={};
       groups.flat().forEach(e=>next[e.path]={mtime:e.mtime,createdAt:e.createdAt});
-      setFileInfo(next);
+      setFileInfo(old=>JSON.stringify(old)===JSON.stringify(next)?old:next);
     }).catch(()=>{});
     return()=>{live=false;};
   },[pinned,favorites,recent,nonce,refreshTick]);

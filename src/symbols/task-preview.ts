@@ -33,8 +33,9 @@ export async function previewCurrentTask(routes:Record<string,string>,hint?:{pat
  const strokes:{points:{x:number;y:number}[],element:any;marker:boolean;num:number;raw:{x:number;y:number}[]}[]=[];
  for(const e of els){if(e.type!==0)continue;if(e.layerNum!==0)throw Error('Unsupported ink layer.');
  const a=e.stroke?.points;if(!a)throw Error('Invalid ink.');const n=unwrap(await a.size());
- if(!Number.isInteger(n)||n<2||n>20000)throw Error('Unsupported stroke.');
- const raw=unwrap(await a.getRange(0,n));if(!Array.isArray(raw)||raw.length!==n||raw.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y)||p.x<0||p.x>1920||p.y<0||p.y>2560))throw Error('Invalid coordinates.');
+ if(!Number.isInteger(n)||n<1||n>20000)throw Error('Unsupported stroke.');
+ const raw:{x:number;y:number}[]=[];for(let offset=0;offset<n;offset+=500){const count=Math.min(500,n-offset),part=unwrap(await a.getRange(offset,count));if(!Array.isArray(part)||part.length!==count)throw Error('Invalid coordinates.');raw.push(...part);}
+ if(raw.length!==n||raw.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y)||p.x<0||p.x>1920||p.y<0||p.y>2560))throw Error('Invalid coordinates.');
  strokes.push({element:e,marker:e.stroke.penType===11,num:e.numInPage,raw,points:raw.map(p=>({x:p.x,y:p.y}))});}
  if(hint?.kind==='highlight'){
   const id=hint.symbolId!,listId=routes[id];if(!listId||!hint.markers?.length||!hint.symbols?.length)throw Error('No routed highlight selection.');
