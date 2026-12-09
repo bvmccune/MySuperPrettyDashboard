@@ -6,7 +6,7 @@ This registry governs the approved design and permitted meaning of SmartyNote ic
 
 | ID | Canonical filename | Use |
 |---|---|---|
-| A01 | jellyfish.svg | App branding; retain; not the plugin launcher after the Starry Night change |
+| A01 | jellyfish.svg | Universal Symbols category icon: symbol search in enhanced Search/SuperSearch, SymbolSearch and symbol management; no longer app branding or launcher. Individual custom symbols continue to display their own taught shapes. |
 | A02 | stardust-v4.svg | Plugin launcher; remove from Home Screen |
 | A03 | coffee.svg | Events quadrant |
 | A04 | plant.svg | To-do quadrant |
@@ -87,7 +87,7 @@ B64 is the sole approved non-Supernote functional icon exception (apart from the
 
 ## Remaining review
 
-Remaining priority gaps: symbol search/library, native file Favorites, starred page, disconnected Wi-Fi, non-notebook file/document, completed task. PDF, EPUB, picture, separate sort-direction indicator and recognize-as-text remain candidates; do not create or assign automatically. Dynamic taught symbol artwork is private runtime data, not a shipped static asset. No additional assignments are inferred from filenames.
+Remaining priority gaps: native file Favorites, starred page, disconnected Wi-Fi, non-notebook file/document, completed task (only needed for a visible completed state). Go To Page and Recognition Language artwork are proposed, pending review; Export uses existing B32. PDF, EPUB, picture, separate sort-direction indicator and recognize-as-text remain candidates; do not create or assign automatically. Dynamic taught symbol artwork is private runtime data, not a shipped static asset. No additional assignments are inferred from filenames.
 
 ## Final migration gate
 

@@ -1,0 +1,14 @@
+# Icon integration audit — development snapshot
+
+Source inspected at commit `680918b634043087a263d89633935e16f981d258`. This is an artwork coverage audit, not a claim that the build has migrated or that new features are implemented.
+
+- Existing dashboard header and add-shortcut placeholders: B49, B37, B50, B31, B04, B39 and B23 all have reviewed SVG files. B37/B39 final usage remains provisional per registry. B10 due-date, B43 move and B47 remove shortcut placeholders are covered.
+- Existing list/grid drawings: B36/B38. Existing paging arrows: B21/B22. Existing clear text, close, radio, checkbox, dropdown triangle and selected menu states: B56/B57/B58/B59/B60/B61/B27/B28/B63. Existing overlap marker: B64. Existing shortcut folder and notebook artwork: B02/B15. Settings/refresh/search and calendar already covered.
+- Symbols category: A01 Jellyfish is now explicitly assigned. No additional static symbol-category art needed. Individual taught shapes and genuine user file/page thumbnails remain runtime data, not static public assets.
+- Actual missing artwork: disconnected Wi-Fi (PrettyHome); Favorites (legacy generated filled star in PrettyHome/PrettyQuickEditor); starred-page indicator (PrettyHome/SearchScreen); distinct non-notebook document/file representation (PrettyHome, QuickEditor, Search and Recent). Legacy generator aliases file to notebook, and generates the disconnected Wi-Fi and filled-star glyphs; these are not final approved sources.
+- Separate sort-direction arrow currently rendered in SearchScreen for a direct order toggle; either obtain approved art or redesign the control as an actual filter/sort menu using B35. Do not use B35 as a directional state indicator without approval.
+- Existing folder/destination-row chevrons and Recent first/last page-group controls need usage review for B22 and B54/B55 respectively; artwork exists, but these uses are not currently authorized. B21/B22 remain previous/next paging controls, not screen return.
+- Completed task icon is a conditional gap: Home displays active tasks only; a distinct completed state needs approved art if exposed by the plugin. Do not use B11, B62 or B63 for completed tasks.
+- Non-notebook file types currently use generic representations or actual picture thumbnails. Separate PDF/EPUB/picture fallback icons are optional design decisions, not automatic new requirements. Add-symbol currently has a text label; B23 must not be used to create symbols. No new icon is required if the text control remains intentional.
+- Proposed additional native reference icons: Go To Page (boxed arrow), Recognition Language (globe); not approved for inclusion until the artwork review is completed. Export already has B32.
+- Do not commit reference screenshots or real notes/thumbnail data. Preserve all existing build assets until the reviewed collection is integrated and tested. Update allowlist and docs after each approved batch.
