@@ -377,17 +377,17 @@ it('calendar picker month cells include Monday-first and leap day',()=>{
   expect(cells).toHaveLength(42);
 });
 
-it('places Search before Stardust native Settings, distinct from plugin Settings',async()=>{
+it('removes Stardust shortcut without resizing the dashboard and keeps plugin Settings',async()=>{
   load.mockResolvedValue(DEFAULT_PRETTY);
   const onSettings=jest.fn();
   await act(async()=>{app=create(<PrettyHome config={null} nonce={0} onSettings={onSettings}/>);});
   const buttons=app!.root.findAllByType('TouchableOpacity' as any);
-  const profile=buttons.find(n=>n.props.accessibilityLabel==='Supernote Settings')!;
+  const profile=buttons.find(n=>n.props.accessibilityLabel==='Supernote Settings');
   const search=buttons.find(n=>n.props.accessibilityLabel==='Search')!;
   const gear=buttons.find(n=>n.props.accessibilityLabel==='Settings')!;
-  expect(profile).toBeTruthy();expect(buttons.indexOf(search)).toBeLessThan(buttons.indexOf(profile));
-  await act(async()=>{profile.props.onPress();});
-  expect(openNativeSettings).toHaveBeenCalled();expect(onSettings).not.toHaveBeenCalled();
+  expect(profile).toBeUndefined();expect(search).toBeTruthy();
+  expect(app!.root.findAll(n=>typeof n.type==='string'&&n.props.testID==='retired-profile-space').length).toBeGreaterThan(0);
+  expect(openNativeSettings).not.toHaveBeenCalled();
   await act(async()=>{gear.props.onPress();});
   expect(onSettings).toHaveBeenCalled();
 });
