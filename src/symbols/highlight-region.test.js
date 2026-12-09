@@ -16,3 +16,19 @@ test('old highlights and unrelated intervening strokes cannot create a task',()=
  expect(s.match(loc,'task',[{num:2,points:line(4,30,4).points}]).kind).toBe('highlight');
  expect(s.match(loc,'task',[{num:2,points:[]}])).toBeNull();
 });
+test('includes large letters crossing a narrow marker band without including neighboring lines',()=>{
+ const tall={points:[{x:45,y:16},{x:45,y:22},{x:45,y:30},{x:45,y:38},{x:45,y:44}]};
+ const neighbor=line(30,62);
+ const marker={...line(25,30,100),radius:8};
+ expect(selectHighlighted([tall,neighbor,line(5,30,10)],[marker],[2]).textIndices).toEqual([0]);
+});
+test('does not admit a stroke centered in the band that continues horizontally outside it',()=>{
+ const stroke={points:[{x:20,y:30},{x:30,y:30},{x:60,y:30},{x:120,y:30}]};
+ expect(selectHighlighted([stroke,line(5,30,10)],[{...line(30,30,50),radius:8}],[1])).toBeNull();
+});
+test('pen-up coordinates accept saved page pixels or convert EMR only when outside the page',()=>{
+ const {pagePoints}=require('./event-engine');
+ expect(pagePoints([{x:200,y:300},{x:300,y:400}])).toEqual([{x:200,y:300},{x:300,y:400}]);
+ const points=pagePoints([{x:10816,y:8112},{x:21632,y:16224}]);
+ expect(points[0].x).toBeCloseTo(959.5);expect(points[0].y).toBeCloseTo(1279.5);expect(points[1]).toEqual({x:0,y:2559});
+});

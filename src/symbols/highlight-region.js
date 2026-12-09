@@ -21,7 +21,14 @@ function selectHighlighted(strokes,markers,symbolIndices){
   if(!hit)continue;
   const ratio=hit/sample.length;
   // A tiny accidental overlap is ignored; an uncertain partially covered stroke fails closed.
-  if(ratio<.15)continue;if(ratio<.8)return null;
+  if(ratio<.15)continue;
+  if(ratio<.8){
+   // Large handwritten letters may extend above/below a horizontal marker. Accept only
+   // a stroke centered on exactly one marker band with its entire horizontal extent covered.
+   const center={x:(b.l+b.r)/2,y:(b.t+b.b)/2};
+   const bands=near.filter(j=>{const m=markers[j],mb=boxes[j];return covered(center,m)&&b.l>=mb.l&&b.r<=mb.r&&b.b-b.t<=4*m.radius;});
+   if(bands.length!==1||matched.size!==1||!matched.has(bands[0]))return null;
+  }
   selected.push(i);matched.forEach(j=>used.add(j));
  }
  if(!selected.length||used.size!==markers.length)return null;

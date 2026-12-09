@@ -52,9 +52,9 @@ function initialize(sdk,native){
    if(!result.hits.length){const id=match(strokes,live);if(id)result.hits=[{id,strokeIds:strokes.map((_,i)=>i)}];}
    return result;
   },label,require('./owned-keywords').registerOwned,(loc,points,meta)=>{
-   if(Object.keys(store.routes()).length)highlights.stroke(loc,points,meta);
+   if(Object.keys(store.routes()).length){highlights.stroke(loc,points,meta);if(meta.penType===11&&store.autoTasks())taskStatus=highlights.pending()?'Highlight received; draw an assigned task symbol':'Marker could not be selected';}
   },()=>{invalidateTask();reconciler.activity();},(loc,id,strokes)=>{
-   const hint=highlights.match(loc,id,strokes);if(hint&&store.routes()[id])automation.offer(hint);
+   const hadHighlight=highlights.pending()>0;const hint=highlights.match(loc,id,strokes);if(hint&&store.routes()[id])automation.offer(hint);else if(hadHighlight&&store.autoTasks())taskStatus=store.routes()[id]?'Highlight and symbol did not form a verified selection':'Recognized symbol has no task-list assignment';
    if(definition(id)?.convert===true&&motionSeen&&!penDown)pendingConversion={loc,id,strokes:strokes.map(s=>({num:s.num,points:s.points}))};
   },()=>{highlights.clear();pendingConversion=null;});
   ready=store.init().then(enabled=>{if(enabled){startMotion(sdk);engine.start();engine.enable(true);}return true;}).catch(()=>false);

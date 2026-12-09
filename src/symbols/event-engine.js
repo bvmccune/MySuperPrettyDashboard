@@ -1,6 +1,12 @@
 'use strict';
 const {scan}=require('./three-symbols');
 const {safe,unwrap,register}=require('./keyword-prototype');
+function pagePoints(raw){
+ // SDK 0.2.3 pen-up can return EMR or page-pixel positions; off-page coordinates
+ // establish EMR. Saved-page geometry is checked again before any task or conversion.
+ const emr=raw.some(p=>p.x>1920||p.y>2560);
+ return emr?raw.map(p=>({x:1919*(1-p.y/16224),y:2559*p.x/21632})):raw.map(p=>({x:p.x,y:p.y}));
+}
 function createEngine(sdk,recognize=scan,resolveLabel=id=>require('./keyword-prototype').labels[id],write=register,onStroke=()=>{},onActivity=()=>{},onMatch=()=>{},onReset=()=>{}){
  const {PluginManager:pm,PluginCommAPI:comm,PluginFileAPI:file}=sdk;
  let enabled=false,busy=false,buffer=[],place='',last=0,epoch=0;
@@ -24,11 +30,11 @@ function createEngine(sdk,recognize=scan,resolveLabel=id=>require('./keyword-pro
  const a=e.stroke.points,n=unwrap(await a.size());if(!Number.isInteger(n)||n<2||n>2048){buffer=[];onReset();continue;}
  const raw=unwrap(await a.getRange(0,n));if(!Array.isArray(raw)||raw.length!==n||raw.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y)||p.x<0||p.x>21632||p.y<0||p.y>16224)){buffer=[];onReset();continue;}
  if(gen!==epoch||!enabled)return;
- const points=raw.map(p=>({x:1919*(1-p.y/16224),y:2559*p.x/21632}));const meta={num:e.numInPage,penType:e.stroke.penType,radius:Number(e.thickness)/200};onStroke(loc,points,meta);if(meta.penType===11){buffer=[];continue;}buffer.push({layer:0,points,num:meta.num});buffer=buffer.slice(-5);
+ const points=pagePoints(raw);const meta={num:e.numInPage,penType:e.stroke.penType,radius:Number(e.thickness)/200};onStroke(loc,points,meta);if(meta.penType===11){stats.message='Marker received';buffer=[];continue;}buffer.push({layer:0,points,num:meta.num});buffer=buffer.slice(-5);
  let hit=null,matched=[];for(let k=2;k<=buffer.length;k++){const part=buffer.slice(-k);const h=recognize(part).hits.find(x=>x.strokeIds.length===k);if(h){hit=h;matched=part;break;}}
  if(!hit)continue;
  stats.matches++;buffer=[];onMatch(loc,hit.id,matched);
- const label=resolveLabel(hit.id);if(!label)continue;
+ const label=resolveLabel(hit.id);if(!label){stats.message='Symbol recognized';continue;}
  
  const guard=async()=>{if(!enabled||gen!==epoch||(await location()).key!==loc.key)throw Error('Context changed');};
  await guard();const permission=await pm.hasPermission('plugin.permission.FILE:WRITE');if(permission!==1&&permission!==2)throw Error('Write permission required');await guard();const result=await write({path:loc.path,page:loc.page,hits:[hit],resolveLabel,read:(p,ps)=>file.getKeyWords(p,ps),insert:(p,pg,k)=>file.insertKeyWord(p,pg,k),guard});
@@ -38,4 +44,4 @@ function createEngine(sdk,recognize=scan,resolveLabel=id=>require('./keyword-pro
  }
  return {handle,enable(v){enabled=!!v;epoch++;buffer=[];onReset();stats.message=enabled?'Automatic mode enabled':'Disabled';},snapshot(){return {...stats,enabled,busy}},start(){if(started)return;started=true;pm.registerEventListener('event_pen_up',1,{onMsg:msg=>{handle(msg).catch(()=>{});}});}};
 }
-module.exports={createEngine};
+module.exports={createEngine,pagePoints};

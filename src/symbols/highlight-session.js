@@ -18,6 +18,6 @@ function createHighlightSession({now=Date.now,maxAge=120000}={}){
   const hint={kind:'highlight',path:loc.path,page:loc.page,symbolId:id,markers:marks,symbols:strokes.map(s=>({num:s.num,points:s.points}))};
   clear();return hint;
  }
- return {stroke,match,clear};
+ return {stroke,match,clear,pending:()=>marks.length};
 }
 module.exports={createHighlightSession};

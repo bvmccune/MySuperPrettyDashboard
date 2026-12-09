@@ -486,7 +486,7 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
   const [settings, setSettingsState] = useState<Settings>(DEFAULT_SETTINGS);
   const [progress, setProgress] = useState<{what: string; done: number; total: number} | null>(null);
   const [query, setQuery] = useState(props.initialQuery?.trim() ?? '');
-  const [active, setActive] = useState<Active | null>(()=>props.initialQuery?.trim()||(props.initialSubmit&&props.initialMode==='stars')?{q:props.initialQuery.trim(),when:{kind:'all'},scope:null,starred:false}:null);
+  const [active, setActive] = useState<Active | null>(()=>props.initialQuery?.trim()||(props.initialSubmit&&props.initialMode==='stars')?{q:props.initialQuery?.trim()??'',when:{kind:'all'},scope:null,starred:false}:null);
   activeRef.current=active;
   const [when, setWhen] = useState<When>({kind: 'all'});
   const [scope, setScope] = useState<string | null>(null);

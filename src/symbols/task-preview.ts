@@ -43,7 +43,8 @@ export async function previewCurrentTask(routes:Record<string,string>,hint?:{pat
   const markerIndices=hint.markers.map(m=>find(m,true));
   const symbolIndices=hint.symbols.map(m=>find(m,false));
   if([...markerIndices,...symbolIndices].some(i=>i<0)||new Set([...markerIndices,...symbolIndices]).size!==markerIndices.length+symbolIndices.length)throw Error('Highlight or symbol changed.');
-  const region=selectHighlighted(strokes,hint.markers,symbolIndices);if(!region)throw Error('Ambiguous highlighted text.');
+  const markers=markerIndices.map((index:number,i:number)=>({...hint.markers![i],points:strokes[index].points}));
+  const region=selectHighlighted(strokes,markers,symbolIndices);if(!region)throw Error('Ambiguous highlighted text.');
   const title=await recognize(region.textIndices.map((i:number)=>strokes[i].element),size);if(!title||title.length>500)throw Error('Task handwriting could not be recognized.');
   const regionId=await DashboardNative.hashHex('SHA-256',highlightedTextSignature(strokes,region));
   const after=await current();if(cancel()||after.path!==path||after.page!==page||await DashboardNative.symbolFileStamp(path)!==stamp)throw Error('Notebook changed; retry.');
