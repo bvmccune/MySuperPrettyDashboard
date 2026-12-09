@@ -9,27 +9,11 @@ import {DottedRule,HeavyRule} from './PrettyDivider';
 import {addDays,longDay,keyOf} from './supersearch/dates';
 import {loadIndex,loadSettings,updateIndex,stem,Index,requireSearchBridge} from './supersearch/engine';
 import {RecentItem,RecentCategory,RecentFile,RecentCreated,recentItems,newPagesOnDay} from './recentPageActivity';
-import {Preview,renderPagePreview} from './prettyPagePreview';
+import {PageGallery} from './PrettyPageGallery';
+import {PrettyPagination} from './PrettyScreen';
 type ViewMode='list'|'grid';
 type Category=RecentCategory;
 const ICONS={opened:approvedIcon('B15'),notes:approvedIcon('B07'),pages:approvedIcon('B26')};
-export function Tile({row,onOpen,width,previewWidth,scale,visit}:{row:RecentItem;onOpen:()=>void;width:number;previewWidth:number;scale:number;visit:number}){
-  const [preview,setPreview]=useState<Preview|null>(null);
-  const [message,setMessage]=useState('Loading…');
-  useEffect(()=>{let live=true;setMessage('Loading…');setPreview(null);
-    renderPagePreview(row,()=>live).then(p=>{if(live){setPreview(p);setMessage(p?'':'Preview unavailable');}}).catch(e=>{if(live)setMessage(e instanceof Error?e.message:'Preview unavailable');});
-    return()=>{live=false;};
-  },[row.path,row.page,row.mtime,visit]);
-  const meta={fontFamily:dashboardFont(500),fontSize:DESIGN.secondary*scale,color:'#000',textAlign:'center' as const};
-  return <TouchableOpacity accessibilityRole="button" accessibilityLabel={'Open '+stem(row.path)+(row.exact?' page '+row.page:'')} onPress={onOpen} style={{width,alignItems:'center',marginBottom:10*scale}}>
-    <View style={{width:previewWidth,aspectRatio:3/4,borderWidth:.8,borderColor:'#777',backgroundColor:'#fff',justifyContent:'center',alignItems:'center'}}>
-      {preview?.template&&<Image source={{uri:preview.template}} resizeMode="contain" style={{position:'absolute',width:'100%',height:'100%'}}/>}
-      {preview?<Image source={{uri:preview.ink}} resizeMode="contain" fadeDuration={0} onError={()=>{setPreview(null);setMessage('Image display failed');}} style={{position:'absolute',width:'100%',height:'100%'}}/>:<Text style={meta}>{message}</Text>}
-    </View>
-    {row.exact&&<Text style={{...meta,fontSize:16*scale,marginTop:6*scale}}>Page {row.page}</Text>}
-    <Text numberOfLines={1} style={{...meta,marginTop:row.exact?0:6*scale,maxWidth:width-8*scale}}>{stem(row.path)}</Text>
-  </TouchableOpacity>;
-}
 export function PrettyRecentPages({day,onDay,onClose,onOpen,opened,created,recentMode,bodySize,secondarySize,scale,onRefresh}:{day:string;onDay:(day:string)=>void;onClose:()=>void;onOpen:(path:string,page:number)=>void;opened:RecentFile[];created:RecentCreated[];recentMode:'opened'|'modified';bodySize:number;secondarySize:number;scale:number;onRefresh:()=>void}){
   const {width,height}=useWindowDimensions();
   const [index,setIndex]=useState<Index|null>(null);
@@ -61,9 +45,7 @@ export function PrettyRecentPages({day,onDay,onClose,onOpen,opened,created,recen
 
   const pages=useMemo(()=>newPagesOnDay(index,day),[index,day]);
   const rows=useMemo(()=>recentItems(category,opened,created,pages),[category,opened,created,pages]);
-  const gutter=15*scale,cellWidth=(width-2*gutter)/3;
-  const [gridHeight,setGridHeight]=useState(Math.max(200,height-250*scale));
-  const previewWidth=Math.max(36,Math.min(cellWidth*.64,(gridHeight/3-(category==='pages'?48:30)*scale)*.75));
+  const gutter=15*scale;
   const total=Math.max(1,Math.ceil(rows.length/9)),shown=Math.min(page,total-1);
   const visible=rows.slice(shown*9,(shown+1)*9);
   // Every visit starts in the first (Modified on Manta) category and List.
@@ -96,20 +78,8 @@ export function PrettyRecentPages({day,onDay,onClose,onOpen,opened,created,recen
       <HeavyRule scale={scale}/>
     </View>
     {mode==='grid'?<>
-      <View onLayout={e=>setGridHeight(e.nativeEvent.layout.height)} style={{flex:1,paddingHorizontal:gutter,paddingTop:8*scale}}>
-        <ScrollView contentContainerStyle={{flexDirection:'row',flexWrap:'wrap',alignContent:'flex-start'}}>
-          {visible.map(row=><Tile key={row.path+':'+row.page+':'+row.mtime} row={row} width={cellWidth} previewWidth={previewWidth} scale={scale} visit={visit} onOpen={()=>onOpen(row.path,row.openPage)}/>)}
-          {!rows.length&&!(category==='pages'&&(progress||error))&&<Text style={rowText}>{empty}</Text>}
-        </ScrollView>
-      </View>
-      <HeavyRule scale={scale}/>
-      <View style={{flexDirection:'row',justifyContent:'center',alignItems:'center',gap:14*scale,paddingVertical:10*scale}}>
-        <PrettyNavArrow label="First page group" scale={scale} edge disabled={shown===0} onPress={()=>setPage(0)}/>
-        <PrettyNavArrow label="Previous page group" scale={scale} disabled={shown===0} onPress={()=>setPage(shown-1)}/>
-        <Text style={rowText}>{shown+1} / {total}</Text>
-        <PrettyNavArrow label="Next page group" scale={scale} forward disabled={shown>=total-1} onPress={()=>setPage(shown+1)}/>
-        <PrettyNavArrow label="Last page group" scale={scale} forward edge disabled={shown>=total-1} onPress={()=>setPage(total-1)}/>
-      </View>
+      {visible.length?<PageGallery rows={visible} scale={scale} visit={visit} onOpen={row=>onOpen(row.path,row.openPage)}/>:<View style={{flex:1,padding:gutter}}>{!(category==='pages'&&(progress||error))&&<Text style={rowText}>{empty}</Text>}</View>}
+      <PrettyPagination page={shown} total={total} scale={scale} onChange={setPage}/>
     </>:<ScrollView style={{flex:1}} contentContainerStyle={{paddingHorizontal:gutter}}>
       {rows.map(row=><TouchableOpacity key={row.path+':'+row.page} accessibilityRole="button" accessibilityLabel={'Open '+stem(row.path)+(row.exact?' page '+row.page:'')} onPress={()=>onOpen(row.path,row.openPage)} style={{position:'relative',minHeight:DESIGN.rowMin*scale,paddingVertical:DESIGN.rowPadY*scale,paddingHorizontal:4*scale,flexDirection:'row',alignItems:'center'}}>
         <DottedRule scale={scale}/><Image source={category==='opened'&&!/\.note$/i.test(row.path)?approvedIcon('B70'):ICONS[category]} resizeMode="contain" style={{width:24*scale,height:24*scale}}/>

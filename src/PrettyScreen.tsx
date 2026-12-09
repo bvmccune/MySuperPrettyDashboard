@@ -1,6 +1,6 @@
 /** Shared Supernote-style secondary screen chrome. */
-import React from 'react';
-import {Image,Text,TouchableOpacity,View} from 'react-native';
+import React,{useState} from 'react';
+import {Image,Text,TextInput,TouchableOpacity,View} from 'react-native';
 import {ApprovedIcon,approvedIcon} from './approvedIcons';
 export const SCREEN_FONT='GoogleSansFlex';
 export const SCREEN_BODY=21;
@@ -36,4 +36,19 @@ export function PrettyDateNav({title,previous,next,previousLabel,nextLabel,scale
     {today&&<TouchableOpacity accessibilityRole="button" accessibilityLabel="Today" onPress={today}><Text style={{fontFamily:SCREEN_FONT,fontSize:16*scale,fontWeight:'600',color:'#000'}}>Today</Text></TouchableOpacity>}
     <PrettyNavArrow label={nextLabel} scale={scale} forward onPress={next}/>
   </View>;
+}
+
+/** Identical first/previous/jump/next/last navigation for both page galleries and search results. */
+export function PrettyPagination({page,total,onChange,scale=1}:{page:number;total:number;onChange:(n:number)=>void;scale?:number}){
+ const [jump,setJump]=useState(false),[value,setValue]=useState('');
+ const shown=Math.max(0,Math.min(page,total-1));
+ const change=(n:number)=>{setJump(false);onChange(n);};
+ const submit=()=>{const n=Number(value);if(Number.isInteger(n)&&n>=1&&n<=total)change(n-1);};
+ return <View style={{borderTopWidth:1,borderColor:'#111',flexDirection:'row',alignItems:'center',justifyContent:'center',gap:14*scale,paddingVertical:10*scale}}>
+ <PrettyNavArrow label="First page" scale={scale} edge disabled={shown===0} onPress={()=>change(0)}/>
+ <PrettyNavArrow label="Previous page" scale={scale} disabled={shown===0} onPress={()=>change(shown-1)}/>
+ {jump?<><TextInput accessibilityLabel="Page number" value={value} onChangeText={setValue} onSubmitEditing={submit} keyboardType="number-pad" style={{fontFamily:SCREEN_FONT,fontSize:19*scale,borderWidth:1,minWidth:60,color:'#000'}}/><TouchableOpacity accessibilityLabel="Go to page" onPress={submit}><Text style={{fontFamily:SCREEN_FONT,fontSize:19*scale,color:'#000'}}>Go</Text></TouchableOpacity></>:<TouchableOpacity accessibilityLabel="Go to results page" onPress={()=>{setValue(String(shown+1));setJump(true);}}><Text style={{fontFamily:SCREEN_FONT,fontSize:19*scale,color:'#000',textDecorationLine:'underline'}}>{shown+1} / {total}</Text></TouchableOpacity>}
+ <PrettyNavArrow label="Next page" scale={scale} forward disabled={shown+1>=total} onPress={()=>change(shown+1)}/>
+ <PrettyNavArrow label="Last page" scale={scale} edge forward disabled={shown+1>=total} onPress={()=>change(total-1)}/>
+ </View>;
 }

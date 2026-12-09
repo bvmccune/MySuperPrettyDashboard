@@ -9,7 +9,7 @@
  */
 import {SearchMode,SearchModeSelector,rememberSearchMode} from './SearchMode';
 import {approvedIcon,ApprovedIcon} from '../approvedIcons';
-import {Tile} from '../PrettyRecentPages';
+import {PageGallery} from '../PrettyPageGallery';
 import {SymbolBoundary} from './SymbolBoundary';
 import {SymbolIcon,SymbolDefinition} from './SymbolTeacher';
 import {cachedSymbolHits} from '../symbols/historical-search';
@@ -19,7 +19,7 @@ import {SymbolPanel} from './SymbolPanel';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, Modal} from 'react-native';
 import {PluginManager, PluginNoteAPI} from 'sn-plugin-lib';
-import {PrettyScreenHeader,PrettyNavArrow} from '../PrettyScreen';
+import {PrettyScreenHeader,PrettyNavArrow,PrettyPagination} from '../PrettyScreen';
 import {dashboardFont} from '../prettyDesign';
 import {DottedRule,HeavyRule} from '../PrettyDivider';
 
@@ -51,6 +51,7 @@ import {
   snippet,
   updateIndex,
   When,
+  whenRange,
 } from './engine';
 
 const {sameKeyword}=require('../symbols/symbol-keywords');
@@ -480,8 +481,9 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
   const initialSymbolSearch=useRef(!!props.initialSubmit&&!!props.initialSymbolId);
   const symbolRuntime=require('../symbols/runtime');
   const [viewMode,setViewMode]=useState<'list'|'grid'>('list');
-  const [jump,setJump]=useState(false),[jumpText,setJumpText]=useState('');
+
   const {width,height}=useWindowDimensions();
+  const scale=Math.max(.8,Math.min(width/760,height/950,1.27));
   const [index, setIndexState] = useState<Index | null>(null);
   const [settings, setSettingsState] = useState<Settings>(DEFAULT_SETTINGS);
   const [progress, setProgress] = useState<{what: string; done: number; total: number} | null>(null);
@@ -623,6 +625,7 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
 
   const pickWhen = (w: When) => {
     setWhen(w);
+    if(mode==='symbols'){setResultPage(0);return;}
     go(query, w);
   };
   const stepDay = (n: number) => {
@@ -632,6 +635,7 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
   };
   const searchIn = (path: string | null) => {
     setScope(path);
+    if(mode==='symbols'){setResultPage(0);return;}
     go(query, when, path);
   };
   const open = (path: string, page: number) => {
@@ -643,7 +647,17 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
   };
 
   const selectedSymbol=symbolDefs.find(d=>d.id===symbolId);
-  const rows=useMemo(()=>mode==='symbols'?symbolHits.filter(h=>!scope||h.file===scope||h.file.startsWith(scope+'/')).map(h=>({key:'symbol:'+h.file+':'+h.page,path:h.file,page:h.page,name:h.file.split('/').pop()??h.file,body:selectedSymbol?.name??selectedSymbol?.keyword??'',icon:'A01' as ApprovedIcon,mtime:h.mtime} as UnifiedResult)):unifiedResults(res,filter,index),[res,filter,index,mode,symbolHits,scope,selectedSymbol]);
+  const rows=useMemo(()=>{
+    if(mode!=='symbols')return unifiedResults(res,filter,index);
+    const range=whenRange(when);
+    return symbolHits.filter(h=>{
+      if(scope&&h.file!==scope&&!h.file.startsWith(scope+'/'))return false;
+      if(!range)return true;
+      const day=h.mtime>0?keyOf(new Date(h.mtime)):null;
+      return !!day&&day>=range.from&&day<=range.to;
+    }).sort((a,b)=>settings.sort==='newest'?b.mtime-a.mtime||a.file.localeCompare(b.file)||a.page-b.page:a.file.localeCompare(b.file)||a.page-b.page)
+    .map(h=>({key:'symbol:'+h.file+':'+h.page,path:h.file,page:h.page,name:h.file.split('/').pop()??h.file,body:selectedSymbol?.name??selectedSymbol?.keyword??'',icon:'A01' as ApprovedIcon,mtime:h.mtime} as UnifiedResult));
+  },[res,filter,index,mode,symbolHits,scope,selectedSymbol,when,settings.sort]);
   const showingResults=mode==='symbols'?symbolSearched:!!res;
   const perPage=viewMode==='grid'?9:8,totalPages=Math.max(1,Math.ceil(rows.length/perPage)),shown=Math.min(resultPage,totalPages-1);
   const visible=rows.slice(shown*perPage,(shown+1)*perPage);
@@ -698,7 +712,7 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
     ['pictures', 'Pictures and other'],
     ['pages', 'Pages'],
   ];
-  if(page==='filters')return <View style={st.screen}><PrettyScreenHeader title="Filter / Sort" left={{label:'Close',icon:'B57',onPress:()=>setPage('search')}} right={{label:'Done',onPress:()=>setPage('search')}}/><ScrollView contentContainerStyle={{padding:22}}><Label left="When"/>{([{kind:'all'},{kind:'week'},{kind:'month'}] as When[]).map(w=><Pressable key={w.kind} onPress={()=>pickWhen(w)} style={[st.row,{minHeight:56,borderBottomWidth:1,borderColor:LINE}]}><Image source={approvedIcon(when.kind===w.kind?'B59':'B58')} style={{width:25,height:25,marginRight:14}}/><Text style={st.rowName}>{whenLabel(w)}</Text></Pressable>)}<Btn label="Choose dates…" onPress={()=>setPage('dates')}/><Label left="Sort"/>{(['best','newest'] as const).map(sort=><Pressable key={sort} onPress={()=>setSettings({...settings,sort})} style={[st.row,{minHeight:56,borderBottomWidth:1,borderColor:LINE}]}><Image source={approvedIcon(settings.sort===sort?'B59':'B58')} style={{width:25,height:25,marginRight:14}}/><Text style={st.rowName}>{sort==='best'?'Best match':'Newest first'}</Text></Pressable>)}{mode!=='stars'&&mode!=='dates'&&<Tick on={settings.fuzzy} label="Close matches" onPress={()=>setSettings({...settings,fuzzy:!settings.fuzzy})}/>}{mode==='all'&&<Tick on={starred} label="Starred pages" onPress={()=>{setStarred(!starred);go(query,when,scope,!starred);}}/>}{(mode==='all'||mode==='files')&&<><Label left="Content"/>{([['all','Everything'],...chips] as [Filter,string][]).map(([f,l])=><Pressable key={f} style={st.row} onPress={()=>{setFilter(f);setResultPage(0);}}><Image source={approvedIcon(filter===f?'B59':'B58')} style={{width:25,height:25,marginRight:14}}/><Text style={st.rowName}>{l}</Text></Pressable>)}</>}{scope&&<Btn label="Clear folder scope" onPress={()=>searchIn(null)}/>}</ScrollView></View>;
+  if(page==='filters')return <View style={st.screen}><PrettyScreenHeader title="Filter / Sort" left={{label:'Close',icon:'B57',onPress:()=>setPage('search')}} right={{label:'Done',onPress:()=>setPage('search')}}/><ScrollView contentContainerStyle={{padding:22}}><Label left={mode==='symbols'?'Notebook modified date':'When'}/>{([{kind:'all'},{kind:'week'},{kind:'month'}] as When[]).map(w=><Pressable key={w.kind} onPress={()=>pickWhen(w)} style={[st.row,{minHeight:56,borderBottomWidth:1,borderColor:LINE}]}><Image source={approvedIcon(when.kind===w.kind?'B59':'B58')} style={{width:25,height:25,marginRight:14}}/><Text style={st.rowName}>{whenLabel(w)}</Text></Pressable>)}<Btn label="Choose dates…" onPress={()=>setPage('dates')}/><Label left="Sort"/>{(['best','newest'] as const).map(sort=><Pressable key={sort} onPress={()=>setSettings({...settings,sort})} style={[st.row,{minHeight:56,borderBottomWidth:1,borderColor:LINE}]}><Image source={approvedIcon(settings.sort===sort?'B59':'B58')} style={{width:25,height:25,marginRight:14}}/><Text style={st.rowName}>{sort==='best'?(mode==='symbols'?'Notebook name':'Best match'):'Newest first'}</Text></Pressable>)}{mode!=='stars'&&mode!=='dates'&&mode!=='symbols'&&<Tick on={settings.fuzzy} label="Close matches" onPress={()=>setSettings({...settings,fuzzy:!settings.fuzzy})}/>}{mode==='all'&&<Tick on={starred} label="Starred pages" onPress={()=>{setStarred(!starred);go(query,when,scope,!starred);}}/>}{(mode==='all'||mode==='files')&&<><Label left="Content"/>{([['all','Everything'],...chips] as [Filter,string][]).map(([f,l])=><Pressable key={f} style={st.row} onPress={()=>{setFilter(f);setResultPage(0);}}><Image source={approvedIcon(filter===f?'B59':'B58')} style={{width:25,height:25,marginRight:14}}/><Text style={st.rowName}>{l}</Text></Pressable>)}</>}{scope&&<Btn label="Clear folder scope" onPress={()=>searchIn(null)}/>}</ScrollView></View>;
   return <View style={st.screen}>
     <PrettyScreenHeader title="Search" left={{label:'Close',icon:'B57',onPress:props.onBack??props.onClose}} right={{label:'Settings',icon:'B17',onPress:()=>setPage(mode==='symbols'?'symbols':'settings')}}/>
     <View style={{flexDirection:'row',alignItems:'center',borderBottomWidth:1,borderColor:INK,minHeight:52}}>
@@ -710,18 +724,18 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
     </View>
     <View style={{flexDirection:'row',alignItems:'center',borderBottomWidth:1,borderColor:LINE,paddingLeft:14,minHeight:48}}>
       <Text style={[st.rowPath,{flex:1}]}>{showingResults?pl(rows.length,'result'):[whenLabel(when),settings.sort==='best'?'Best match':'Newest first',scope?'Folder selected':''].filter(Boolean).join(' · ')}</Text>
-      {<>{mode==='symbols'?action('B17','Manage symbols',()=>setPage('symbols')):action('B35','Filter / Sort',()=>setPage('filters'))}{action('B36','List view',()=>{setViewMode('list');setResultPage(0);},viewMode==='list')}{action('B38','Page previews',()=>{setViewMode('grid');setResultPage(0);},viewMode==='grid')}</>}
+      {<>{action('B35','Filter / Sort',()=>setPage('filters'))}{action('B36','List view',()=>{setViewMode('list');setResultPage(0);},viewMode==='list')}{action('B38','Page previews',()=>{setViewMode('grid');setResultPage(0);},viewMode==='grid')}</>}
     </View>
-    <ScrollView contentContainerStyle={{padding:18,paddingBottom:30}} keyboardShouldPersistTaps="handled">
+    {showingResults&&viewMode==='grid'&&visible.length>0?<PageGallery rows={visible.map(row=>({path:row.path,page:Math.max(1,row.page),openPage:row.page,mtime:row.mtime,at:row.mtime,exact:row.page>0}))} scale={scale} onOpen={row=>open(row.path,row.openPage)}/>:<ScrollView contentContainerStyle={{padding:18,paddingBottom:30}} keyboardShouldPersistTaps="handled">
       {<>
       {!!error&&<Text style={st.p}>{error}</Text>}
       {!allowed&&<Text style={st.p}>File read permission required.</Text>}
       {progress&&<Text style={st.small}>{progress.what}… {progress.done} / {progress.total}</Text>}
       {symbolBusy&&<Text style={st.small}>Reading symbol index…</Text>}
-      {showingResults?<>{res?.range&&<Text style={st.h2}>{shortDay(res.range.from)} – {shortDay(res.range.to)}</Text>}{!rows.length&&!progress&&!symbolBusy&&<Text style={st.p}>No matching results.</Text>}{viewMode==='grid'?<View style={{flexDirection:'row',flexWrap:'wrap'}}>{visible.map(row=><Tile key={row.key} row={{path:row.path,page:Math.max(1,row.page),openPage:row.page,mtime:row.mtime,at:row.mtime,exact:row.page>0}} width={Math.floor((width-36)/3)} previewWidth={Math.max(36,Math.min((width-36)/3*.64,(height-250)/3*.75-36))} scale={1} visit={0} onOpen={()=>open(row.path,row.page)}/>)}</View>:visible.map(row=><View key={row.key}><Pressable onPress={()=>open(row.path,row.page)} style={{minHeight:68,paddingVertical:9,flexDirection:'row',alignItems:'center'}}>{mode==='symbols'&&selectedSymbol?<SymbolIcon symbol={selectedSymbol}/>:<Image source={approvedIcon(row.icon)} style={{width:26,height:26,marginRight:12}} resizeMode="contain"/>}<View style={{flex:1,minWidth:0}}><Text style={st.noteName} numberOfLines={1}>{row.name}</Text>{row.pageHit&&res?<Snip segs={snippet(row.body,res.match,res.dayWords)}/>:<Text style={st.rowPath} numberOfLines={2}>{row.body}</Text>}</View>{row.page>0&&<Text style={st.pageNo}>Page {row.page}</Text>}</Pressable>{row.page===-1&&<Pressable onPress={()=>searchIn(row.path)}><Text style={st.small}>Search in folder</Text></Pressable>}<DottedRule/></View>)}</>:mode!=='symbols'&&settings.recent.length>0&&<><Label left="Recent searches"/>{settings.recent.map(q=><Pressable key={q} onPress={()=>go(q)} style={st.row}><Image source={approvedIcon('B07')} style={{width:22,height:22,marginRight:12}}/><Text style={st.rowName}>{q}</Text></Pressable>)}</>}
+      {showingResults?<>{res?.range&&<Text style={st.h2}>{shortDay(res.range.from)} – {shortDay(res.range.to)}</Text>}{!rows.length&&!progress&&!symbolBusy&&<Text style={st.p}>No matching results.</Text>}{viewMode==='grid'?null:visible.map(row=><View key={row.key}><Pressable onPress={()=>open(row.path,row.page)} style={{minHeight:68,paddingVertical:9,flexDirection:'row',alignItems:'center'}}>{mode==='symbols'&&selectedSymbol?<SymbolIcon symbol={selectedSymbol}/>:<Image source={approvedIcon(row.icon)} style={{width:26,height:26,marginRight:12}} resizeMode="contain"/>}<View style={{flex:1,minWidth:0}}><Text style={st.noteName} numberOfLines={1}>{row.name}</Text>{row.pageHit&&res?<Snip segs={snippet(row.body,res.match,res.dayWords)}/>:<Text style={st.rowPath} numberOfLines={2}>{row.body}</Text>}</View>{row.page>0&&<Text style={st.pageNo}>Page {row.page}</Text>}</Pressable>{row.page===-1&&<Pressable onPress={()=>searchIn(row.path)}><Text style={st.small}>Search in folder</Text></Pressable>}<DottedRule/></View>)}</>:mode!=='symbols'&&settings.recent.length>0&&<><Label left="Recent searches"/>{settings.recent.map(q=><Pressable key={q} onPress={()=>go(q)} style={st.row}><Image source={approvedIcon('B07')} style={{width:22,height:22,marginRight:12}}/><Text style={st.rowName}>{q}</Text></Pressable>)}</>}
       </>}
-    </ScrollView>
-    {showingResults&&rows.length>0&&<View style={{borderTopWidth:1,borderColor:INK,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:14,paddingVertical:8}}><PrettyNavArrow label="First page" edge disabled={shown===0} onPress={()=>setResultPage(0)}/><PrettyNavArrow label="Previous page" disabled={shown===0} onPress={()=>setResultPage(shown-1)}/>{jump?<><TextInput value={jumpText} onChangeText={setJumpText} keyboardType="number-pad" style={{borderWidth:1,minWidth:60,color:INK}}/><Pressable onPress={()=>{const n=Number(jumpText);if(Number.isInteger(n)&&n>=1&&n<=totalPages)setResultPage(n-1);setJump(false);}}><Text style={st.rowName}>Go</Text></Pressable></>:<Pressable accessibilityLabel="Go to results page" onPress={()=>{setJumpText(String(shown+1));setJump(true);}}><Text style={[st.rowName,{textDecorationLine:'underline'}]}>{shown+1} / {totalPages}</Text></Pressable>}<PrettyNavArrow label="Next page" forward disabled={shown+1>=totalPages} onPress={()=>setResultPage(shown+1)}/><PrettyNavArrow label="Last page" edge forward disabled={shown+1>=totalPages} onPress={()=>setResultPage(totalPages-1)}/></View>}
+    </ScrollView>}
+    {showingResults&&rows.length>0&&<PrettyPagination page={shown} total={totalPages} onChange={setResultPage} scale={scale}/>} 
   </View>;
 }
 
