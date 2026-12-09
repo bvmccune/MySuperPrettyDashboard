@@ -23,7 +23,7 @@ function initialize(sdk,native){
   });
   reconciler=createIdleReconciler({
    capture:async()=>{const path=unwrap(await sdk.PluginCommAPI.getCurrentFilePath()),page=unwrap(await sdk.PluginCommAPI.getCurrentPageNum());return safe(path)&&Number.isInteger(page)&&page>=0?{path,page}:null;},
-   reconcile:(page,cancel)=>require('./owned-keywords').reconcileCurrentPage(store.list(),cancel,page),
+   reconcile:async(page,cancel)=>{const removed=await require('./owned-keywords').reconcileCurrentPage(store.list(),cancel,page).catch(()=>[]);if(!cancel())await require('./historical-search').refreshActiveSymbolFile(page,cancel);return removed;},
    enabled:()=>store.enabled(),busy:()=>engine?.snapshot().busy||automation.busy(),
    onStatus:s=>{keywordStatus=s;}
   });

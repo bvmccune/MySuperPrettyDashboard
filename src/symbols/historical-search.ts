@@ -1,5 +1,5 @@
 import {NativeModules} from 'react-native';
-import {PluginFileAPI,PluginCommAPI} from 'sn-plugin-lib';
+import {PluginFileAPI,PluginCommAPI,PluginNoteAPI} from 'sn-plugin-lib';
 import {discoverSymbolNotes,KeywordHit,flushCurrentNote} from '../scanner';
 import {readSymbolPageRevs} from '../notepage';
 const {readPage}=require('./page-reader');
@@ -11,11 +11,12 @@ const runtime=require('./runtime');
 const {DashboardNative}=NativeModules;
 const ROOTS=['/storage/emulated/0/Note','/storage/emulated/0/Document'];
 let running=false;
+const signatureOf=(library:any[])=>JSON.stringify(['recognizer-v3',library.map(s=>[s.id,s.keyword,s.example??null])]);
 export async function historicalSearch(cancel:()=>boolean,progress:(done:number,total:number)=>void):Promise<{hits:KeywordHit[],failed:number,complete:boolean}>{
  if(running)throw Error('Scan already running');
  running=true;
  try{
- const library=await runtime.list(),signature=JSON.stringify(['recognizer-v3',library.map((s:any)=>[s.id,s.keyword,s.example??null])]);
+ const library=await runtime.list(),signature=signatureOf(library);
  await flushCurrentNote(ROOTS);
  const discovery=await discoverSymbolNotes();
  const files=discovery.files.filter(f=>safe(f.path));
@@ -38,7 +39,7 @@ export async function historicalSearch(cancel:()=>boolean,progress:(done:number,
 /** Read existing index only. Never scan handwriting from the search screen. */
 export async function cachedSymbolHits():Promise<KeywordHit[]>{
  const library=await runtime.list();
- const signature=JSON.stringify(['recognizer-v3',library.map((s:any)=>[s.id,s.keyword,s.example??null])]);
+ const signature=signatureOf(library);
  const raw=await DashboardNative.loadSymbolIndex().catch(()=>null);
  const files=decode(raw,signature);
  const byId=new Map<string,string>(library.filter((s:any)=>s.searchable!==false).map((s:any)=>[s.id,s.keyword]));
@@ -50,4 +51,33 @@ export async function cachedSymbolHits():Promise<KeywordHit[]>{
   for(const row of entry.rows){if(!Number.isInteger(row.page)||row.page<0||!Array.isArray(row.ids))continue;for(const id of row.ids){const keyword=byId.get(id);if(keyword)hits.push({keyword,file,page:row.page+1,mtime:0});}}
  }
  return hits;
+}
+
+/** Refresh only the active notebook on idle, sharing the same write lock with historical scans.
+ * No task creation, keyword writes or ink writes. Existing cached pages are preserved on failure. */
+export async function refreshActiveSymbolFile(loc:{path:string;page:number},cancel:()=>boolean):Promise<void>{
+ if(running||cancel()||!safe(loc.path))return;
+ running=true;
+ try{
+  const {unwrap}=require('./keyword-prototype');
+  const library=await runtime.list(),signature=signatureOf(library);
+  if(!library.some((s:any)=>s.searchable!==false)||cancel())return;
+  const path=unwrap(await PluginCommAPI.getCurrentFilePath()),page=unwrap(await PluginCommAPI.getCurrentPageNum());
+  if(path!==loc.path||page!==loc.page||cancel())return;
+  const initialStamp=await DashboardNative.symbolFileStamp(path);
+  const previous=decode(await DashboardNative.loadSymbolIndex().catch(()=>null),signature);
+  // Saving on every pen-up is expensive; this routine runs only after a quiet period.
+  unwrap(await PluginNoteAPI.saveCurrentNote());
+  if(cancel()||unwrap(await PluginCommAPI.getCurrentFilePath())!==path||unwrap(await PluginCommAPI.getCurrentPageNum())!==page)return;
+  const stamp=await DashboardNative.symbolFileStamp(path);if(!stamp||cancel())return;
+  if(previous[path]?.stamp===stamp)return;
+  const revs=await readSymbolPageRevs(path);if(!revs||cancel())return;
+  // For a notebook not yet indexed, scan the touched page only; maintenance can fill the rest.
+  const old=Array.isArray(previous[path]?.rows)?previous[path].rows:[];
+  const wanted=revs.filter(p=>p.page===page||old.some((row:any)=>row.rev===p.rev));
+  const found=await refreshPages({revs:wanted,previous:old,cancel,read:async(p:{page:number})=>[...new Set(detect(await readPage({PluginFileAPI,PluginCommAPI},path,p.page),library).map((hit:any)=>hit.id))]});
+  if(cancel()||await DashboardNative.symbolFileStamp(path)!==stamp||signatureOf(await runtime.list())!==signature)return;
+  previous[path]={stamp,rows:found.rows,partial:wanted.length!==revs.length};
+  const persisted=await DashboardNative.saveSymbolIndex(JSON.stringify({version:1,signature,files:previous}));if(persisted!==true)throw Error('Symbol index save failed');
+ }finally{running=false;}
 }
