@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import {DashboardConfig,ShortcutItem} from './config';
 import {leavePlugin} from './bubble';
-import {launchApp,openNativeSettings,openNativeFavorites,openFile,openFolder,openVerifiedTaskPage} from './open';
+import {launchApp,openNativeFavorites,openFile,openFolder,openVerifiedTaskPage} from './open';
 import {readRecentDetailed} from './recent';
 import {dayKey,dueBucket} from './relay';
 import {loadPrettyPrefs,PrettyPrefs,quickIcon} from './prettyPrefs';
@@ -51,11 +51,10 @@ const APPS={
 };
 const WEEK=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 const FILE_RE=/\.(note|pdf|epub|cbz|xps|fb2)$/i;
-type IconName='task-notebook'|'check-circle'|'profile'|'new-note'|'file'|'files'|'calendar'|'recent'|'search'|'stars'|'settings'|'charging'|'notebook'|'plus'|'refresh'|'back'|'lizard'|'plants'|'rocks'|'coffee'|'wifi'|'wifi-off'|'keywords'|'battery'|'calendar-dot'|'open-notebook'|'auto-refresh'|'stars-filled';
+type IconName='task-notebook'|'check-circle'|'new-note'|'file'|'files'|'calendar'|'recent'|'search'|'stars'|'settings'|'charging'|'notebook'|'plus'|'refresh'|'back'|'lizard'|'plants'|'rocks'|'coffee'|'wifi'|'wifi-off'|'keywords'|'battery'|'calendar-dot'|'open-notebook'|'auto-refresh'|'stars-filled';
 const IMAGES:Record<IconName,ImageSourcePropType>={
   'task-notebook':require('../assets/pretty/task-notebook.png'),
   'check-circle':require('../assets/pretty/check-circle.png'),
-  'profile':require('../assets/pretty/profile.png'),
   'new-note':require('../assets/pretty/new-note.png'),
   'file':require('../assets/pretty/file.png'),
   'files':require('../assets/pretty/files.png'),
@@ -498,10 +497,7 @@ export function PrettyHome({config,nonce,onSettings}:{
             <Glyph name="search" size={27*s}/>
           </TouchableOpacity>
         </View>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Supernote Settings" onPress={openNativeSettings}
-          style={{width:67*s,height:67*s,alignItems:'center',justifyContent:'center'}}>
-          <Glyph name="profile" size={43.5*s}/>
-        </TouchableOpacity>
+        <View testID="retired-profile-space" pointerEvents="none" style={{width:67*s,height:67*s}}/>
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Choose note name, type, template"
           onPress={()=>setOverlay('new-note')}
           style={{width:67*s,height:67*s,alignItems:'center',justifyContent:'center'}}>
