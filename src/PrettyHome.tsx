@@ -127,7 +127,6 @@ function SectionTitle({icon,label,scale,action,actionLabel,extra,actionAccessibi
       <Txt size={DESIGN.overflow*scale} weight={700}>{extra}</Txt>
     </TouchableOpacity>}
     <View style={{flex:1}}/>
-    {secondaryAction&&<TouchableOpacity accessibilityRole="button" accessibilityLabel={secondaryAction.label} disabled={secondaryAction.disabled} onPress={secondaryAction.onPress} style={{paddingHorizontal:6*scale,paddingVertical:8*scale,opacity:secondaryAction.disabled?0.4:1}}><Txt size={DESIGN.action*scale} weight={500}>New task</Txt></TouchableOpacity>}
     {!!action&&<TouchableOpacity accessibilityRole="button"
       disabled={actionDisabled} accessibilityState={{disabled:actionDisabled}}
       accessibilityLabel={actionAccessibilityLabel??actionLabel+' '+label} onPress={action}
@@ -135,6 +134,7 @@ function SectionTitle({icon,label,scale,action,actionLabel,extra,actionAccessibi
       {!!aboveAction&&<Txt size={(aboveAction.includes('+')?DESIGN.overflow:DESIGN.action)*scale} weight={aboveAction.includes('+')?700:600}>{aboveAction}</Txt>}
       <Txt size={DESIGN.action*scale} weight={500}>{actionLabel}</Txt>
     </TouchableOpacity>}
+    {secondaryAction&&<TouchableOpacity accessibilityRole="button" accessibilityLabel={secondaryAction.label} disabled={secondaryAction.disabled} onPress={secondaryAction.onPress} style={{paddingHorizontal:6*scale,paddingVertical:8*scale,opacity:secondaryAction.disabled?0.4:1}}><Txt size={DESIGN.action*scale} weight={500}>New task</Txt></TouchableOpacity>}
   </View>;
 }
 function keyOf(d:Date){return dayKey(d);}
