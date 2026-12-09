@@ -51,6 +51,17 @@ import java.util.List;
  *  - writeFile / appendLog: persistence & on-device logging (SDK has no writeFile)
  */
 public class DashboardNativeModule extends ReactContextBaseJavaModule {
+    private static final Object SYMBOL_RECOVERY_LOCK=new Object();
+    private SymbolRecovery symbolRecovery() throws java.io.IOException {return new SymbolRecovery(getReactApplicationContext());}
+    @ReactMethod public void backupSymbolNotebook(String path,String expected,Promise p){synchronized(SYMBOL_RECOVERY_LOCK){try{p.resolve(symbolRecovery().create(path,expected,false));}catch(Exception e){p.resolve(null);}}}
+    @ReactMethod public void prepareSymbolStage(String path,String expected,Promise p){synchronized(SYMBOL_RECOVERY_LOCK){try{org.json.JSONObject a=symbolRecovery().prepare(path,expected);WritableMap out=Arguments.createMap();out.putString("token",a.getString("token"));out.putString("path",a.getString("path"));p.resolve(out);}catch(Exception e){p.resolve(null);}}}
+    @ReactMethod public void discardSymbolStage(String token,Promise p){synchronized(SYMBOL_RECOVERY_LOCK){try{p.resolve(symbolRecovery().discard(token));}catch(Exception e){p.resolve(false);}}}
+    @ReactMethod public void verifySymbolStagePages(String token,int page,Promise p){synchronized(SYMBOL_RECOVERY_LOCK){try{p.resolve(symbolRecovery().verifyStage(token,page));}catch(Exception e){p.resolve(false);}}}
+    @ReactMethod public void verifySymbolBackupPages(String token,int page,Promise p){synchronized(SYMBOL_RECOVERY_LOCK){try{p.resolve(symbolRecovery().verifyLive(token,page));}catch(Exception e){p.resolve(false);}}}
+    @ReactMethod public void commitSymbolStage(String token,String expected,Promise p){synchronized(SYMBOL_RECOVERY_LOCK){try{p.resolve(symbolRecovery().commitStage(token,expected));}catch(Exception e){p.resolve(false);}}}
+    @ReactMethod public void markSymbolBackupVerified(String token,Promise p){synchronized(SYMBOL_RECOVERY_LOCK){try{p.resolve(symbolRecovery().markVerified(token));}catch(Exception e){p.resolve(false);}}}
+    @ReactMethod public void listSymbolBackups(Promise p){synchronized(SYMBOL_RECOVERY_LOCK){try{p.resolve(symbolRecovery().list());}catch(Exception e){p.reject("RECOVERY","Recovery storage unavailable");}}}
+    @ReactMethod public void exportSymbolBackup(String token,Promise p){synchronized(SYMBOL_RECOVERY_LOCK){try{p.resolve(symbolRecovery().export(token));}catch(Exception e){p.reject("RECOVERY","Recovery export could not be verified");}}}
     @ReactMethod
     public void loadSymbolLibrary(Promise promise) {
         try { promise.resolve(getReactApplicationContext().getSharedPreferences("symbol_library_v1", Context.MODE_PRIVATE).getString("state", null)); }

@@ -113,8 +113,9 @@ export async function convertSymbolPage(loc:Location,library:Definition[],cancel
   if(unwrap(await PluginCommAPI.batchUpdatePageElements(removed,created,loc.page,0))!==true)throw Error('Batch replacement refused');
   // Read the saved note and verify all nonselected ink plus all inserted paths.
   after=await snapshot(loc);if(!exactUnchanged(before.strokes,after.strokes,removed,paths)||await noteStableFileId(loc.path)!==fileId||await pageIdAt(loc.path,loc.page)!==pageId)throw Error('Replacement could not be verified');
+  if(await DashboardNative.verifySymbolBackupPages(backup,loc.page)!==true)throw Error('Unrelated notebook metadata changed');
   if(await DashboardNative.markSymbolBackupVerified(backup)!==true)throw Error('Recovery state unavailable');
   return {status:'converted',count:plans.length,backup};
  }catch{return {status:attempted?'recovery':'skipped',count:0,backup};}
- finally{if(before)await release(before.elements);if(after)await release(after.elements);await release(created);locked=false;}
+ finally{if(backup&&!attempted)await DashboardNative.discardSymbolStage(backup).catch(()=>{});if(before)await release(before.elements);if(after)await release(after.elements);await release(created);locked=false;}
 }
