@@ -85,7 +85,7 @@ This registry governs the approved design and permitted meaning of SmartyNote ic
 | B66 | recognition-language.svg | Reserved for future use; no current functionality |
 | B67 | wifi-disconnected.svg | Home Screen disconnected Wi-Fi status; approved gray variant of B20 |
 | B68 | favorites.svg | Identify a file that is not favorited; Favorites empty state; Favorites entry point and Quick Access use B69 |
-| B69 | starred.svg | Favorited file; selected Favorites toggle; Favorites Quick Access and Favorites functionality; not handwritten-star results |
+| B69 | starred.svg | Favorited file; selected Favorites toggle; Favorites Quick Access and Favorites functionality; pages containing handwritten stars, including starred-page search results |
 | B70 | document.svg | Generic non-notebook documents; document search mode and results; Document Quick Access shortcuts; Document folder identification |
 | B71 | inbox.svg | Reserved for future use; no current assignment |
 | B72 | screenshot.svg | Identify image-type files; not restricted to screenshots |
@@ -100,7 +100,7 @@ B64 is the sole approved non-Supernote functional icon exception (apart from the
 
 ## Remaining review
 
-All Batch 8 and 9 artwork is approved. B66, B68 and B72 have revised usage assignments, not revised artwork. A separate handwritten-star page result icon remains outstanding. Separate PDF/EPUB icons and sort-direction artwork remain optional decisions. No additional assignments are inferred from filenames. Dynamic taught symbol artwork is private runtime data, not a shipped static asset.
+All Batch 8 and 9 artwork is approved. B66, B68 and B72 have revised usage assignments, not revised artwork. Starred-page artwork is covered by B69; no separate icon required. Separate PDF/EPUB icons and sort-direction artwork remain optional decisions. No additional assignments are inferred from filenames. Dynamic taught symbol artwork is private runtime data, not a shipped static asset.
 
 ## Final migration gate
 
