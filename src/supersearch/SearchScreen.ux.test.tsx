@@ -41,3 +41,7 @@ it('denied access has a retry action without leaving Search',async()=>{
  const retry=app.root.findAllByType('Pressable' as any).find(n=>n.findAllByType('Text' as any).some(t=>t.props.children==='Allow file access'))!;
  await act(async()=>retry.props.onPress());expect(updateIndex).toHaveBeenCalledTimes(1);
 });
+
+it('keeps Symbols out of the ordinary search menu and opens it from its own button',async()=>{
+ await render();await press('Search type: Files and folders');expect(find('Symbols')).toBeUndefined();await press('Dismiss search type menu');await press('Symbol search');expect(find('Choose symbol')).toBeTruthy();expect(find('Search query')).toBeUndefined();
+});

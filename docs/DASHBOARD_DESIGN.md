@@ -24,3 +24,6 @@ Calendar data retains its existing snapshot during navigation; respect its five-
 These are design requirements, not implementation status. Existing build behavior may differ until the reviewed asset integration is complete.
 
 - Latest approved simplification: no more than one secondary functional screen and its settings/editor when necessary. Quick Access management has direct removal with in-place confirmation. Existing shortcut editing confirms removal in place without a new header/screen. Native Favorites removed from destination choices; existing pins remain editable/removable; all 78 approved icon choices remain. Preserve the working New Note preview.
+
+## Post-255 override
+Restore the search field to the narrower v01.12.146 launcher-slot layout. Jellyfish A01 occupies the former Starry Night slot, between ordinary Search and New Note, and opens Symbol search directly; it is not a native Settings launcher. Symbols is not a normal Search dropdown choice. Restore readable View all labels while retaining useful independent actions. Preserve the clock, New Note position and cached data behavior. Further screen design requires individual review.

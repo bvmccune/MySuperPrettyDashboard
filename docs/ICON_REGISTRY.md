@@ -119,3 +119,5 @@ All Batch 8 and 9 artwork is approved. B66, B68 and B72 have revised usage assig
 
 ## Stable-ID migration
 The build generates the 84 ratified stable-ID rasters plus B01-frame, the empty-frame derivative of B01 for dynamic battery charge. Legacy preference identifiers are accepted only as migration aliases in application data. Transitional raster names are no longer generated. Source and package validation remain required for each release.
+
+Post-255 override: A01 may be used as the standalone Symbol search launcher in the former dashboard Starry Night position and the direct Symbol search action in Search. It is not a dropdown option or app branding. Existing approved artwork remains unchanged.

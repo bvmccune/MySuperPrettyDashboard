@@ -47,7 +47,7 @@ export function PrettyRecentPages({day,onDay,onClose,onOpen,opened,created,recen
   const pages=useMemo(()=>newPagesOnDay(index,day),[index,day]);
   const rows=useMemo(()=>recentItems(category,opened,created,pages),[category,opened,created,pages]);
   const gutter=15*scale;
-  const perPage=mode==='grid'?9:8,total=Math.max(1,Math.ceil(rows.length/perPage)),shown=Math.min(page,total-1);
+  const perPage=9,total=Math.max(1,Math.ceil(rows.length/perPage)),shown=Math.min(page,total-1);
   const visible=rows.slice(shown*perPage,(shown+1)*perPage);
   // Every visit starts in the first (Modified on Manta) category and List.
   // Switching modes is local to this visit; old saved preferences are ignored.
@@ -82,12 +82,11 @@ export function PrettyRecentPages({day,onDay,onClose,onOpen,opened,created,recen
       {visible.length?<PageGallery rows={visible} scale={scale} visit={visit} onOpen={row=>onOpen(row.path,row.openPage)}/>:<View style={{flex:1,padding:gutter}}>{!(category==='pages'&&(progress||error))&&<Text style={rowText}>{empty}</Text>}</View>}
       <PrettyPagination page={shown} total={total} scale={scale} onChange={setPage}/>
     </>:<ScrollView style={{flex:1}} contentContainerStyle={{paddingHorizontal:gutter}}>
-      {visible.map(row=><TouchableOpacity key={row.path+':'+row.page} accessibilityRole="button" accessibilityLabel={'Open '+stem(row.path)+(row.exact?' page '+row.page:'')} onPress={()=>onOpen(row.path,row.openPage)} style={{position:'relative',minHeight:DESIGN.rowMin*scale,paddingVertical:DESIGN.rowPadY*scale,paddingHorizontal:4*scale,flexDirection:'row',alignItems:'center'}}>
+      {rows.map(row=><TouchableOpacity key={row.path+':'+row.page} accessibilityRole="button" accessibilityLabel={'Open '+stem(row.path)+(row.exact?' page '+row.page:'')} onPress={()=>onOpen(row.path,row.openPage)} style={{position:'relative',minHeight:DESIGN.rowMin*scale,paddingVertical:DESIGN.rowPadY*scale,paddingHorizontal:4*scale,flexDirection:'row',alignItems:'center'}}>
         <DottedRule scale={scale}/><Image source={category==='opened'&&!/\.note$/i.test(row.path)?approvedIcon('B70'):ICONS[category]} resizeMode="contain" style={{width:24*scale,height:24*scale}}/>
         <View style={{flex:1,minWidth:0,marginHorizontal:DESIGN.iconGap*scale}}><Text style={rowText}>{stem(row.path)}</Text>{row.exact&&<Text style={rowMeta}>Page {row.page}</Text>}</View><Text style={rowMeta}>{timestamp(row.at)}</Text>
       </TouchableOpacity>)}
       {!count&&!(category==='pages'&&(progress||error))&&<Text style={{...rowText,paddingVertical:12*scale}}>{empty}</Text>}
     </ScrollView>}
-    {mode==='list'&&rows.length>0&&<PrettyPagination page={shown} total={total} scale={scale} onChange={setPage}/>}
   </View>;
 }

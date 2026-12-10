@@ -54,3 +54,17 @@ it('opens teaching and scans existing notebooks from the actual management scree
  await act(async()=>scan.props.onPress());expect(historicalSearch).toHaveBeenCalledTimes(1);
  assertNativeText(app.toJSON());
 });
+
+it('accepts two strokes on the dedicated drawing surface and forwards them to save',async()=>{
+ const save=jest.fn(async()=>{}),close=jest.fn();await act(async()=>{app=create(<SymbolTeacher close={close} save={save}/>);});
+ const pad=app.root.findAllByType('View' as any).find(x=>x.props.testID==='symbol-drawing-pad')!;
+ const e=(x:number,y:number)=>({nativeEvent:{locationX:x,locationY:y}});
+ await act(async()=>{pad.props.onResponderGrant(e(20,20));pad.props.onResponderMove(e(100,100));pad.props.onResponderRelease();pad.props.onResponderGrant(e(100,20));pad.props.onResponderMove(e(20,100));pad.props.onResponderRelease();});
+ const button=app.root.findAllByType('TouchableOpacity' as any).find(x=>x.props.accessibilityLabel==='Save')!;expect(button.props.disabled).toBe(false);await act(async()=>button.props.onPress());expect(save).toHaveBeenCalledWith([{points:[{x:20,y:20},{x:100,y:100}]},{points:[{x:100,y:20},{x:20,y:100}]}]);expect(close).toHaveBeenCalled();
+});
+it('forwards explicitly disabled tracking and live recognition on save',async()=>{
+ await act(async()=>{app=create(<SymbolPanel management openFile={()=>{}}/>);});await act(async()=>press('boxed-x').props.onPress());
+ await act(async()=>press('Include in symbol search').props.onPress());await act(async()=>press('Recognize new handwriting').props.onPress());
+ expect(press('Include in symbol search').props.accessibilityState.checked).toBe(false);expect(press('Recognize new handwriting').props.accessibilityState.checked).toBe(false);
+ const save=app.root.findAllByType('TouchableOpacity' as any).find(x=>x.props.accessibilityLabel==='Save')!;await act(async()=>save.props.onPress());expect(runtime.setOptions).toHaveBeenCalledWith('boxed-x',expect.objectContaining({searchable:false,live:false}));
+});

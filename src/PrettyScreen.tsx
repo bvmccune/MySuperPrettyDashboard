@@ -11,7 +11,7 @@ export function PrettyScreenHeader({title,left,right}:{title:string;left?:Header
       {a&&<TouchableOpacity accessibilityRole="button" accessibilityLabel={a.accessibilityLabel??a.label}
         accessibilityState={{disabled:!!a.disabled}} disabled={a.disabled} onPress={a.onPress}
         style={{paddingHorizontal:18,paddingVertical:15,opacity:a.disabled ? 0.5 : 1}}>
-        {a.icon?<Image source={approvedIcon(a.icon)} resizeMode="contain" style={{width:24,height:24,tintColor:'#fff'}}/>:<Text style={{fontFamily:SCREEN_FONT,fontSize:19,fontWeight:'500',color:'#fff'}}>{a.label}</Text>}
+        <Text style={{fontFamily:SCREEN_FONT,fontSize:19,fontWeight:'500',color:'#fff'}}>{a.label}</Text>
       </TouchableOpacity>}
     </View>;
   return <View style={{backgroundColor:'#000',minHeight:56,flexDirection:'row',alignItems:'center',width:'100%'}}>

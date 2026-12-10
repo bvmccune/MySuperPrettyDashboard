@@ -40,7 +40,7 @@ import {PrettyQuickEditor} from './PrettyQuickEditor';
 import {BUILD_LABEL} from './prettyBuild';
 import {SearchScreen} from './supersearch/SearchScreen';
 import {approvedIcon,ApprovedIcon} from './approvedIcons';
-import {SearchMode,SearchModeSelector,loadSearchMode,SymbolSelector} from './supersearch/SearchMode';
+import {SearchMode,SearchModeSelector,loadSearchMode} from './supersearch/SearchMode';
 import {PrettyRecentPages} from './PrettyRecentPages';
 
 const {DashboardNative}=NativeModules;
@@ -142,9 +142,9 @@ function IconTap({icon,label,onPress,size=27,flipHorizontal=false}:{
   </TouchableOpacity>;
 }
 const CIRCLE=48;
-function SectionTitle({icon,label,scale,action,actionLabel,extra,actionAccessibilityLabel,aboveAction,extraAccessibilityLabel,extraAction,secondaryAction,actionId,actionDisabled=false}:{
+function SectionTitle({icon,label,scale,action,actionLabel,extra,actionAccessibilityLabel,aboveAction,extraAccessibilityLabel,extraAction,secondaryAction,actionDisabled=false}:{
   icon:IconName;label:string;scale:number;action?:()=>void;
-  actionLabel?:string;extra?:string;actionAccessibilityLabel?:string;aboveAction?:string;extraAccessibilityLabel?:string;extraAction?:()=>void;secondaryAction?:{label:string;placeholder:ApprovedIcon;onPress:()=>void;disabled?:boolean};actionId?:ApprovedIcon;actionDisabled?:boolean;
+  actionLabel?:string;extra?:string;actionAccessibilityLabel?:string;aboveAction?:string;extraAccessibilityLabel?:string;extraAction?:()=>void;secondaryAction?:{label:string;placeholder:ApprovedIcon;onPress:()=>void;disabled?:boolean};actionDisabled?:boolean;
 }){
   const circle=CIRCLE*scale,fs=DESIGN.heading*scale;
   return <View style={{height:DESIGN.headingHeight*scale,flexDirection:'row',alignItems:'center',minWidth:0}}>
@@ -162,7 +162,7 @@ function SectionTitle({icon,label,scale,action,actionLabel,extra,actionAccessibi
       accessibilityLabel={actionAccessibilityLabel??actionLabel+' '+label} onPress={action}
       hitSlop={{top:8,bottom:8,left:7,right:7}} style={{marginLeft:7*scale,alignItems:'flex-end'}}>
       {!!aboveAction&&<Txt size={(aboveAction.includes('+')?DESIGN.overflow:DESIGN.action)*scale} weight={aboveAction.includes('+')?700:600}>{aboveAction}</Txt>}
-      {actionId?<Glyph name={actionId} size={25*scale}/>:<Txt size={DESIGN.action*scale} weight={500}>{actionLabel}</Txt>}
+      <Txt size={DESIGN.action*scale} weight={500}>{actionLabel}</Txt>
     </TouchableOpacity>}
     {secondaryAction&&<TouchableOpacity accessibilityRole="button" accessibilityLabel={secondaryAction.label} disabled={secondaryAction.disabled} onPress={secondaryAction.onPress} style={{paddingHorizontal:6*scale,paddingVertical:8*scale,opacity:secondaryAction.disabled?0.4:1}}><Glyph name={secondaryAction.placeholder} size={25*scale}/></TouchableOpacity>}
   </View>;
@@ -248,11 +248,12 @@ export function PrettyHome({config,nonce,onSettings}:{
   const [searchMode,setSearchMode]=useState<SearchMode>('all');
   const searchModeChanged=useRef(false);
   useEffect(()=>{let live=true;void loadSearchMode().then(m=>{if(live&&!searchModeChanged.current)setSearchMode(m);});return()=>{live=false;};},[]);
-  const changeSearchMode=(m:SearchMode)=>{searchModeChanged.current=true;setSearchMode(m);setSearchText('');};
+  const changeSearchMode=(m:SearchMode)=>{if(m==='symbols')return;searchModeChanged.current=true;setSearchMode(m);setSearchText('');};
   const [searchText,setSearchText]=useState('');
   const [searchQuery,setSearchQuery]=useState('');
-  const [homeSymbol,setHomeSymbol]=useState('');
-  const openSearch=()=>{setSearchQuery(searchText.trim());setSearchText('');setOverlay('search');};
+  const [searchLaunchMode,setSearchLaunchMode]=useState<SearchMode>('all');
+  const openSearch=()=>{setSearchLaunchMode(searchMode);setSearchQuery(searchText.trim());setSearchText('');setOverlay('search');};
+  const openSymbolSearch=()=>{setSearchLaunchMode('symbols');setSearchQuery('');setSearchText('');setOverlay('search');};
   const nativeSearch=()=>{setSearchText('');setSearchQuery('');setOverlay(null);launchApp(APPS.search);};
   const [quickEditIndex,setQuickEditIndex]=useState<number|null>(null);
   const searchBack=useRef<(()=>void)|null>(null);
@@ -587,15 +588,19 @@ export function PrettyHome({config,nonce,onSettings}:{
         <View style={{flex:1,minWidth:0,flexDirection:'row',alignItems:'center',justifyContent:'flex-end',paddingLeft:4*s}}>
         <View testID="dashboard-search-box" style={{flex:1,minWidth:0,height:43.5*s,borderWidth:1,borderColor:INK,borderRadius:5*s,flexDirection:'row',alignItems:'center'}}>
           <SearchModeSelector compact scale={s} mode={searchMode} onChange={changeSearchMode}/>
-          {searchMode==='symbols'?<SymbolSelector compact value={homeSymbol} onChange={setHomeSymbol}/>:<TextInput accessibilityLabel="Search query" value={searchText} onChangeText={setSearchText} onSubmitEditing={openSearch}
+          <TextInput accessibilityLabel="Search query" value={searchText} onChangeText={setSearchText} onSubmitEditing={openSearch}
             placeholder="Search..." placeholderTextColor="#777777" returnKeyType="search" autoCorrect={false} autoCapitalize="none"
-            style={{flex:1,minWidth:0,color:INK,fontFamily:FONT,fontSize:17*s,paddingHorizontal:7*s,paddingVertical:0}}/>}
+            style={{flex:1,minWidth:0,color:INK,fontFamily:FONT,fontSize:17*s,paddingHorizontal:7*s,paddingVertical:0}}/>
           <TouchableOpacity accessibilityRole="button" accessibilityLabel="Search" onPress={openSearch}
             delayLongPress={LONG_PRESS_MS} onLongPress={nativeSearch}
             style={{width:39*s,height:43.5*s,alignItems:'center',justifyContent:'center'}}>
             <Glyph name="search" size={27*s}/>
           </TouchableOpacity>
         </View>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Symbol search" onPress={openSymbolSearch}
+          style={{width:67*s,height:67*s,alignItems:'center',justifyContent:'center'}}>
+          <Glyph name="A01" size={43.5*s}/>
+        </TouchableOpacity>
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Choose note name, type, template"
           onPress={()=>setOverlay('new-note')}
           style={{width:67*s,height:67*s,alignItems:'center',justifyContent:'center'}}>
@@ -631,7 +636,7 @@ export function PrettyHome({config,nonce,onSettings}:{
           <HomeAgendaList key={selectedDay+':'+width+':'+fontBoost+':'+JSON.stringify(events.map(e=>[e.key,e.summary,e.startMillis,e.endMillis]))}
             day={selectedDay} events={events} scale={s} fontBoost={fontBoost} initialHeight={Math.max(0,topH-53*s)}
             header={hidden=><SectionTitle icon="coffee" label={dayLabel(selectedDay)+' Events'}
-              extra={hidden>0?'+'+hidden:undefined} scale={s} actionLabel="View all" actionId="B49"
+              extra={hidden>0?'+'+hidden:undefined} scale={s} actionLabel="View all"
               actionAccessibilityLabel="View all events" action={()=>{
                 setSelectedEvent(null);setAgendaStart(selectedDay);setAgendaVisit(v=>v+1);setOverlay('agenda');
               }}/>}
@@ -642,7 +647,7 @@ export function PrettyHome({config,nonce,onSettings}:{
         </View>
         <View style={[styles.splitter,{marginHorizontal:7*s,marginVertical:9*s}]}/>
         <View style={[styles.cell,{paddingLeft:4*s}]}>
-          <SectionTitle icon="plants" label="To-do" scale={s} actionLabel="View all" actionId="B37"
+          <SectionTitle icon="plants" label="To-do" scale={s} actionLabel="View all"
             secondaryAction={{label:"Create new task",placeholder:"B50",onPress:()=>void openCreateTask(),disabled:taskBusy}} action={()=>launchApp(APPS.todo)}/>
           {!!mutationError&&overlay!=='task-edit'&&overlay!=='task-create'&&<Txt size={secondary}>{mutationError}</Txt>}
           {!taskFresh&&tasks.length>0&&<Txt size={secondary} muted>{taskLoading?'Saved tasks · updating…':'Saved tasks · refresh required'}</Txt>}
@@ -667,7 +672,7 @@ export function PrettyHome({config,nonce,onSettings}:{
                 extra={count?'+'+count:undefined}
                 extraAccessibilityLabel={count+' additional shortcuts'}
                 extraAction={()=>setOverlay('quick-list')}
-                action={()=>setOverlay('quick-list')} actionLabel="View all" actionId="B31" actionAccessibilityLabel="View all Quick access" actionDisabled={!prefs}
+                action={()=>setOverlay('quick-list')} actionLabel="View all" actionAccessibilityLabel="View all Quick access" actionDisabled={!prefs}
                 secondaryAction={{label:'Edit Quick access',placeholder:'B04',onPress:()=>openQuickEditor(null),disabled:!prefs}}/>;
             }}
             renderRow={(row,i)=><View style={{flexDirection:'row',alignItems:'stretch',minHeight:DESIGN.quickRow*s}}>
@@ -691,7 +696,7 @@ export function PrettyHome({config,nonce,onSettings}:{
           <PrettyFitList key={'merged:'+fitKey+':'+selectedDay} items={mergedNotes}
             keyOf={(item,i)=>item.path+':'+item.createdAt+':'+i}
             header={hidden=>{const visible=mergedNotes.length-hidden;const overflow=notes.length-Math.min(3,notes.length,visible);
-              return <SectionTitle icon="lizard" label="Recent notes" scale={s} actionLabel="View all" actionId="B39"
+              return <SectionTitle icon="lizard" label="Recent notes" scale={s} actionLabel="View all"
                 aboveAction={(selectedDay===dateKey(now)?'Today':dayLabel(selectedDay))+(overflow>0?' +'+overflow:'')}
                 action={()=>setOverlay('recent')}/>;}}
             renderRow={(item,i)=>item.createdAt?rowNote({path:item.path,createdAt:item.createdAt},i):
@@ -705,7 +710,7 @@ export function PrettyHome({config,nonce,onSettings}:{
     <Modal transparent={false} animationType="none" visible={overlay!==null}
       onRequestClose={()=>{if(overlay==='search'&&searchBack.current){searchBack.current();return;}if(overlay==='quick-edit'){quickBack.current?.();return;}if(!taskBusy){if(datePickerOpen){setDatePickerOpen(false);if(overlay==='task-edit'&&directDue){setDirectDue(false);setOverlay(null);}}else setOverlay(overlay==='event'&&returnToAgenda?'agenda':null);}}}>
       <View style={styles.screen}>
-          {overlay==='recent'?<PrettyRecentPages day={selectedDay} onDay={setSelectedDay} onClose={()=>setOverlay(null)} opened={recent.map(path=>({path,mtime:fileInfo[path]?.mtime??0}))} created={notes.map(n=>({path:n.path,createdAt:n.createdAt,mtime:n.mtime??fileInfo[n.path]?.mtime??0}))} recentMode={recentMode} bodySize={body} secondarySize={secondary} scale={s} onRefresh={refreshAll} onOpen={(path,page)=>{setOverlay(null);openFile(path,page);}}/>:overlay==='search'?<SearchScreen onBackHandler={setSearchBackHandler} initialSubmit initialSymbolId={homeSymbol} initialMode={searchMode} onModeChange={changeSearchMode} initialQuery={searchQuery} onClose={()=>setOverlay(null)} onBack={()=>setOverlay(null)} onNativeSearch={nativeSearch}
+          {overlay==='recent'?<PrettyRecentPages day={selectedDay} onDay={setSelectedDay} onClose={()=>setOverlay(null)} opened={recent.map(path=>({path,mtime:fileInfo[path]?.mtime??0}))} created={notes.map(n=>({path:n.path,createdAt:n.createdAt,mtime:n.mtime??fileInfo[n.path]?.mtime??0}))} recentMode={recentMode} bodySize={body} secondarySize={secondary} scale={s} onRefresh={refreshAll} onOpen={(path,page)=>{setOverlay(null);openFile(path,page);}}/>:overlay==='search'?<SearchScreen onBackHandler={setSearchBackHandler} initialSubmit initialMode={searchLaunchMode} onModeChange={changeSearchMode} initialQuery={searchQuery} onClose={()=>setOverlay(null)} onBack={()=>setOverlay(null)} onNativeSearch={nativeSearch}
             openFile={(path,page)=>{setOverlay(null);openFile(path,page);}} openFolder={path=>{setOverlay(null);openFolder(path);}}
             openDocument={path=>{setOverlay(null);openFile(path);}}
             version={BUILD_LABEL} credit="Based on SuperSearch by weedwhitesandwine · MIT license"/>:overlay==='quick-edit'?<PrettyQuickEditor prefs={prefs} initialIndex={quickEditIndex} onBackHandler={setQuickBackHandler} onSaved={next=>{setPrefs(next);setOverlay(quickReturn.current);}} onClose={()=>setOverlay(quickReturn.current)}/>:overlay==='task-link-help'&&linkFailure?<>

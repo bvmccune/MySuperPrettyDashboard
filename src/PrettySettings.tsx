@@ -14,7 +14,7 @@ import {setRoute} from './route';
 import {CalendarResult, currentCalendar, loadCalendarCache, refreshCalendar, configureCalendarSource, isCalendarSourceConfigured, configureCalendarToken, isCalendarTokenConfigured} from './prettyCalendar';
 import {openFile} from './open';
 import {PrettyScreenHeader, SCREEN_BODY} from './PrettyScreen';
-function SettingsSymbols({close}:{close:()=>void}){const {SymbolPanel}=require('./supersearch/SymbolPanel');const {SymbolBoundary}=require('./supersearch/SymbolBoundary');return <SymbolBoundary onClose={close}><SymbolPanel management inlineEditors openFile={openFile}/></SymbolBoundary>;}
+function SettingsSymbols({close}:{close:()=>void}){const {SymbolPanel}=require('./supersearch/SymbolPanel');const {SymbolBoundary}=require('./supersearch/SymbolBoundary');return <SymbolBoundary onClose={close}><SymbolPanel management openFile={openFile}/></SymbolBoundary>;}
 
 const {DashboardNative} = NativeModules;
 const FONT = 'GoogleSansFlex';
@@ -152,6 +152,7 @@ export function PrettySettings(): React.JSX.Element {
     <PrettyScreenHeader title="Settings"/>
     <View style={styles.root}><TextLine>{status||'Loading SmartyNote settings…'}</TextLine></View>
   </View>;
+  if(symbolSettings)return <View style={styles.screen}><PrettyScreenHeader title="Symbol management" left={{label:'Back',onPress:()=>setSymbolSettings(false)}}/><ScrollView contentContainerStyle={{padding:22}} keyboardShouldPersistTaps="handled"><SettingsSymbols close={()=>setSymbolSettings(false)}/></ScrollView></View>;
   return (
     <View style={styles.screen}>
       <PrettyScreenHeader title="Settings"
@@ -159,7 +160,7 @@ export function PrettySettings(): React.JSX.Element {
         right={{label:'Done',onPress:saveAndExit,disabled:busy,accessibilityLabel:'Done · Save and return'}}/>
       <View style={styles.root}>
       <ScrollView style={{flex:1}} keyboardShouldPersistTaps="handled">
-        <Group title="Symbols"><Action onPress={()=>setSymbolSettings(v=>!v)}>{symbolSettings?'Hide symbol management':'Symbol management'}</Action>{symbolSettings?<SettingsSymbols close={()=>setSymbolSettings(false)}/>:<TextLine faint>Teach symbols, manage recognition and task assignments, and scan existing notebooks.</TextLine>}</Group>
+        <Group title="Symbols"><Action onPress={()=>setSymbolSettings(true)}>Symbol management</Action><TextLine faint>Teach symbols, manage recognition and task assignments, and scan existing notebooks.</TextLine></Group>
         <Group title="Display">
           <TextLine faint>Dashboard text size</TextLine>
           <View style={{flexDirection:'row',flexWrap:'wrap',marginVertical:6}}>{(['normal','large','extra'] as const).map(sz=><Action key={sz} small filled={prefs.size===sz} onPress={()=>save({...prefs,size:sz})}>{sz==='normal'?'Standard':sz==='large'?'Large':'Extra large'}</Action>)}</View>
