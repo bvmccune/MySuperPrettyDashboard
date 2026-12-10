@@ -17,10 +17,13 @@ export async function historicalSearch(cancel:()=>boolean,progress:(done:number,
  running=true;
  try{
  const library=await runtime.list(),signature=signatureOf(library);
- await flushCurrentNote(ROOTS);
- const discovery=await discoverSymbolNotes();
+ if(cancel())return {hits:[],failed:0,complete:false};
+ await flushCurrentNote(scope?[scope]:ROOTS);
+ const discovery=await discoverSymbolNotes(scope,cancel);
  const files=discovery.files.filter(f=>safe(f.path)&&(!scope||f.path===scope||f.path.startsWith(scope+'/')));
- const raw=await DashboardNative.loadSymbolIndex().catch(()=>null);
+ // A failed storage read is not evidence of an empty index. Never overwrite
+ // an existing index after a transient read failure.
+ const raw=await DashboardNative.loadSymbolIndex();
  const previous=decode(raw,signature);
  const result=await refresh({files,signature,previous,cancel,progress,stamp:(path:string)=>DashboardNative.symbolFileStamp(path),read:async(f:any,old:any[])=>{
   const revs=await readSymbolPageRevs(f.path);if(!revs)throw Error('Unreadable notebook');
@@ -45,7 +48,7 @@ export async function historicalSearch(cancel:()=>boolean,progress:(done:number,
 export async function cachedSymbolHits():Promise<KeywordHit[]>{
  const library=await runtime.list();
  const signature=signatureOf(library);
- const raw=await DashboardNative.loadSymbolIndex().catch(()=>null);
+ const raw=await DashboardNative.loadSymbolIndex();
  const files=decode(raw,signature);
  const byId=new Map<string,string>(library.filter((s:any)=>s.searchable!==false).map((s:any)=>[s.id,s.keyword]));
  const hits:KeywordHit[]=[];

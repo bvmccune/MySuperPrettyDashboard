@@ -84,7 +84,7 @@ async function collectNotes(roots: string[]): Promise<{files: NoteFile[]; trunca
 /** Recursively collect .note files under the given roots, newest first.
  *  BFS level-by-level with parallel listDir: a serial walk of ~600 dirs was
  *  the dominant scan cost (each listDir is a native round-trip). */
-async function walkNotes(roots: string[]): Promise<{files: NoteFile[]; truncated: boolean}> {
+async function walkNotes(roots: string[],cancel:()=>boolean=()=>false): Promise<{files: NoteFile[]; truncated: boolean}> {
   const out: NoteFile[] = [];
   // No folder selected → scan the whole device (bounded by the caps below).
   const start = [...(roots ?? [])].filter(Boolean);
@@ -95,7 +95,7 @@ async function walkNotes(roots: string[]): Promise<{files: NoteFile[]; truncated
   let levels = 0;
 
   while (frontier.length) {
-    if (out.length >= MAX_FILES || seen.size >= MAX_DIRS) {
+    if (cancel() || out.length >= MAX_FILES || seen.size >= MAX_DIRS) {
       truncated = true;
       break;
     }
@@ -105,19 +105,23 @@ async function walkNotes(roots: string[]): Promise<{files: NoteFile[]; truncated
       if (seen.has(d)) continue;
       seen.add(d);
       batch.push(d);
-      if (seen.size >= MAX_DIRS) break;
+      if (seen.size >= MAX_DIRS) {if(frontier.some(p=>!seen.has(p)))truncated=true;break;}
     }
     const next: string[] = [];
     for (let i = 0; i < batch.length; i += LIST_CONCURRENCY) {
+      if(cancel()){truncated=true;break;}
       const slice = batch.slice(i, i + LIST_CONCURRENCY);
       const lists = await Promise.all(
-        slice.map(d => DashboardNative.listDir(d).then((x: DirEntry[]) => x ?? []).catch(() => [] as DirEntry[])),
+        slice.map(async d=>{try{const rows=await DashboardNative.listDir(d);if(!Array.isArray(rows))throw Error('Unreadable directory');return rows as DirEntry[];}catch{truncated=true;return [] as DirEntry[];}}),
       );
-      for (const entries of lists) {
-        for (const e of entries) {
+      for (let j=0;j<lists.length;j++) {
+        const parent=slice[j];
+        for (const e of lists[j]) {
+          if(typeof e.path!=='string'||!e.path.startsWith(parent+'/')||e.path.slice(parent.length+1).includes('/')||e.path.split('/').some(p=>p==='.'||p==='..')){truncated=true;continue;}
           if (e.isDir) {
             if (!SKIP_DIR.test(e.name)) next.push(e.path);
           } else if (/\.note$/i.test(e.name)) {
+            if(out.length>=MAX_FILES){truncated=true;continue;}
             out.push({path: e.path, mtime: e.mtime});
           }
         }
@@ -636,7 +640,7 @@ export async function recentModifiedFiles(limit: number): Promise<string[]> {
     if (seenPath.has(out[i].path)) out.splice(i, 1);
     else seenPath.add(out[i++].path);
   }
-  recentLog('top: ' + out.slice(0, 5).map(f => `${basename(f.path)} ${Math.round((now - f.mtime) / 60000)}min`).join(' | '));
+  recentLog('Recent candidates: '+out.length);
   const files = out.map(f => f.path);
   recentCache = {at: now, files};
   return files.slice(0, limit);
@@ -732,4 +736,17 @@ export function parentFolder(path: string): string {
   return dir.substring(dir.lastIndexOf('/') + 1) || dir;
 }
 
-export function discoverSymbolNotes(){return walkNotes(['/storage/emulated/0/Note','/storage/emulated/0/Document']);}
+export async function discoverSymbolNotes(scope?:string,cancel:()=>boolean=()=>false):Promise<{files:NoteFile[];truncated:boolean}>{
+ const roots=['/storage/emulated/0/Note','/storage/emulated/0/Document'];
+ if(!scope)return walkNotes(roots,cancel);
+ if(!roots.some(r=>scope===r||scope.startsWith(r+'/'))||scope.split('/').some(p=>p.startsWith('.')))throw Error('Unsupported scan scope');
+ if(cancel())return {files:[],truncated:true};
+ if(/\.note$/i.test(scope)){
+  const parent=scope.slice(0,scope.lastIndexOf('/'));
+  const rows=await DashboardNative.listDir(parent);
+  if(!Array.isArray(rows)||cancel())return {files:[],truncated:true};
+  const file=(rows as DirEntry[]).find(e=>e.path===scope&&!e.isDir);
+  return {files:file?[{path:file.path,mtime:file.mtime}]:[],truncated:!file};
+ }
+ return walkNotes([scope],cancel);
+}

@@ -120,7 +120,7 @@ jobs:
       - name: Test symbol integration helpers and task automation
         run: |
           node --test tests/symbol-integration.node.cjs
-          npm test -- --runInBand src/symbols/task-automation.test.js src/symbols/highlight-region.test.js src/supersearch/symbolResults.test.js src/supersearch/SymbolPanel.test.tsx src/symbols/task-preview.test.ts src/symbols/task-pipeline.test.ts
+          npm test -- --runInBand src/symbols/task-automation.test.js src/symbols/highlight-region.test.js src/supersearch/symbolResults.test.js src/supersearch/SymbolPanel.test.tsx src/symbols/task-preview.test.ts src/symbols/task-pipeline.test.ts src/symbols/digital-convert.test.ts src/symbols/historical-search.test.ts
 
       - name: Test native Calendar selection and session cleanup
         run: bash scripts/test-calendar-navigation.sh

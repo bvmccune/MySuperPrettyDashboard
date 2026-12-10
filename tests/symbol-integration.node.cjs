@@ -278,3 +278,11 @@ test('partial historical scans preserve successful work and untouched entries wi
  assert.deepEqual(mergeFiles(previous,fresh,{complete:true}),fresh);
  assert.deepEqual(mergeFiles(previous,{}, {scope:'/Note/Sub',complete:true}),{'/Note/A.note':{stamp:'1'},'/Note/B.note':{stamp:'2'}});
 });
+
+test('digital conversion verification preserves the relative order of untouched handwriting',()=>{
+ const {exactUnchanged}=require('../src/symbols/conversion-guard');
+ const s=(elementIndex,y)=>({elementIndex,layer:0,penType:10,color:0,thickness:200,points:[{x:10,y},{x:70,y}],raw:[{x:10,y},{x:70,y}]});
+ const a=s(1,10),b=s(2,20),c=s(3,30),d=s(4,40);
+ assert.equal(exactUnchanged([a,b,c],[b,c,d],[1],[d.points]),true);
+ assert.equal(exactUnchanged([a,b,c],[{...c,elementIndex:2},{...b,elementIndex:3},d],[1],[d.points]),false);
+});

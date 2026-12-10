@@ -18,8 +18,9 @@ function matchingPaths(a,b,tolerance=2.5){
 }
 function strokeSignature(s){return JSON.stringify([s.layer,s.penType,s.color,s.thickness,s.raw,s.pressure,s.flags,s.angles,s.contours,s.recogn,s.erase,s.markerDirection,s.userData]);}
 function exactUnchanged(before,after,removed,inserted){
- const excluded=new Set(removed),expected=before.filter(s=>!excluded.has(s.elementIndex)).map(strokeSignature).sort();
+ const ordered=rows=>rows.slice().sort((a,b)=>a.elementIndex-b.elementIndex);
+ const excluded=new Set(removed),expected=ordered(before.filter(s=>!excluded.has(s.elementIndex))).map(strokeSignature);
  const remaining=after.slice();for(const path of inserted){const found=remaining.map((s,i)=>s.penType===10&&s.color===0&&samePath(s.points,path)?i:-1).filter(i=>i>=0);if(found.length!==1)return false;remaining.splice(found[0],1);}
- const actual=remaining.map(strokeSignature).sort();return expected.length===actual.length&&expected.every((s,i)=>s===actual[i]);
+ const actual=ordered(remaining).map(strokeSignature);return expected.length===actual.length&&expected.every((s,i)=>s===actual[i]);
 }
 module.exports={samePath,matchingPaths,strokeSignature,exactUnchanged,resample};
