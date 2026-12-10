@@ -1,5 +1,5 @@
 /** Recent notes: three distinct sources and native Pages-style gallery. */
-import React,{useEffect,useMemo,useState} from 'react';
+import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {Image,ScrollView,Text,TouchableOpacity,View,useWindowDimensions} from 'react-native';
 import {PluginManager} from 'sn-plugin-lib';
 import {PrettyScreenHeader,PrettyDateNav,PrettyNavArrow} from './PrettyScreen';
@@ -23,9 +23,10 @@ export function PrettyRecentPages({day,onDay,onClose,onOpen,opened,created,recen
   const [progress,setProgress]=useState('');
   const [error,setError]=useState('');
   const [visit,setVisit]=useState(0);
+  const lastMetadataRead=useRef(0);
   const rowText={fontFamily:dashboardFont(500),fontSize:bodySize,color:'#000',includeFontPadding:false} as const;
   const rowMeta={fontFamily:dashboardFont(500),fontSize:secondarySize,color:'#000',includeFontPadding:false} as const;
-  useEffect(()=>{if(category!=='pages')return;let live=true;setError('');setProgress('Reading notebook pages…');(async()=>{
+  useEffect(()=>{if(category!=='pages'||(index&&Date.now()-lastMetadataRead.current<60000))return;let live=true;setError('');setProgress('Reading notebook pages…');(async()=>{
     try{
       requireSearchBridge();
       const perm='plugin.permission.FILE:READ';
@@ -35,11 +36,11 @@ export function PrettyRecentPages({day,onDay,onClose,onOpen,opened,created,recen
         if(grant!==1&&grant!==2)throw new Error('Permission denied');
       }
       if(!live)return;
-      const old=await loadIndex();if(!live)return;setIndex(old);
+      const old=await loadIndex(true);if(!live)return;setIndex(old);
       const settings=await loadSettings();
       // A recent-notes visit must not start PDF handwriting recognition.
-      const result=await updateIndex(old,{...settings,pdfInk:false},{isCancelled:()=>!live,onReady:i=>{if(live)setIndex(i);},onProgress:(what,done,total)=>{if(live)setProgress(total?what+' '+done+'/'+total:'');}});
-      if(live){setIndex(result);setProgress('');}
+      const result=await updateIndex(old,{...settings,pdfInk:false},{metadataOnly:true,isCancelled:()=>!live,onReady:i=>{if(live)setIndex(i);},onProgress:(what,done,total)=>{if(live)setProgress(total?what+' '+done+'/'+total:'');}});
+      if(live){lastMetadataRead.current=Date.now();setIndex(result);setProgress('');}
     }catch(e:any){if(live){setError(e?.message==='Search engine unavailable in this build.'?e.message:'Could not index notebook activity. Refresh to retry.');setProgress('');}}
   })();return()=>{live=false;};},[visit,category]);
 

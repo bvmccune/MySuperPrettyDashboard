@@ -37,7 +37,7 @@ import {
   isNote,
   KIND_FILTER,
   ListHit,
-  loadIndex,
+  loadModeIndex,
   loadSettings,
   NameHit,
   openHow,
@@ -492,8 +492,10 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
     }
     running.current = true;
     try {
-      const base = indexRef.current ?? (await loadIndex());
-      if (!indexRef.current) setIndex(base);
+      const base = await loadModeIndex(currentMode,activeRef.current?.q??'');
+      if(!alive.current||gen!==generation.current)throw Error('Search mode changed');
+      // A metadata-only result must never be displayed as a full-text index.
+      if(!indexRef.current)setIndex(base);
       const open = await currentFile();
       if (currentMode!=='files' && firstRun.current && props.saveOpenNote && open && isNote(open)) await Promise.resolve(PluginNoteAPI.saveCurrentNote()).catch(() => {});
       if(currentMode!=='files')firstRun.current = false;
@@ -545,7 +547,7 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
         setAllowed(false);
         return;
       }
-      if(alive.current){const cached=await loadIndex();if(!alive.current)return;setIndex(cached);setGranted(true);}
+      if(alive.current){const gen=generation.current;const cached=await loadModeIndex(modeRef.current,activeRef.current?.q??'');if(!alive.current)return;if(gen===generation.current)setIndex(cached);setGranted(true);}
     })().catch(()=>{if(alive.current)setError('Search initialization failed. Close Search and try again.');});
     return ()=>{alive.current=false;inkAnswer.current?.(false);inkAnswer.current=null;};
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -555,13 +557,17 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
   const chooseSymbol=(id:string)=>{symbolGeneration.current++;setSymbolId(id);setSymbolMenu(false);setSymbolHits([]);setSymbolSearched(false);setSymbolBusy(false);setResultPage(0);};
   async function runSymbolSearch(){const def=symbolDefs.find(d=>d.id===symbolId);if(!def||symbolBusy)return;const gen=++symbolGeneration.current;setSymbolBusy(true);setSymbolSearched(true);setError('');setSymbolHits([]);setResultPage(0);try{const cached=await cachedSymbolHits();let hits=cached;if(def.registerKeyword!==false){const native=await scanKeywords(['/storage/emulated/0/Note','/storage/emulated/0/Document'],false);hits=[...hits,...native.hits];}if(alive.current&&gen===symbolGeneration.current){const unique=new Map<string,KeywordHit>();for(const hit of hits)if(sameKeyword(hit.keyword,def.keyword))unique.set(JSON.stringify([hit.file,hit.page]),hit);setSymbolHits([...unique.values()].sort((a,b)=>b.mtime-a.mtime||a.file.localeCompare(b.file)||a.page-b.page));}}catch{if(alive.current&&gen===symbolGeneration.current)setError('Symbol search could not be completed.');}finally{if(alive.current&&gen===symbolGeneration.current)setSymbolBusy(false);}}
   useEffect(()=>{if(granted&&mode==='symbols'&&initialSymbolSearch.current&&symbolDefs.some(d=>d.id===symbolId)){initialSymbolSearch.current=false;void runSymbolSearch();}},[granted,mode,symbolDefs,symbolId]);
-  const changeMode=(m:SearchMode)=>{symbolGeneration.current++;setSymbolBusy(false);setSymbolSearched(false);setSymbolHits([]);generation.current++;modeRef.current=m;setMode(m);rememberSearchMode(m);props.onModeChange?.(m);setActive(null);setQuery('');setError('');setResultPage(0);setHeads([]);setFilter('all');setStarred(false);setWhen({kind:'all'});setScope(null);setSymbolMenu(false);if(m==='dates'){dateReturn.current='search';setPage('dates');}};
+  const changeMode=(m:SearchMode)=>{symbolGeneration.current++;setSymbolBusy(false);setSymbolSearched(false);setSymbolHits([]);generation.current++;modeRef.current=m;setMode(m);rememberSearchMode(m);props.onModeChange?.(m);setActive(null);setQuery('');setError('');setResultPage(0);indexRef.current=null;setIndexState(null);setHeads([]);setFilter('all');setStarred(false);setWhen({kind:'all'});setScope(null);setSymbolMenu(false);if(m==='dates'){dateReturn.current='search';setPage('dates');}};
   // The results follow the index (it grows while reading) and the options, without losing the chosen chip.
   const res = useMemo(
     () => (index && active && mode!=='symbols' ? search(index, active.q, {mode,when: active.when, settings, headings: heads, scope: active.scope, starred: active.starred}) : null),
     [index, active, mode, settings.fuzzy, settings.added, settings.sort, settings.monthFirst, heads], // eslint-disable-line react-hooks/exhaustive-deps
   );
-  const busy = useMemo(() => (page==='dates'&&index ? busyDays(index) : new Set<DayKey>()), [page,index, settings.monthFirst]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A date picker can open before an active search has populated the index.
+  // Reuse the last metadata snapshot for activity dots, without OCR.
+  const [dateIndex,setDateIndex]=useState<Index|null>(null);
+  useEffect(()=>{if(page!=='dates')return;let live=true;void loadModeIndex('stars').then(i=>{if(live)setDateIndex(i);}).catch(()=>{});return()=>{live=false;};},[page]);
+  const busy = useMemo(() => (page==='dates'&&(dateIndex||index) ? busyDays(dateIndex&&dateIndex.files.length?dateIndex:index??dateIndex!) : new Set<DayKey>()), [page,index,dateIndex, settings.monthFirst]); // eslint-disable-line react-hooks/exhaustive-deps
   const stats = useMemo(() => (index ? {...indexStats(index), ink: inkCounts(index)} : null), [index]);
 
   const go = (q: string, w: When = when, sc: string | null = scope, star: boolean = starred) => {

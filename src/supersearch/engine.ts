@@ -172,9 +172,14 @@ export function saveSettings(s: Settings): Promise<unknown> {
 }
 
 const EMPTY = (): Index => ({v: VERSION, files: [], filesSig: 0, notes: {}, marks: {}});
-export async function loadIndex(): Promise<Index> {
-  const i = await readJson<Index>('index.json');
+export async function loadIndex(metadataOnly=false): Promise<Index> {
+  const i = await readJson<Index>(metadataOnly?'metadata-index.json':'index.json');
   return i && i.v === VERSION && i.notes && i.marks && Array.isArray(i.files) ? i : EMPTY();
+}
+/** Names and symbols do not need the persisted handwriting index. */
+export function loadModeIndex(mode:string,query=''):Promise<Index>{
+  if(mode==='files'||mode==='symbols')return Promise.resolve(EMPTY());
+  return loadIndex(mode==='keywords'||mode==='headings'||(mode==='stars'&&!query.trim()));
 }
 
 /** PDF pages with writing, and how many of them still wait to have their handwriting read. */
@@ -211,7 +216,7 @@ let refreshQueue: Promise<unknown> = Promise.resolve();
 export function updateIndex(index: Index, s: Settings, o: UpdateOptions): Promise<Index> {
   const next = refreshQueue.catch(()=>{}).then(async()=>{
     if(o.isCancelled?.())return index;
-    const cached=o.metadataOnly?await readJson<Index>('metadata-index.json'):await loadIndex();
+    const cached=o.namesOnly?EMPTY():await loadIndex(o.metadataOnly===true);
     return updateIndexInternal(cached&&cached.v===VERSION&&cached.notes&&cached.marks&&Array.isArray(cached.files)?cached:EMPTY(),s,o);
   });
   refreshQueue=next;
