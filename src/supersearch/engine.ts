@@ -780,7 +780,8 @@ export function search(index: Index, query: string, o: SearchOptions): Results {
     match: m,
     dayWords: r && r.from === r.to ? dayWords(r.from) : [],
   };
-  if (!words && !r && !starred) return res;
+  const scopeOnly = !words && !r && !starred && !!o.scope && (mode==='all'||mode==='files');
+  if (!words && !r && !starred && !scopeOnly) return res;
   const inScope = (p: string) => !o.scope || p.startsWith(o.scope + '/');
   const wanted = fold(split.rest).replace(/[\s_.-]+/g, ' ').trim();
 
@@ -809,6 +810,7 @@ export function search(index: Index, query: string, o: SearchOptions): Results {
     s.sort === 'newest' ? (a: NameHit, b: NameHit) => b.mtime - a.mtime : (a: NameHit, b: NameHit) => a.rank - b.rank || KORDER[a.kind] - KORDER[b.kind] || a.name.localeCompare(b.name);
   res.folders.sort(byName);
   res.files.sort(byName);
+  if(scopeOnly)return res;
 
   // ---- notebook pages
   for (const [path, rec] of mode==='files'||mode==='headings'?[]:Object.entries(index.notes)) {
@@ -826,13 +828,14 @@ export function search(index: Index, query: string, o: SearchOptions): Results {
       if (r) {
         const chips = reasonChips(pg, c, r, s);
         if (!chips.length) {
-          if (c.mentions.some(k => inR(k, r))) {
-            ment.pages.push({p: pg.p, chips: starChip(pg, dateChips(pg, c)), body, close: got === 1, at});
+          const mentioned=c.mentions.filter(k=>inR(k,r));
+          if (mentioned.length) {
+            ment.pages.push({p: pg.p, chips: starChip(pg, [...mentioned.map(k=>({t:`Date mentioned ${dm(dateOf(k))}`})),...dateChips(pg,c)]), body, close: got === 1, at});
             ment.recent = Math.max(ment.recent, at);
           }
           continue;
         }
-        hit.pages.push({p: pg.p, chips: starChip(pg, chips), body, close: got === 1, at});
+        hit.pages.push({p: pg.p, chips: starChip(pg, [...chips,...c.mentions.filter(k=>k!==c.heading&&inR(k,r)).map(k=>({t:`Date mentioned ${dm(dateOf(k))}`}))]), body, close: got === 1, at});
         hit.rank = Math.min(hit.rank, rankOf(chips) + (got === 1 ? 4 : 0));
       } else {
         hit.pages.push({p: pg.p, chips: starChip(pg, dateChips(pg, c)), body, close: got === 1, at});
@@ -872,9 +875,11 @@ export function search(index: Index, query: string, o: SearchOptions): Results {
       const body=mode==='handwriting'?(pg.text??''):mode==='typed'?pg.boxes:c.body;
       const got = m ? m.test(mode==='handwriting'||mode==='typed'?prep(body):c) : 2;
       if (!got) continue;
-      if (r && !(c.added && inR(keyOf(c.added), r))) continue;
+      const written=!!c.added&&(!r||inR(keyOf(c.added),r));
+      const mentioned=r?c.mentions.filter(k=>inR(k,r)):[];
+      if(r&&!written&&!mentioned.length)continue;
       const at=c.added?.getTime()||rec.mtime;
-      hit.pages.push({p: pg.p, chips: starChip(pg, c.added ? [{t: `Writing started ${when(c.added, r)}`}] : []), body, close: got === 1, at});
+      hit.pages.push({p: pg.p, chips: starChip(pg, [...(written?[{t:`Writing started ${when(c.added!,r)}`}]:[]),...mentioned.map(k=>({t:`Date mentioned ${dm(dateOf(k))}`}))]), body, close: got === 1, at});
       hit.rank = Math.min(hit.rank, got === 2 ? 0 : 1);
     }
     if (pageMode && !m && !starred && r && !hit.pages.length && inR(keyOf(new Date(rec.mtime)), r)) hit.note = `Writing last changed ${when(new Date(rec.mtime), r)}`;

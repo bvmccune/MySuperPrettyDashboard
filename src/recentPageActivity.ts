@@ -36,7 +36,7 @@ export function newPagesOnDay(index:Index|null,day:string):ActivityPage[]{
 export type RecentCategory='opened'|'notes'|'pages';
 export type RecentFile={path:string;mtime:number};
 export type RecentCreated=RecentFile&{createdAt:number};
-export type RecentItem={path:string;page:number;openPage:number;mtime:number;at:number;exact:boolean};
+export type RecentItem={path:string;page:number;openPage:number;mtime:number;at:number;exact:boolean;reason?:string};
 export function recentItems(category:RecentCategory,opened:RecentFile[],created:RecentCreated[],pages:ActivityPage[]):RecentItem[]{
   if(category==='pages')return pages.map(p=>({path:p.path,page:p.page,openPage:p.page,mtime:p.mtime,at:p.at,exact:true}));
   if(category==='notes')return created.map(n=>({path:n.path,page:1,openPage:0,mtime:n.mtime,at:n.createdAt,exact:false}));

@@ -21,6 +21,7 @@ export function Tile({row,onOpen,width,previewWidth,scale,visit}:{row:RecentItem
     </View>
     {row.exact&&<Text style={{...meta,fontSize:16*scale,marginTop:6*scale}}>Page {row.page}</Text>}
     <Text numberOfLines={1} style={{...meta,marginTop:row.exact?0:6*scale,maxWidth:width-8*scale}}>{stem(row.path)}</Text>
+    {row.reason&&<Text numberOfLines={2} style={{...meta,fontSize:14*scale,maxWidth:width-8*scale}}>{row.reason}</Text>}
   </TouchableOpacity>;
 }
 
@@ -30,7 +31,7 @@ export function PageGallery({rows,onOpen,scale,visit=0}:{rows:RecentItem[];onOpe
  const gutter=15*scale,cellWidth=(width-2*gutter)/3;
  const [gridHeight,setGridHeight]=useState(Math.max(200,height-250*scale));
  const exact=rows.some(row=>row.exact);
- const previewWidth=Math.max(36,Math.min(cellWidth*.64,(gridHeight/3-(exact?48:30)*scale)*.75));
+ const previewWidth=Math.max(36,Math.min(cellWidth*.64,(gridHeight/3-((exact?48:30)+(rows.some(row=>row.reason)?34:0))*scale)*.75));
  return <View onLayout={e=>setGridHeight(e.nativeEvent.layout.height)} style={{flex:1,paddingHorizontal:gutter,paddingTop:8*scale}}>
  <ScrollView contentContainerStyle={{flexDirection:'row',flexWrap:'wrap',alignContent:'flex-start'}}>
  {rows.map(row=><Tile key={row.path+':'+row.page+':'+row.openPage+':'+row.mtime} row={row} width={cellWidth} previewWidth={previewWidth} scale={scale} visit={visit} onOpen={()=>onOpen(row)}/>)}
