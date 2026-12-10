@@ -62,11 +62,12 @@ function initialize(sdk,native){
  }
  return engine;
 }
-function loadLibrary(){return store.init().then(enabled=>{if(enabled){startMotion(activeSdk);engine.start();engine.enable(true);}return true;}).catch(()=>false);}
+function deactivate(){invalidate();engine?.enable(false);stopMotion();}
+async function loadLibrary(){try{const enabled=await store.init();if(enabled){await engine.start();startMotion(activeSdk);engine.enable(true);}else deactivate();return true;}catch{deactivate();keywordStatus='Symbol library or pen listener unavailable. Reload Symbol management.';return false;}}
 let retry=null;
-async function requireReady(){if(!store)throw Error('Private symbol storage unavailable');if(await ready)return;if(!retry){retry=loadLibrary().finally(()=>{retry=null;});ready=retry;}if(!await ready)throw Error('Private symbol storage unavailable');}
-function change(fn){invalidate();const run=tail.then(async()=>{await requireReady();invalidate();return fn();});tail=run.catch(()=>{});return run;}
-function setEnabled(v){return change(async()=>{if(!v){engine.enable(false);stopMotion();}await store.setEnabled(v);if(v){startMotion(activeSdk);engine.start();engine.enable(true);}});}
+async function requireReady(){if(!store)throw Error('Private symbol storage unavailable');if(await ready&&store.isReady())return;if(!retry){retry=loadLibrary().finally(()=>{retry=null;});ready=retry;}if(!await ready)throw Error('Private symbol storage unavailable');}
+function change(fn){invalidate();const run=tail.then(async()=>{await requireReady();invalidate();try{return await fn();}catch(error){if(!store.isReady()){deactivate();ready=Promise.resolve(false);keywordStatus='Symbol settings could not be verified. Reload Symbol management.';}throw error;}});tail=run.catch(()=>{});return run;}
+function setEnabled(v){return change(async()=>{if(!v)deactivate();await store.setEnabled(v);if(v){try{await engine.start();startMotion(activeSdk);engine.enable(true);keywordStatus='';}catch(error){deactivate();ready=Promise.resolve(false);keywordStatus='Pen listener could not be registered. Reload Symbol management.';throw error;}}});}
 async function list(){await requireReady();return store.list();}
 function add(strokes){return change(()=>store.add(strokes));}
 function retrain(id,strokes){return change(()=>store.retrain(id,strokes));}

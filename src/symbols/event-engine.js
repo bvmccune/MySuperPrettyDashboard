@@ -11,7 +11,7 @@ function createEngine(sdk,recognize=scan,resolveLabel=id=>require('./keyword-pro
  let enabled=false,pending=0,tail=Promise.resolve(),buffer=[],place='',last=0,epoch=0;
  const MAX_PENDING=8,MAX_AGE=5000;
  const stats={events:0,dropped:0,matches:0,writes:0,errors:0,lastMs:0,message:'Disabled'};
- let started=false;
+ let started=false,starting=null;
  async function location(){const path=unwrap(await comm.getCurrentFilePath());const page=unwrap(await comm.getCurrentPageNum());return {path,page,key:path+'#'+page};}
  async function release(els){for(const e of els)if(e?.uuid)try{await comm.recycleElement(e.uuid)}catch(_){}}
  function handle(msg){
@@ -60,6 +60,6 @@ function createEngine(sdk,recognize=scan,resolveLabel=id=>require('./keyword-pro
  }
  }catch(e){onReset();stats.errors++;stats.message='Recognition or keyword operation failed';buffer=[];}finally{stats.lastMs=Date.now()-start;try{await release(els);}finally{pending--;}}
  }
- return {handle,enable(v){enabled=!!v;epoch++;buffer=[];onReset();stats.message=enabled?'Automatic mode enabled':'Disabled';},snapshot(){return {...stats,enabled,busy:pending>0,pending}},start(){if(started)return;started=true;pm.registerEventListener('event_pen_up',1,{onMsg:msg=>{handle(msg).catch(()=>{});}});}};
+ return {handle,enable(v){enabled=!!v;epoch++;buffer=[];onReset();stats.message=enabled?'Automatic mode enabled':'Disabled';},snapshot(){return {...stats,enabled,busy:pending>0,pending}},start(){if(started)return Promise.resolve();if(starting)return starting;starting=Promise.resolve().then(()=>pm.registerEventListener('event_pen_up',1,{onMsg:msg=>{handle(msg).catch(()=>{});}})).then(result=>{if(result===false||result?.success===false)throw Error('Pen listener registration refused');started=true;}).finally(()=>{starting=null;});return starting;}};
 }
 module.exports={createEngine,pagePoints};

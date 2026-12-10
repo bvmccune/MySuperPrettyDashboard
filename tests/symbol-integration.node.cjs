@@ -251,3 +251,21 @@ test('search previews collapse duplicate exact destinations but retain folder an
  assert.deepEqual(resultOrder(rows,'newest').map(r=>r.key),['e','d','c','a','b']);
  assert.deepEqual(resultOrder(rows,'best'),rows);assert.equal(rows[0].key,'a');
 });
+
+test('uncertain library writes fail closed and cannot overwrite a persisted update with stale state',async()=>{
+ let disk=null,failReadback=false,reads=0,writes=0;
+ const store=createStore({read:async()=>{reads++;if(failReadback){failReadback=false;throw Error('Interrupted');}return disk;},write:async v=>{writes++;disk=v;if(writes===1)failReadback=true;}});
+ await store.init();
+ await assert.rejects(store.setRoute('boxed-x','fixture-list'),/not saved/);
+ assert.equal(store.isReady(),false);assert.deepEqual(store.routes(),{});assert.deepEqual(store.list(),[]);
+ await assert.rejects(store.setRoute('boxed-check','other-list'),/unavailable/);assert.equal(writes,1);
+ await store.init();assert.equal(store.routes()['boxed-x'],'fixture-list');
+ await store.setRoute('boxed-check','other-list');assert.deepEqual(store.routes(),{'boxed-x':'fixture-list','boxed-check':'other-list'});
+});
+test('failed native pen-listener registration remains retryable',async()=>{
+ const {createEngine}=require('../src/symbols/event-engine');let attempts=0;
+ const sdk={PluginManager:{registerEventListener:async()=>{if(++attempts===1)throw Error('Unavailable');return true;}},PluginCommAPI:{},PluginFileAPI:{}};
+ const engine=createEngine(sdk);
+ await assert.rejects(engine.start(),/Unavailable/);
+ await engine.start();await engine.start();assert.equal(attempts,2);
+});
