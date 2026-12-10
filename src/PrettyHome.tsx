@@ -61,7 +61,7 @@ const IMAGES:Record<IconName,ImageSourcePropType>={
   'file':approvedIcon('B70'),
   'files':approvedIcon('B02'),
   'calendar':approvedIcon('B13'),
-  'recent':approvedIcon('B07'),
+  'recent':approvedIcon('B15'),
   'search':approvedIcon('B16'),
   'stars':approvedIcon('B05'),
   'stars-filled':approvedIcon('B69'),

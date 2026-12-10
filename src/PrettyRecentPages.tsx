@@ -13,7 +13,7 @@ import {PageGallery} from './PrettyPageGallery';
 import {PrettyPagination} from './PrettyScreen';
 type ViewMode='list'|'grid';
 type Category=RecentCategory;
-const ICONS={opened:approvedIcon('B15'),notes:approvedIcon('B07'),pages:approvedIcon('B26')};
+const ICONS={opened:approvedIcon('B15'),notes:approvedIcon('B15'),pages:approvedIcon('B26')};
 export function PrettyRecentPages({day,onDay,onClose,onOpen,opened,created,recentMode,bodySize,secondarySize,scale,onRefresh}:{day:string;onDay:(day:string)=>void;onClose:()=>void;onOpen:(path:string,page:number)=>void;opened:RecentFile[];created:RecentCreated[];recentMode:'opened'|'modified';bodySize:number;secondarySize:number;scale:number;onRefresh:()=>void}){
   const {width,height}=useWindowDimensions();
   const [index,setIndex]=useState<Index|null>(null);

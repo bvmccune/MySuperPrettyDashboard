@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "status": "approved-stable-id-build-migration",
-  "approved_count": 84,
+  "approved_count": 88,
   "usage_registry": "docs/ICON_REGISTRY.md",
   "icons": [
     {
@@ -66,7 +66,7 @@
     },
     {
       "id": "B07",
-      "file": "recent.svg",
+      "file": "planned.svg",
       "git_blob_sha": "674e793cccb34cb9198f1810f4ffef9dcfba2095"
     },
     {
@@ -423,6 +423,26 @@
       "id": "B78",
       "file": "manual-entry.svg",
       "git_blob_sha": "c403bbcddb4a9692ec40378c8983dafcf5aa46ec"
+    },
+    {
+      "id": "B79",
+      "file": "task-inbox.svg",
+      "git_blob_sha": "3b9a2421daa36703c7b3e7c7fd326f8fdc51b95a"
+    },
+    {
+      "id": "B80",
+      "file": "task-list.svg",
+      "git_blob_sha": "d74656977c37a913f3fb29f768c00cd0c9305201"
+    },
+    {
+      "id": "B81",
+      "file": "info.svg",
+      "git_blob_sha": "8002d7f848a2114c6c6d381f1ee0ce74341e73fc"
+    },
+    {
+      "id": "B82",
+      "file": "all-tasks.svg",
+      "git_blob_sha": "b202af1b665236bd97f23d20e195f6fbb5b5a87f"
     }
   ]
 }
