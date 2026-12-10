@@ -2,7 +2,7 @@ jest.mock('react-native',()=>({NativeModules:{DashboardNative:{readTextFile:jest
 jest.mock('./scanner',()=>({recentModifiedFiles:jest.fn()}));
 import {NativeModules} from 'react-native';
 import {recentModifiedFiles} from './scanner';
-import {readRecentDetailed,invalidateRecentCache} from './recent';
+import {readRecentDetailed,invalidateRecentCache,currentRecentSnapshot} from './recent';
 const read=NativeModules.DashboardNative.readTextFile as jest.Mock;
 const modified=recentModifiedFiles as jest.Mock;
 it('coalesces concurrent recent reads, reuses a warm snapshot, and preserves it when both native sources fail',async()=>{
@@ -12,7 +12,7 @@ it('coalesces concurrent recent reads, reuses a warm snapshot, and preserves it 
   expect(a).toBe(b);
   expect(await a).toEqual({paths:[fixture],mode:'opened'});
   expect(await readRecentDetailed()).toEqual({paths:[fixture],mode:'opened'});
-  expect(read).toHaveBeenCalledTimes(1);
+  expect(read).toHaveBeenCalledTimes(1);expect(currentRecentSnapshot()).toEqual({paths:[fixture],mode:'opened'});
   invalidateRecentCache();
   read.mockRejectedValue(Error('Unavailable'));modified.mockRejectedValue(Error('Unavailable'));
   expect(await readRecentDetailed()).toEqual({paths:[fixture],mode:'opened'});

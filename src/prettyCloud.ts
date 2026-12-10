@@ -85,7 +85,7 @@ export async function startSupernoteLogin(email: string, password: string): Prom
   });
   const login: any = await response.json();
   if (typeof login?.token === 'string' && login.token) {
-    taskMemory=null;
+    invalidateTaskMemory();
     await DashboardNative.secureSaveTodoToken(login.token);
     return {kind:'complete'};
   }
@@ -112,7 +112,7 @@ export async function verifySupernoteLogin(
   });
   const token = String(result.token ?? '');
   if (!token) throw new Error('Supernote did not return a session. Request a new verification code.');
-  taskMemory=null;
+  invalidateTaskMemory();
   await DashboardNative.secureSaveTodoToken(token);
 }
 export async function hasSupernoteLogin(): Promise<boolean> {
@@ -120,14 +120,20 @@ export async function hasSupernoteLogin(): Promise<boolean> {
   return Boolean(token);
 }
 export async function disconnectSupernote(): Promise<void> {
-  taskMemory=null;
+  invalidateTaskMemory();
   await DashboardNative.secureClearTodoToken();
 }
+export const TASK_REFRESH_MS=60000;
 let taskMemory:{token:string;at:number;result:NativeTaskResult}|null=null;
+let taskEpoch=0;
+let taskPending:{token:string;epoch:number;promise:Promise<NativeTaskResult>}|null=null;
+function invalidateTaskMemory(){taskEpoch++;taskMemory=null;taskPending=null;}
+export function currentNativeTaskSnapshot():NativeTaskResult|null{return taskMemory?.result??null;}
+export function nativeTaskSnapshotFresh():boolean{return !!taskMemory&&Date.now()-taskMemory.at<TASK_REFRESH_MS;}
 export async function readCachedNativeSupernoteTasks():Promise<NativeTaskResult|null>{
   try{
     const token:string=await DashboardNative.secureLoadTodoToken();
-    if(!token){taskMemory=null;return null;}
+    if(!token){invalidateTaskMemory();return null;}
     if(taskMemory?.token===token&&Date.now()-taskMemory.at<5*60*1000)return taskMemory.result;
     const raw:string=await DashboardNative.readPrivateTodoSnapshot?.(token);
     if(!raw)return null;
@@ -137,9 +143,18 @@ export async function readCachedNativeSupernoteTasks():Promise<NativeTaskResult|
     return {tasks:c.tasks,truncated:c.truncated};
   }catch{return null;}
 }
-export async function readNativeSupernoteTasks(): Promise<NativeTaskResult> {
+export async function readNativeSupernoteTasks(force=true): Promise<NativeTaskResult> {
   const token: string = await DashboardNative.secureLoadTodoToken();
-  if (!token) throw new Error('Connect your Supernote Cloud account in Settings to show your native To-do list.');
+  if (!token){invalidateTaskMemory();throw new Error('Connect your Supernote Cloud account in Settings to show your native To-do list.');}
+  if(taskMemory&&taskMemory.token!==token)invalidateTaskMemory();
+  if(!force&&taskMemory?.token===token&&nativeTaskSnapshotFresh())return taskMemory.result;
+  if(taskPending?.token===token&&taskPending.epoch===taskEpoch)return taskPending.promise;
+  const epoch=taskEpoch;
+  const promise=fetchNativeTasks(token,epoch);
+  taskPending={token,epoch,promise};
+  try{return await promise;}finally{if(taskPending?.promise===promise)taskPending=null;}
+}
+async function fetchNativeTasks(token:string,epoch:number):Promise<NativeTaskResult>{
   const data = await cloudCall('/file/schedule/task/all',{maxResults:1000},token);
   if (!Array.isArray(data.scheduleTask)) throw new Error('Supernote changed the task response format. Native To-do could not be read.');
   const tasks: NativeTodo[] = [];
@@ -155,6 +170,7 @@ export async function readNativeSupernoteTasks(): Promise<NativeTaskResult> {
   }
   const page = String(data.nextPageToken ?? '').trim();
   const truncated = page !== '' && page !== 'null' && page !== 'undefined';
+  if(epoch!==taskEpoch)throw Error('Task connection or data changed; refresh again.');
   taskMemory={token,at:Date.now(),result:{tasks,truncated}};
   // Do not delay painting fresh data for a disk write; encrypted snapshot is only a cache.
   try{Promise.resolve(DashboardNative.savePrivateTodoSnapshot?.(token,JSON.stringify({v:1,at:Date.now(),tasks,truncated}))).catch(()=>{});}catch{}
@@ -252,7 +268,7 @@ export async function updateNativeTodo(id:string, change:{complete?:true;title?:
   if(!Object.keys(patch).length)return;
   // Preserve the server's entire row including link, recurrence and reminder metadata.
   // PUT only: POST creates a duplicate even if taskId is supplied.
-  taskMemory=null;
+  invalidateTaskMemory();
   await cloudCall('/file/schedule/task',{...row,...patch,lastModified:Date.now()},token,'PUT');
   const after=await read();
   const confirmed=Array.isArray(after.scheduleTask)&&after.scheduleTask.find((r:any)=>String(r?.taskId)===id&&String(r.isDeleted).toUpperCase()!=='Y');
@@ -286,7 +302,7 @@ export async function createLinkedSymbolTask(draft:SymbolTaskDraft,cancel:()=>bo
  await beforeDispatch(async()=>{
   if(await DashboardNative.secureLoadTodoToken()!==token||cancel())throw Error('Task context changed.');
  });
- taskMemory=null;
+ invalidateTaskMemory();
  const response=await cloudRequest('/file/schedule/task',body,token,'POST');
  if(typeof response.taskId!=='string'||!response.taskId)throw Error('Task creation returned no ID; do not retry.');
  return response.taskId;
@@ -330,7 +346,7 @@ export async function createNativeTodo(draft:{title:string;due:string|null;listI
    // Native confirmation is authoritative even if cleanup of the local
    // reservation fails; leaving it in place is safer than prompting a retry.
    await taskJournal.clearConfirmedManual(key,id).catch(()=>{});
-   taskMemory=null;
+   invalidateTaskMemory();
    return id;
   };
   let previous:any;
@@ -345,7 +361,7 @@ export async function createNativeTodo(draft:{title:string;due:string|null;listI
   try{await taskJournal.put(key,{status:'pending'});}catch{throw Error('Could not verify task journal. No task sent.');}
   try{if(!await currentToken())throw Error('Task account changed. No task sent.');}
   catch(error){await taskJournal.discardUnsent(key);throw error;}
-  taskMemory=null;
+  invalidateTaskMemory();
   try{
    const response=await cloudRequest('/file/schedule/task',{title,detail:null,dueTime,status:'needsAction',taskListId:draft.listId,links:[]},token,'POST');
    const id=typeof response.taskId==='string'?response.taskId:'';

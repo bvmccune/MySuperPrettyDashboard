@@ -91,3 +91,11 @@ it('shows only a valid fresh-enough encrypted snapshot before network refresh',a
   expect(await readCachedNativeSupernoteTasks()).toBeNull();
   expect(fetcher).not.toHaveBeenCalled();
 });
+
+ it('warm dashboard task reads share a verified session snapshot, and explicit refresh bypasses it',async()=>{
+  fetcher.mockImplementation(()=>ok({scheduleTask:[row]}));
+  const a=await readNativeSupernoteTasks();
+  expect(await readNativeSupernoteTasks(false)).toBe(a);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  await readNativeSupernoteTasks(true);expect(fetcher).toHaveBeenCalledTimes(2);
+ });

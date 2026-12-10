@@ -4,10 +4,11 @@
  * It uses documented getNoteSystemTemplates and createNote calls.
  */
 import React,{useEffect,useRef,useState} from 'react';
-import {NativeModules,ScrollView,Text,TextInput,TouchableOpacity,View} from 'react-native';
+import {NativeModules,ScrollView,Text,TextInput,TouchableOpacity,View,Image} from 'react-native';
 import {PluginCommAPI,PluginFileAPI} from 'sn-plugin-lib';
 import {openFile} from './open';
 import {PrettyScreenHeader, SCREEN_BODY} from './PrettyScreen';
+import {approvedIcon} from './approvedIcons';
 const {DashboardNative}=NativeModules;
 const BASE='/storage/emulated/0/Note';
 const FONT='GoogleSansFlex';
@@ -35,10 +36,7 @@ export function defaultNoteName(d=new Date()):string{
 function Radio({text,selected,onPress}:{text:string;selected:boolean;onPress:()=>void}){
   return <TouchableOpacity accessibilityRole="radio" accessibilityState={{selected}}
     onPress={onPress} style={{flexDirection:'row',alignItems:'center',paddingVertical:10,paddingRight:24}}>
-    <View style={{width:28,height:28,borderWidth:2,borderColor:'#111',borderRadius:14,
-      alignItems:'center',justifyContent:'center',marginRight:12}}>
-      {selected&&<View style={{width:15,height:15,borderRadius:8,backgroundColor:'#000'}}/>}
-    </View>
+    <Image source={approvedIcon(selected?'B59':'B58')} resizeMode="contain" style={{width:28,height:28,marginRight:12}}/>
     <Text style={{fontFamily:FONT,fontSize:SCREEN_BODY,color:'#000'}}>{text}</Text>
   </TouchableOpacity>;
 }
@@ -158,7 +156,7 @@ export function PrettyNoteCreate({onClose,onCreated}:{onClose:()=>void;onCreated
           <TextInput ref={nameInput} accessibilityLabel="Notebook name" value={name} onChangeText={setName} placeholder="Enter a notebook name"
             autoCorrect={false} maxLength={110} style={{flex:1,minWidth:0,fontFamily:FONT,fontSize:SCREEN_BODY,paddingHorizontal:14,paddingVertical:12,color:'#000'}}/>
           {!!name&&<TouchableOpacity accessibilityRole="button" accessibilityLabel="Clear notebook name" disabled={busy} onPress={()=>{setName('');nameInput.current?.focus();}} style={{width:52,height:48,alignItems:'center',justifyContent:'center'}}>
-            <View style={{width:25,height:25,borderWidth:1.5,borderColor:'#111',borderRadius:13,alignItems:'center',justifyContent:'center'}}><Text style={{fontFamily:FONT,fontSize:20,lineHeight:23,color:'#111',includeFontPadding:false}}>×</Text></View>
+            <Image source={approvedIcon('B56')} resizeMode="contain" style={{width:25,height:25}}/>
           </TouchableOpacity>}
         </View>
         <Rule/>

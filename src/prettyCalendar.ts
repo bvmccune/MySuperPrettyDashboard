@@ -269,7 +269,7 @@ export async function loadCalendarCache():Promise<CalendarResult>{
     const snapshot:CalendarSnapshot={schema:1,fetchedAt:parsed.fetchedAt,feed:normalizeFeed(parsed.feed)};
     // The live network request may finish first; never replace newer data
     // with older disk content because of an initialization race.
-    if(latest.snapshot && latest.snapshot.fetchedAt>snapshot.fetchedAt)return latest;
+    if(latest.snapshot && latest.snapshot.fetchedAt>=snapshot.fetchedAt)return latest;
     return latest={snapshot,status:snapshot.feed.events.length===0?'empty':'cached'};
   } catch {return latest.snapshot ? latest : (latest={snapshot:null,status:'unavailable'});}
 }
@@ -282,8 +282,10 @@ async function internetPermission():Promise<void>{
   if(granted!==1&&granted!==2)throw new Error('Calendar network permission was not granted');
   permissionGranted=true;
 }
-export function refreshCalendar():Promise<CalendarResult>{
+export function refreshCalendar(force=true):Promise<CalendarResult>{
   if(pending)return pending;
+  const last=Math.max(latest.lastAttemptAt??0,latest.snapshot?.fetchedAt??0);
+  if(!force&&last>0&&Date.now()-last<CALENDAR_REFRESH_MS)return Promise.resolve(latest);
   pending=(async()=>{
     let controller:AbortController|null=null;
     let timeout:ReturnType<typeof setTimeout>|undefined;

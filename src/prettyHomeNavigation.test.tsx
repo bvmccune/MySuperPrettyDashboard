@@ -585,3 +585,14 @@ it('opens the due-date picker directly and commits the chosen date once',async()
   expect(updateNativeTodo).toHaveBeenCalledWith('direct-date',{due:'2026-11-25'});
   read.mockResolvedValue({tasks:[],truncated:false});
 });
+
+ it('Quick access list Edit never invokes the destination and Cancel returns to the list',async()=>{
+  load.mockResolvedValue({...DEFAULT_PRETTY,quick:[{kind:'folder',path:'/storage/emulated/0/Note/Example',label:'Example',icon:'files'}]});
+  await act(async()=>{app=create(<PrettyHome config={null} nonce={0} onSettings={()=>{}}/>);});
+  const touch=(label:string)=>app!.root.findAllByType('TouchableOpacity' as any).find(n=>n.props.accessibilityLabel===label)!;
+  const previous=(openFolder as jest.Mock).mock.calls.length;
+  await act(async()=>{touch('View all Quick access').props.onPress();});
+  await act(async()=>{touch('Edit shortcut Example').props.onPress();});
+  expect(touch('Cancel')).toBeTruthy();await act(async()=>{touch('Cancel').props.onPress();});
+  expect(touch('Quick access list: Example')).toBeTruthy();expect((openFolder as jest.Mock).mock.calls.length).toBe(previous);
+ });

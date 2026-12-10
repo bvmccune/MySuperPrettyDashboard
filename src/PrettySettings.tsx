@@ -7,7 +7,7 @@ import {NativeModules, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity
 import {DashboardConfig, loadConfig, ShortcutItem} from './config';
 import {loadPrettyPrefs, PrettyPrefs, savePrettyPrefs} from './prettyPrefs';
 import {
-  disconnectSupernote, hasSupernoteLogin, readNativeSupernoteTasks, inspectTaskLinkSchema,
+  disconnectSupernote, hasSupernoteLogin, readNativeSupernoteTasks,
   startSupernoteLogin, verifySupernoteLogin, LoginProgress,
 } from './prettyCloud';
 import {setRoute} from './route';
@@ -70,7 +70,7 @@ export function PrettySettings(): React.JSX.Element {
       if(live){setLegacy(cfg);setPrefs(next);latestPrefs.current=next;}
       const ok=await hasSupernoteLogin().catch(()=>false);
       if(live)setConnected(ok);
-      const cached=await loadCalendarCache();
+      const cached=currentCalendar().snapshot?currentCalendar():await loadCalendarCache();
       if(live)setCalendarState(cached);
       const configured=await isCalendarSourceConfigured().catch(()=>false);
       if(live)setCalendarConfigured(configured);
@@ -172,7 +172,8 @@ export function PrettySettings(): React.JSX.Element {
   const saveCalendarToken = (clear=false)=>attempt(async()=>{
     await configureCalendarToken(clear?'':calendarTokenInput);
     setCalendarTokenConfigured(!clear);setCalendarTokenInput('');
-    setStatus(clear?'Calendar API token removed.':'Calendar API token saved privately.');
+    const result=await refreshCalendar();setCalendarState(result);
+    setStatus(result.error?'Calendar credential saved. '+result.error:clear?'Calendar API token removed.':'Calendar API token saved privately.');
   });
   const syncCalendar = ()=>attempt(async()=>{
     const result=await refreshCalendar();
@@ -225,7 +226,7 @@ export function PrettySettings(): React.JSX.Element {
         right={{label:'Done',onPress:saveAndExit,disabled:busy,accessibilityLabel:'Done · Save and return'}}/>
       <View style={styles.root}>
       <ScrollView style={{flex:1}} keyboardShouldPersistTaps="handled">
-        <Group title="Pretty Calendar · read-only events">
+        <Group title="Calendar">
           <TextLine faint>Uses a configured read-only calendar feed. No native Calendar records are created.</TextLine>
           <TextLine faint>Enter the HTTPS calendar feed URL. It is stored in encrypted device preferences.</TextLine>
           {calendarConfigured&&<TextLine>Calendar feed address saved privately</TextLine>}
@@ -255,7 +256,7 @@ export function PrettySettings(): React.JSX.Element {
           <Action filled disabled={busy} onPress={syncCalendar}>Refresh Pretty Calendar now</Action>
           <TextLine faint>The token is sent in the request header and is stored in encrypted device preferences.</TextLine>
         </Group>
-        <Group title="Supernote To-do · your existing list">
+        <Group title="To-do">
           <TextLine faint>This reads and updates your actual Supernote To-do items through Supernote Cloud. It does not create a second list. Ensure To-do cloud sync is enabled on the device. Task changes are experimental and require cloud confirmation.</TextLine>
           <TextLine faint>The connection uses Supernote's unofficial cloud API. The account password and verification code are never saved; the session is encrypted on this device. Supernote sessions expire after approximately 30 days.</TextLine>
           {connected?(
@@ -264,7 +265,6 @@ export function PrettySettings(): React.JSX.Element {
               <View style={{flexDirection:'row',flexWrap:'wrap'}}>
                 <Action filled disabled={busy} onPress={testSync}>Test sync</Action>
                 <Action disabled={busy} onPress={disconnect}>Disconnect</Action>
-                <Action small disabled={busy} onPress={()=>attempt(async()=>setStatus(await inspectTaskLinkSchema()))}>Inspect note-link fields</Action>
               </View>
             </View>
           ):(
@@ -282,14 +282,13 @@ export function PrettySettings(): React.JSX.Element {
           )}
         </Group>
         <Group title="Display">
-          <TextLine faint>Google Sans Flex. Standard is the preferred Manta text size; Large and Extra large are accessibility alternatives. The two content bands have equal height.</TextLine>
+          <TextLine faint>Dashboard text size</TextLine>
           <View style={{flexDirection:'row',flexWrap:'wrap',marginVertical:6}}>
             {(['normal','large','extra'] as const).map(sz=><Action key={sz} small filled={prefs.size===sz} onPress={()=>save({...prefs,size:sz})}>{sz==='normal'?'Standard':sz==='large'?'Large':'Extra large'}</Action>)}
           </View>
         </Group>
         <Group title="Dashboard navigation">
-          <TextLine faint>No floating button will appear over Supernote. Tap SmartyNote to return to the note beneath it. Calendar opens native Calendar. Some firmware versions retain the last date; use native Calendar's Today button if needed. View all opens the dashboard agenda. Stars opens notebook star results with access to native Search.</TextLine>
-          <TextLine faint>For launching the dashboard elsewhere, add the Plugins tool to your native notebook toolbar. A direct sidebar gesture or dedicated plugin Quick Access entry is not publicly documented.</TextLine>
+          <TextLine faint>Tap SmartyNote to return to your notebook. Calendar shortcuts open the native Calendar; Events View all opens the read-only agenda. Hold a shortcut to edit it. Hold Search to open native Search.</TextLine>
         </Group>
         <Group title="Symbols"><Action onPress={()=>setSymbolSettings(true)}>Symbol management</Action><TextLine faint>Teach symbols, manage recognition and task assignments, and scan existing notebooks.</TextLine></Group>
         <Group title="Attribution">

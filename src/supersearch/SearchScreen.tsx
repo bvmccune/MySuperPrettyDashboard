@@ -396,9 +396,9 @@ function InkAsk({pages, per, onChoose}: {pages: number; per: number; onChoose: (
       <ScrollView contentContainerStyle={{padding: 22}}>
         <Text style={st.lede}>You have handwriting on {pl(pages, 'page')} of PDFs and books.</Text>
         <Text style={st.p}>
-          SuperSearch can read it with the Supernote’s handwriting recognition, so your notes on PDFs can be searched too. On this Supernote that takes {minutes(per * pages)} ({(per / 1000).toFixed(1)} seconds a page), once. After that only pages you change are read again.
+          SmartyNote can read it with Supernote’s handwriting recognition, so your notes on PDFs can be searched too. On this Supernote that takes {minutes(per * pages)} ({(per / 1000).toFixed(1)} seconds a page), once. After that only pages you change are read again.
         </Text>
-        <Text style={st.p}>You can search everything else straight away while it reads, and it carries on where it stopped each time you open SuperSearch. You can change this in Settings at any time.</Text>
+        <Text style={st.p}>You can search everything else straight away while it reads, and it carries on where it stopped each time you open Search. You can change this in Settings at any time.</Text>
         <View style={st.rowWrap}>
           <Btn filled label="Read them" onPress={() => onChoose(true)} />
           <Btn label="Not now" onPress={() => onChoose(false)} />
@@ -711,6 +711,7 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
       <Text style={[st.rowPath,{flex:1}]}>{showingResults?pl(displayRows.length,viewMode==='grid'?'preview':'result'):[whenLabel(when),settings.sort==='best'?'Best match':'Newest first',scope?'Folder selected':''].filter(Boolean).join(' · ')}</Text>
       {<>{action('B35','Filter / Sort',()=>setPage('filters'))}{action('B36','List view',()=>{setViewMode('list');setResultPage(0);},viewMode==='list')}{action('B38','Page previews',()=>{setViewMode('grid');setResultPage(0);},viewMode==='grid')}</>}
     </View>
+    {showingResults&&viewMode==='grid'&&visible.length>0&&<>{!!error&&<Text style={[st.small,{paddingHorizontal:18,paddingTop:8}]}>{error}</Text>}{progress&&<Text style={[st.small,{paddingHorizontal:18}]}>{progress.what}… {progress.done} / {progress.total}</Text>}</>}
     {showingResults&&viewMode==='grid'&&visible.length>0?<PageGallery rows={visible.map(row=>({path:row.path,page:Math.max(1,row.page),openPage:row.page,mtime:row.mtime,at:row.mtime,exact:row.page>0,reason:dateReason(row)}))} scale={scale} onOpen={row=>open(row.path,row.openPage)}/>:<ScrollView contentContainerStyle={{padding:18,paddingBottom:30}} keyboardShouldPersistTaps="handled">
       {<>
       {!!error&&<Text style={st.p}>{error}</Text>}

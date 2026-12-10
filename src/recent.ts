@@ -22,6 +22,7 @@ function log(m: string): void {
 export type RecentMode = 'opened' | 'modified';
 export interface RecentResult { paths: string[]; mode: RecentMode }
 let recentCache:RecentResult|null=null, recentAt=0, recentPending:Promise<RecentResult>|null=null;
+export function currentRecentSnapshot():RecentResult|null{return recentCache;}
 export function readRecentDetailed(force=false):Promise<RecentResult>{
   if(recentPending)return recentPending;
   if(!force&&recentCache&&Date.now()-recentAt<30000)return Promise.resolve(recentCache);

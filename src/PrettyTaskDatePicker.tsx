@@ -1,6 +1,6 @@
 import React,{useState} from 'react';
 import {ScrollView,Text,TouchableOpacity,View} from 'react-native';
-import {PrettyScreenHeader,SCREEN_FONT,SCREEN_BODY} from './PrettyScreen';
+import {PrettyScreenHeader,PrettyNavArrow,SCREEN_FONT,SCREEN_BODY} from './PrettyScreen';
 import {dateKey,addCalendarDays} from './prettyCalendar';
 import {INK,PAPER,DARK_GRAY} from './prettyPalette';
 
@@ -23,9 +23,9 @@ export function PrettyTaskDatePicker({value,onCancel,onSave,today=dateKey(new Da
     <PrettyScreenHeader title="Due date" left={{label:'Cancel',onPress:onCancel}} right={{label:'Save',onPress:()=>onSave(selection)}}/>
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:24}}>
       <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',borderBottomWidth:1,borderColor:DARK_GRAY}}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Previous month" onPress={()=>move(-1)} style={{padding:16}}><Text style={txt}>‹</Text></TouchableOpacity>
+        <PrettyNavArrow label="Previous month" onPress={()=>move(-1)}/>
         <Text style={{...txt,fontWeight:'600'}}>{month.toLocaleDateString('en-US',{month:'long',year:'numeric'})}</Text>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Next month" onPress={()=>move(1)} style={{padding:16}}><Text style={txt}>›</Text></TouchableOpacity>
+        <PrettyNavArrow label="Next month" forward onPress={()=>move(1)}/>
       </View>
       <View style={{flexDirection:'row'}}>{['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d=><View key={d} style={{flex:1,alignItems:'center',paddingVertical:12}}><Text style={{...txt,fontSize:16}}>{d}</Text></View>)}</View>
       {Array.from({length:6},(_,r)=><View key={r} style={{flexDirection:'row'}}>{cells.slice(r*7,r*7+7).map(key=>{

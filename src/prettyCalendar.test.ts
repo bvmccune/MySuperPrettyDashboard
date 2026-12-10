@@ -244,3 +244,9 @@ test('calendar bearer token is sent and unauthorized responses are explained',as
   expect(agendaFromFeed(f)[0]).toMatchObject(sample);
   expect(normalizeFeed({events:[{...sample,description:123,location:''}]}).events[0].description).toBeUndefined();
 });
+
+ test('warm calendar return does not contact the feed again, while explicit refresh does',async()=>{
+  (global as any).fetch=jest.fn(async()=>({ok:true,json:async()=>({events:[]})}));
+  const a=await refreshCalendar(true);expect(await refreshCalendar(false)).toBe(a);expect((global as any).fetch).toHaveBeenCalledTimes(1);
+  await refreshCalendar(true);expect((global as any).fetch).toHaveBeenCalledTimes(2);
+ });
