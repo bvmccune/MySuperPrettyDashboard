@@ -589,6 +589,27 @@ it('creates a native task from the dashboard while retaining View all',async()=>
   expect(createNativeTodo).toHaveBeenCalledWith({title:'Example task',due:null,listId:null});
 });
 
+it('preserves the Add Task draft through the date picker and displays a friendly due date',async()=>{
+  load.mockResolvedValue(DEFAULT_PRETTY);
+  await act(async()=>{app=create(<PrettyHome config={null} nonce={0} onSettings={()=>{}}/>);});
+  const touch=(label:string)=>app!.root.findAllByType('TouchableOpacity' as any).find(n=>n.props.accessibilityLabel===label)!;
+  const input=()=>app!.root.findAllByType('TextInput' as any).find(n=>n.props.accessibilityLabel==='New task name')!;
+  await act(async()=>{touch('Create new task').props.onPress();});
+  expect(touch('Add').props.disabled).toBe(true);
+  await act(async()=>{input().props.onChangeText('Example task');touch('Choose due date').props.onPress();});
+  await act(async()=>{touch('Today').props.onPress();});
+  await act(async()=>{touch('OK').props.onPress();});
+  expect(input().props.value).toBe('Example task');
+  const label=new Date().toLocaleDateString('en-US',{month:'long',day:'numeric'});
+  expect(app!.root.findAllByType('Text' as any).some(n=>Array.isArray(n.props.children)&&n.props.children.join('')==='Due: '+label)).toBe(true);
+  await act(async()=>{touch('Choose due date').props.onPress();});
+  await act(async()=>{touch('No due date').props.onPress();});
+  await act(async()=>{touch('Cancel').props.onPress();});
+  expect(input().props.value).toBe('Example task');
+  await act(async()=>{touch('Add').props.onPress();});
+  expect(createNativeTodo).toHaveBeenCalledWith({title:'Example task',due:dateKey(new Date()),listId:null});
+});
+
 it('opens the due-date picker directly and commits the chosen date once',async()=>{
   const read=readNativeSupernoteTasks as jest.Mock;
   read.mockResolvedValue({tasks:[{id:'direct-date',title:'Date fixture',due:'2026-11-24',detail:'',listId:'one'}],truncated:false});

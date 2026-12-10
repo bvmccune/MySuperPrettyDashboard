@@ -738,7 +738,7 @@ export function PrettyHome({config,nonce,onSettings}:{
                     {!!editTitle&&<TouchableOpacity accessibilityRole="button" accessibilityLabel="Clear task name" disabled={taskBusy||createUncertain} onPress={()=>setEditTitle('')} style={{padding:12*s}}><Glyph name="B56" size={24*s}/></TouchableOpacity>}
                     {overlay==='task-create'&&<TouchableOpacity accessibilityRole="button" accessibilityLabel="Choose due date" disabled={taskBusy||createUncertain} onPress={()=>{Keyboard?.dismiss?.();setDatePickerOpen(true);}} style={{padding:10*td}}><Glyph name="B13" size={24*td}/></TouchableOpacity>}
                   </View>
-                  {overlay==='task-create'&&!!editDue&&<Txt size={16*td}>Due: {editDue}</Txt>}
+                  {overlay==='task-create'&&!!editDue&&<Txt size={16*td}>Due: {new Date(editDue+'T12:00:00').toLocaleDateString('en-US',{month:'long',day:'numeric'})}</Txt>}
                 </>:overlay==='task-move'&&editingTask?<>
                   <Txt size={14*td} muted>Current list</Txt>
                   <View style={{flexDirection:'row',alignItems:'center',gap:10*td,paddingVertical:8*td,opacity:.65}}><Glyph name={editingTask.listId?'B80':'B79'} size={24*td}/><Txt size={17*td}>{editingTask.listId?(taskLists.find(l=>l.id===editingTask.listId)?.name??'Unavailable list'):'Inbox'}</Txt></View>

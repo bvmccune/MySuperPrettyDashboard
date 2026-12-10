@@ -39,3 +39,6 @@ The calendar sizing in the 263 refinement above is superseded as a target by the
 
 ## S01 ratification (2026-12-10)
 The task due-date picker uses 54% usable screen width and .70 width-to-height ratio, centered and fitted to the available window. Both Today and No due date are approved; keep them within the existing reserved space. Stable six-row region, no out-of-month dates, regular Google Sans Flex, B28/B27, thin square outline, equal outlined rounded buttons. This supersedes the earlier 62% width. See NATIVE_UI_REVIEW.md. Do not alter S02 or subsequent screens without their separate ratification.
+
+## S02 ratification (2026-12-10)
+Add Task design approved: 70% width, content-based height, native-style title/rules/input/buttons, B56/B13, optional friendly month/day label, automatic Inbox, no list picker, handwriting autofocus and verified single submission. Retain ISO date in data only. S03 remains under review.
