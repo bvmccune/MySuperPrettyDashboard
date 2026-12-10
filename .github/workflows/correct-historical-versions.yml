@@ -1,0 +1,314 @@
+name: Correct historical SmartyNote versions
+
+# One-time, fixed-source reconstruction of previously successful packages.
+# Never assign a historical number to a new source commit.
+on:
+  push:
+    branches:
+      - development/symbol-task-integration
+    paths:
+      - '.github/workflows/correct-historical-versions.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - build: 257
+            source: '3768082028f6106d56296d8d83e01b74cfa28c22'
+            original_run: '48575609862'
+          - build: 258
+            source: 'b1f8d6bd955b32cd8586c5e6d9fafde13d9a34be'
+            original_run: '48577981224'
+          - build: 259
+            source: 'e18c9a125f169e272247098007a4e40fb0f8af62'
+            original_run: '48579014257'
+          - build: 260
+            source: '51107ff7b675335c27c59322e58ca7418941424c'
+            original_run: '48579834205'
+          - build: 262
+            source: '823ae8a603b7fd45185cd2bae51bc110c4413d5e'
+            original_run: '48582158119'
+    env:
+      ORIGINAL_BUILD: '${{ matrix.build }}'
+      ORIGINAL_SHA: '${{ matrix.source }}'
+      ORIGINAL_RUN: '${{ matrix.original_run }}'
+      CORRECTION_SHA: '${{ github.sha }}'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.source }}
+
+      - name: Verify historical source and apply version-only correction
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$ORIGINAL_SHA"
+          git fetch --no-tags --depth=1 origin "$CORRECTION_SHA"
+          git show "$CORRECTION_SHA:scripts/versioning.py" > scripts/versioning.py
+          test "$(git diff --name-only)" = scripts/versioning.py
+          test "$(python3 scripts/versioning.py "$ORIGINAL_BUILD")" = "01.14.$ORIGINAL_BUILD"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0 ndk;27.1.12297006'
+          log-accepted-android-sdk-licenses: 'false'
+
+      - name: Set up Gradle dependency cache
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      - name: Verify build environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --version
+          npm --version
+          java -version
+          sdkmanager --version
+          test -n "${ANDROID_HOME:-}"
+          test -d "$ANDROID_HOME/platforms/android-35"
+          test -d "$ANDROID_HOME/build-tools/35.0.0"
+          test -d "$ANDROID_HOME/ndk/27.1.12297006"
+          test -f android/gradlew
+          test -f package-lock.json
+          test -f PluginConfig.json
+
+      - name: Prepare approved release icons and font
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p android/app/src/main/assets/fonts
+          curl --fail --silent --show-error --location --retry 3             "https://raw.githubusercontent.com/google/fonts/main/ofl/googlesansflex/GoogleSansFlex%5BROND%2Copsz%2Cslnt%2Cwdth%2Cwght%5D.ttf"             --output android/app/src/main/assets/fonts/GoogleSansFlex.ttf
+          curl --fail --silent --show-error --location --retry 3             "https://raw.githubusercontent.com/google/fonts/main/ofl/googlesansflex/OFL.txt"             --output android/app/src/main/assets/fonts/OFL.txt
+          python3 -m venv /tmp/pretty-icons-venv
+          /tmp/pretty-icons-venv/bin/pip -q install cairosvg pillow fonttools
+          /tmp/pretty-icons-venv/bin/python scripts/generate_pretty_assets.py
+          /tmp/pretty-icons-venv/bin/python - <<'PY'
+          from pathlib import Path
+          from fontTools.ttLib import TTFont
+          from fontTools.varLib.instancer import instantiateVariableFont
+          root = Path("android/app/src/main/assets/fonts")
+          for weight in (400,500,600,650,700):
+              font=TTFont(root/"GoogleSansFlex.ttf")
+              axes={a.axisTag:a.defaultValue for a in font["fvar"].axes}
+              axes["wght"]=weight
+              result=instantiateVariableFont(font,axes,inplace=True,updateFontNames=False)
+              result.save(root/f"GoogleSansFlex{weight}.ttf")
+          PY
+          test -s assets/pretty/A06.png
+          test -s android/app/src/main/assets/fonts/GoogleSansFlex.ttf
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          source = "\n".join(p.read_text(encoding="utf-8") for p in Path("src").rglob("*") if p.suffix in (".ts", ".tsx", ".js") and ".test." not in p.name)
+          used = set(re.findall(r"assets/pretty/([\w-]+)\.png", source))
+          missing = sorted(icon for icon in used if not (Path("assets/pretty") / (icon + ".png")).is_file())
+          if missing:
+              raise SystemExit("Missing approved icon references: " + ", ".join(missing))
+          print("Icon references verified:", len(used))
+          PY
+
+      - name: Embed approved product version and original build ID
+        shell: bash
+        run: python3 scripts/versioning.py "$ORIGINAL_BUILD" --prepare
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Check TypeScript types
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./node_modules/.bin/tsc --noEmit --pretty false
+
+      - name: Test calendar, preferences, Quick access, task links and navigation
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm test -- --runInBand src/prettyCalendar.test.ts src/prettyPrefs.test.ts src/prettyQuickEditor.test.tsx src/prettyHomeNavigation.test.tsx src/prettyCloud.test.ts src/prettyCloud.manualTask.test.ts src/prettyCloud.noteLinks.test.ts src/prettyTaskLink.test.ts src/notepage.task.test.ts src/open.test.ts src/recentPageActivity.test.ts src/recent.test.ts src/prettyPagePreview.test.ts
+
+      - name: Test symbol integration helpers and task automation
+        run: |
+          node --test tests/symbol-integration.node.cjs
+          npm test -- --runInBand src/symbols/task-automation.test.js src/symbols/highlight-region.test.js src/supersearch/searchScopeDates.test.ts src/supersearch/SearchFolderScope.test.tsx src/supersearch/SearchScreen.ux.test.tsx src/supersearch/search-presentation.test.js src/supersearch/symbolResults.test.js src/supersearch/SymbolPanel.test.tsx src/symbols/task-preview.test.ts src/symbols/task-pipeline.test.ts src/symbols/digital-convert.test.ts src/symbols/historical-search.test.ts
+
+      - name: Test native Calendar selection and session cleanup
+        run: bash scripts/test-calendar-navigation.sh
+
+      - name: Test calendar authentication and Worker runtime
+        working-directory: cloudflare/calendar
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm test
+
+      - name: Align SDK library NDK with installed Android NDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path("node_modules/sn-plugin-lib/android/build.gradle")
+          if not p.exists():
+              raise SystemExit("Cannot find SDK Android build.gradle to apply NDK fix")
+          source = p.read_text()
+          source = re.sub(r"^\s*ndkVersion\s*=?\s*.*$", "", source, flags=re.M)
+          if "android {" not in source:
+              raise SystemExit("No Android DSL block in SDK library")
+          source = source.replace("android {", 'android {\n    ndkVersion rootProject.ext.ndkVersion', 1)
+          p.write_text(source)
+          print("SDK Android NDK aligned to project 27.1.12297006")
+          PY
+
+      - name: Build Supernote plugin
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x buildPlugin.sh
+          bash scripts/build-with-retry.sh
+
+      - name: Verify plugin package
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          PACKAGE_NAME="$(node -p "require('./package.json').name")"
+          PACKAGE="build/outputs/${PACKAGE_NAME}.snplg"
+
+          test -s "$PACKAGE"
+          cp "$PACKAGE" build/outputs/SmartyNote.snplg
+          PACKAGE="build/outputs/SmartyNote.snplg"
+          unzip -t "$PACKAGE"
+
+          unzip -p "$PACKAGE" PluginConfig.json \
+            > /tmp/plugin-config.json
+
+          python3 - <<'PY'
+          import json, os
+          from zipfile import ZipFile
+
+          path = "build/outputs/SmartyNote.snplg"
+
+          with open("/tmp/plugin-config.json") as f:
+              config = json.load(f)
+
+          with ZipFile(path) as package:
+              files = set(package.namelist())
+
+              assert config.get("pluginID"), \
+                  "Missing plugin ID"
+
+              assert config.get("name") == "SmartyNote", \
+                  "Plugin display name must be SmartyNote"
+
+              assert config.get("versionName") == os.environ["SMARTYNOTE_VERSION"], "Incorrect packaged version name"
+              assert str(config.get("versionCode")) == os.environ["ORIGINAL_BUILD"], "Incorrect packaged build code"
+
+              assert config.get("jsMainPath"), \
+                  "Missing JS entry point"
+
+              assert "com.dashboard.DashboardPackage" in config.get("reactPackages", []), "Dashboard native package not registered"
+              assert "com.supersearch.SuperSearchPackage" in config.get("reactPackages", []), "Search native package not registered"
+              assert config.get("nativeCodePackage") == "/app.npk", \
+                  "Missing native package reference"
+
+              assert "app.npk" in files, \
+                  "Native package absent"
+
+              assert package.getinfo("app.npk").file_size > 0, \
+                  "Native package is empty"
+
+              assert any(
+                  name.endswith(".bundle")
+                  for name in files
+              ), "JavaScript bundle missing"
+
+              from io import BytesIO
+              retired = ("weather_iconic", "weather-iconic", "weather_", "weather-", "rocky", "possum", "temperature_gauge", "temperature-gauge", "cats_placeholder", "cats-placeholder", "icon_clip", "icon-clip", "icon_todo", "icon-todo", "dseg7", "mcnuggets")
+              with ZipFile(BytesIO(package.read("app.npk"))) as native:
+                  all_names = files | set(native.namelist())
+                  unwanted = sorted(n for n in all_names if any(token in n.lower() for token in retired))
+                  assert not unwanted, "Retired packaged assets: " + repr(unwanted)
+              for name in files:
+                  if name.endswith(".bundle"):
+                      payload=package.read(name)
+                      for text in (b"Dashboard Clip", b"Dashboard To-do", b"Weather Iconic", b"Amaze! Amaze! Amaze!", b"api.open-meteo.com"):
+                          assert text not in payload, "Retired runtime feature: "+repr(text)
+              assert "licenses/SuperDashboard-MIT.txt" in files
+              assert "licenses/SuperSearch-MIT.txt" in files
+              assert "licenses/GoogleSansFlex-OFL.txt" in files
+          print("Package structure and release asset exclusions verified")
+          PY
+
+      - name: Name verified release package
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp build/outputs/SmartyNote.snplg "build/outputs/SmartyNote-${SMARTYNOTE_VERSION}.snplg"
+          cmp build/outputs/SmartyNote.snplg "build/outputs/SmartyNote-${SMARTYNOTE_VERSION}.snplg"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SmartyNote-corrected-${{ matrix.build }}
+          path: build/outputs/SmartyNote-${{ env.SMARTYNOTE_VERSION }}.snplg
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish and verify corrected historical package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="${{ github.repository }}"
+          old="v01.13.$ORIGINAL_BUILD"
+          new="v$SMARTYNOTE_VERSION"
+          asset="SmartyNote-$SMARTYNOTE_VERSION.snplg"
+          package="build/outputs/$asset"
+          test "$new" = "v01.14.$ORIGINAL_BUILD"
+          # Verify the original published release is associated with this exact source.
+          test "$(gh release view "$old" --repo "$repo" --json targetCommitish --jq .targetCommitish)" = "$ORIGINAL_SHA"
+          notes="Corrected version $SMARTYNOTE_VERSION; original build $ORIGINAL_BUILD.
+          Original source: $ORIGINAL_SHA
+          Original CI: https://github.com/$repo/actions/runs/$ORIGINAL_RUN
+          Rebuilt with the corrected version mapping at $CORRECTION_SHA.
+          Reconstruction and verification: https://github.com/$repo/actions/runs/$GITHUB_RUN_ID
+          No feature changes relative to the original source."
+          if ! gh release view "$new" --repo "$repo" >/dev/null 2>&1; then
+            gh release create "$new" "$package" --repo "$repo" --target "$ORIGINAL_SHA" \
+              --title "SmartyNote $SMARTYNOTE_VERSION (build $ORIGINAL_BUILD)" --notes "$notes" --prerelease --latest=false
+          fi
+          test "$(gh release view "$new" --repo "$repo" --json targetCommitish --jq .targetCommitish)" = "$ORIGINAL_SHA"
+          mkdir -p /tmp/verified-correction
+          gh release download "$new" --repo "$repo" --pattern "$asset" --dir /tmp/verified-correction
+          cmp "$package" "/tmp/verified-correction/$asset"
+          sha256sum "$package"
+          # Preserve the original tag, source, and download for audit; unmistakably
+          # mark its version obsolete only after the corrected download is verified.
+          gh release edit "$old" --repo "$repo" \
+            --title "Superseded — incorrect cycle label (build $ORIGINAL_BUILD)" \
+            --notes "Do not install this obsolete version. Corrected package: https://github.com/$repo/releases/tag/$new . Original source and build number retained for audit."
