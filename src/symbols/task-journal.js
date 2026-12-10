@@ -24,6 +24,14 @@ function createJournal(io){
    const old=state.entries[key];if(old?.status==='created'||(old?.id&&old.id!==value.id))throw Error('Transaction already recorded');
    await persist({version:1,entries:{...state.entries,[key]:{status:value.status,...(value.id?{id:value.id}:{})}}});
   }),
+  // Ordinary manual tasks may intentionally be repeated after confirmed
+  // success. Only a known, verified manual transaction may be released.
+  clearConfirmedManual:(key,id)=>serial(async()=>{
+   let parsed;try{parsed=JSON.parse(key);}catch{throw Error('Invalid manual transaction');}
+   if(!Array.isArray(parsed)||parsed.length!==2||parsed[0]!=='manual-v1'||!(/^[a-f0-9]{64}$/.test(parsed[1]))||typeof id!=='string'||!id)throw Error('Invalid manual transaction');
+   const old=state.entries[key];if(!old||old.status!=='pending'||old.id!==id)throw Error('Manual transaction not confirmed');
+   const entries={...state.entries};delete entries[key];await persist({version:1,entries});
+  }),
   discardUnsent:key=>serial(async()=>{
    if(!keyValid(key))throw Error('Invalid transaction');
    const old=state.entries[key];if(!old||old.status!=='pending'||old.id)throw Error('Transaction cannot be discarded');

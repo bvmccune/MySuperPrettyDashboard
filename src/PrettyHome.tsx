@@ -416,10 +416,10 @@ export function PrettyHome({config,nonce,onSettings}:{
     catch(e:any){if(visit===createVisit.current)setMutationError(String(e?.message??e));}
     finally{if(visit===createVisit.current)setListsLoading(false);}
   };
-  const submitCreateTask=async()=>{
-    if(taskMutation.current||createUncertain||!createList||!editTitle.trim())return;
+  const submitCreateTask=async(verifyOnly=false)=>{
+    if(taskMutation.current||(!verifyOnly&&createUncertain)||!createList||!editTitle.trim())return;
     taskMutation.current=true;++taskReadGeneration.current;setTaskLoading(false);setTaskBusy(true);setMutationError('');
-    try{await createNativeTodo({title:editTitle,due:editDue||null,listId:createList});setOverlay(null);setTaskFresh(false);
+    try{const draft={title:editTitle,due:editDue||null,listId:createList};if(verifyOnly)await createNativeTodo(draft,true);else await createNativeTodo(draft);setOverlay(null);setTaskFresh(false);
       try{const result=await readNativeSupernoteTasks();setTasks(result.tasks);setTaskFresh(true);setTaskError(result.truncated?'Supernote returned an incomplete task list.':'');}
       catch{setTaskError('Task created. Refresh the dashboard to update the list.');}
     }catch(e:any){const message=String(e?.message??e);setMutationError(message);if(message.includes('could not be confirmed'))setCreateUncertain(true);}
@@ -669,7 +669,7 @@ export function PrettyHome({config,nonce,onSettings}:{
               <Txt>Due date</Txt><TouchableOpacity accessibilityRole="button" accessibilityLabel="Choose due date" onPress={()=>setDatePickerOpen(true)} disabled={taskBusy||createUncertain} style={{borderWidth:1,borderColor:INK,padding:10*s,flexDirection:'row',alignItems:'center',gap:8*s}}><Glyph name="B10" size={24*s}/><Txt size={body}>{editDue||'No due date'}</Txt></TouchableOpacity>
               <Txt>Task list</Txt>{listsLoading&&<Txt muted>Loading task lists…</Txt>}
               {taskLists.map(list=><TouchableOpacity key={list.id} accessibilityRole="button" accessibilityState={{selected:createList===list.id}} disabled={taskBusy||createUncertain} onPress={()=>setCreateList(list.id)} style={{borderWidth:1,padding:10*s,backgroundColor:createList===list.id?'#ddd':'#fff'}}><Txt size={body}>{list.name}</Txt></TouchableOpacity>)}
-              {!!mutationError&&<Txt>{mutationError}</Txt>}{taskBusy&&<Txt>Saving to Supernote…</Txt>}
+              {!!mutationError&&<Txt>{mutationError}</Txt>}{createUncertain&&<TouchableOpacity accessibilityRole="button" accessibilityLabel="Check task submission" disabled={taskBusy} onPress={()=>void submitCreateTask(true)} style={{minHeight:48*s,borderWidth:1,justifyContent:'center',alignItems:'center'}}><Txt>Check again</Txt></TouchableOpacity>}{taskBusy&&<Txt>Saving to Supernote…</Txt>}
             </ScrollView>
           </>):overlay==='task-edit'&&editingTask?(datePickerOpen?<PrettyTaskDatePicker value={editDue} onCancel={()=>{setDatePickerOpen(false);if(directDue)setOverlay(null);}} onSave={value=>{setEditDue(value);setDatePickerOpen(false);if(directDue){setDirectDue(false);void mutateTask(editingTask,{due:value.trim()||null});}}}/>:<>
             <PrettyScreenHeader title="Edit task" left={{label:'Cancel',onPress:()=>setOverlay(null),disabled:taskBusy}} right={{label:'Save',onPress:()=>mutateTask(editingTask,{...(editTitle.trim()!==editingTask.title?{title:editTitle}:{}),...((editDue.trim()||null)!==editingTask.due?{due:editDue.trim()||null}:{})}),disabled:taskBusy}}/>

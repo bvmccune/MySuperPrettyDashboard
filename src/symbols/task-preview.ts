@@ -8,10 +8,9 @@ const {detect}=require('./historical-index');
 const {samePath}=require('./conversion-guard');
 const {selectHighlighted,box}=require('./highlight-region');
 const {selectRegion,regionSignature,highlightedTextSignature,createTransaction}=require('./task-transaction');
-const {createJournal}=require('./task-journal');
+import {taskJournal as journal} from './task-journal-native';
 const runtime=require('./runtime');
 const {DashboardNative}=NativeModules;
-const journal=createJournal({read:()=>DashboardNative.loadSymbolTaskJournal(),write:(v:string)=>DashboardNative.saveSymbolTaskJournal(v)});
 const transaction=createTransaction({journal,create:createLinkedSymbolTask,verify:verifyLinkedSymbolTask,deferJournal:true,verifyAttempts:3,wait:()=>new Promise<void>(resolve=>setTimeout(resolve,400))});
 export type TaskPreview=SymbolTaskDraft&{explicitEnclosure?:true;explicitHighlight?:true;regionId:string;symbolId:string;stamp:string};
 async function current(){const path=unwrap(await PluginCommAPI.getCurrentFilePath()),page=unwrap(await PluginCommAPI.getCurrentPageNum());if(!safe(path)||!Number.isInteger(page)||page<0)throw Error('Open a supported notebook page first.');return {path:stringPath(path),page:page as number};}

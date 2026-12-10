@@ -9,6 +9,7 @@
 import {NativeModules} from 'react-native';
 import {PluginManager} from 'sn-plugin-lib';
 import {normalizeTaskNotePath} from './prettyTaskLink';
+import {taskJournal} from './symbols/task-journal-native';
 
 const BASE = 'https://viewer.supernote.com/api';
 const {DashboardNative} = NativeModules;
@@ -299,24 +300,62 @@ export async function verifyLinkedSymbolTask(id:string,draft:SymbolTaskDraft):Pr
  return verified(response.scheduleTask.find((r:any)=>String(r?.taskId)===id),draft,taskNoteLink,localDate);
 }
 
-/** Create an ordinary native task without a notebook link. Never retry an uncertain POST. */
-export async function createNativeTodo(draft:{title:string;due:string|null;listId:string}):Promise<string>{
+/** Create an ordinary native task without a notebook link. A durable
+ * reservation prevents a second POST after an uncertain result, even across
+ * screen close, plugin restart, or a repeated click. No title or account
+ * credential is stored in the journal. */
+let manualTaskBusy=false;
+const uncertainManual='Task creation could not be confirmed. Check native To-do; this attempt will not be submitted again.';
+export async function createNativeTodo(draft:{title:string;due:string|null;listId:string},verifyOnly=false):Promise<string>{
  const title=draft.title.trim();
  if(!title||title.length>500||!draft.listId)throw Error('Enter a task name and choose a list.');
  const dueTime=draft.due===null?0:Date.parse(draft.due+'T00:00:00');
  if(draft.due!==null&&(!/^\d{4}-\d{2}-\d{2}$/.test(draft.due)||!Number.isFinite(dueTime)||localDate(dueTime)!==draft.due))throw Error('Invalid due date.');
- const token:string=await DashboardNative.secureLoadTodoToken();
- if(!token)throw Error('Reconnect Supernote Cloud in Settings.');
- const lists=await readNativeTaskLists();
- if(!lists.some(l=>l.id===draft.listId)||await DashboardNative.secureLoadTodoToken()!==token)throw Error('Task list or account changed. Reopen New task.');
- taskMemory=null;
+ if(manualTaskBusy)throw Error('A task operation is already in progress.');
+ manualTaskBusy=true;
  try{
-  const response=await cloudCall('/file/schedule/task',{title,detail:null,dueTime,status:'needsAction',taskListId:draft.listId,links:[]},token,'POST');
-  const id=typeof response.taskId==='string'?response.taskId:'';
-  if(!id)throw Error('Missing task ID');
-  const after=await cloudCall('/file/schedule/task/all',{maxResults:1000},token);
-  const row=Array.isArray(after.scheduleTask)&&after.scheduleTask.find((r:any)=>String(r?.taskId)===id);
-  if(!row||String(row.isDeleted).toUpperCase()==='Y'||row.status!=='needsAction'||row.title!==title||String(row.taskListId)!==draft.listId||localDate(row.dueTime)!==draft.due)throw Error('Task not verified');
-  return id;
- }catch{throw Error('Task creation could not be confirmed. Check native To-do before creating it again.');}
+  const token:string=await DashboardNative.secureLoadTodoToken();
+  if(!token)throw Error('Reconnect Supernote Cloud in Settings.');
+  const digest=await hash('SHA-256',JSON.stringify([title,draft.due,draft.listId]));
+  if(typeof digest!=='string'||!/^[a-f0-9]{64}$/.test(digest))throw Error('Could not verify task identity. No task sent.');
+  const key=JSON.stringify(['manual-v1',digest]);
+  const currentToken=async()=>await DashboardNative.secureLoadTodoToken()===token;
+  const verify=async(id:string)=>{
+   if(!await currentToken())return false;
+   const after=await cloudCall('/file/schedule/task/all',{maxResults:1000},token);
+   const row=Array.isArray(after.scheduleTask)&&after.scheduleTask.find((r:any)=>String(r?.taskId)===id);
+   return !!row&&String(row.isDeleted).toUpperCase()!=='Y'&&row.status==='needsAction'&&row.title===title&&String(row.taskListId)===draft.listId&&localDate(row.dueTime)===draft.due&&!taskNoteLink(row)&&await currentToken();
+  };
+  const finish=async(id:string)=>{
+   // Native confirmation is authoritative even if cleanup of the local
+   // reservation fails; leaving it in place is safer than prompting a retry.
+   await taskJournal.clearConfirmedManual(key,id).catch(()=>{});
+   taskMemory=null;
+   return id;
+  };
+  let previous:any;
+  try{previous=await taskJournal.get(key);}catch{throw Error('Could not verify task journal. No task sent.');}
+  if(previous){
+   if(previous.id){try{if(await verify(previous.id))return await finish(previous.id);}catch{}}
+   throw Error(uncertainManual);
+  }
+  if(verifyOnly)throw Error('No unresolved task attempt was found. Reopen New task before submitting.');
+  const lists=await readNativeTaskLists();
+  if(!lists.some(l=>l.id===draft.listId)||!await currentToken())throw Error('Task list or account changed. Reopen New task.');
+  try{await taskJournal.put(key,{status:'pending'});}catch{throw Error('Could not verify task journal. No task sent.');}
+  try{if(!await currentToken())throw Error('Task account changed. No task sent.');}
+  catch(error){await taskJournal.discardUnsent(key);throw error;}
+  taskMemory=null;
+  try{
+   const response=await cloudRequest('/file/schedule/task',{title,detail:null,dueTime,status:'needsAction',taskListId:draft.listId,links:[]},token,'POST');
+   const id=typeof response.taskId==='string'?response.taskId:'';
+   if(!id)throw Error('Missing task ID');
+   await taskJournal.put(key,{status:'pending',id});
+   for(let attempt=0;attempt<3;attempt++){
+    try{if(await verify(id))return await finish(id);}catch{}
+    if(attempt<2)await new Promise<void>(resolve=>setTimeout(resolve,400));
+   }
+   throw Error('Task not verified');
+  }catch{throw Error(uncertainManual);}
+ }finally{manualTaskBusy=false;}
 }

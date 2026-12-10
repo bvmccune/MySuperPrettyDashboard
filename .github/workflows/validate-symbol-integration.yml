@@ -94,7 +94,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          npm test -- --runInBand src/prettyCalendar.test.ts src/prettyPrefs.test.ts src/prettyQuickEditor.test.tsx src/prettyHomeNavigation.test.tsx src/prettyCloud.test.ts src/prettyCloud.noteLinks.test.ts src/prettyTaskLink.test.ts src/notepage.task.test.ts src/open.test.ts src/recentPageActivity.test.ts src/recent.test.ts src/prettyPagePreview.test.ts src/symbols/task-automation.test.js src/symbols/highlight-region.test.js src/supersearch/symbolResults.test.js src/supersearch/SymbolPanel.test.tsx src/symbols/task-preview.test.ts src/symbols/task-pipeline.test.ts src/symbols/digital-convert.test.ts src/symbols/historical-search.test.ts
+          npm test -- --runInBand src/prettyCalendar.test.ts src/prettyPrefs.test.ts src/prettyQuickEditor.test.tsx src/prettyHomeNavigation.test.tsx src/prettyCloud.test.ts src/prettyCloud.manualTask.test.ts src/prettyCloud.noteLinks.test.ts src/prettyTaskLink.test.ts src/notepage.task.test.ts src/open.test.ts src/recentPageActivity.test.ts src/recent.test.ts src/prettyPagePreview.test.ts src/symbols/task-automation.test.js src/symbols/highlight-region.test.js src/supersearch/symbolResults.test.js src/supersearch/SymbolPanel.test.tsx src/symbols/task-preview.test.ts src/symbols/task-pipeline.test.ts src/symbols/digital-convert.test.ts src/symbols/historical-search.test.ts
 
       - name: Test native Calendar selection and session cleanup
         run: bash scripts/test-calendar-navigation.sh
