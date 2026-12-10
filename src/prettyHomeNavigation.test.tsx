@@ -67,7 +67,7 @@ import {setRoute,getRoute} from './route';
 import {DEFAULT_PRETTY,loadPrettyPrefs,PrettyPrefs} from './prettyPrefs';
 import {PrettyHome} from './PrettyHome';
 import {PrettySettings} from './PrettySettings';
-import {launchApp,openNativeSettings,openNativeFavorites,openFile,openVerifiedTaskPage} from './open';
+import {launchApp,openNativeSettings,openNativeFavorites,openFile,openFolder,openVerifiedTaskPage} from './open';
 import * as taskLinkResolution from './prettyTaskLink';
 import {dueBucket} from './relay';
 import {readNativeSupernoteTasks,updateNativeTodo,createNativeTodo} from './prettyCloud';
