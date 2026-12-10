@@ -86,6 +86,34 @@ const IMAGES:Record<IconName,ImageSourcePropType>={
 type Overlay='search'|'favorites'|'recent'|'stars'|'keywords'|'agenda'|'event'|'new-note'|'quick-edit'|'quick-list'|'task-create'|'task-edit'|'task-link-help'|null;
 type Task=NativeTodo;
 interface CreatedNote {path:string;createdAt:number;mtime?:number}
+let createdSnapshot:CreatedNote[]=[];
+let createdAt=0;
+let createdPending:Promise<CreatedNote[]>|null=null;
+function getCreatedNotes(force=false):Promise<CreatedNote[]>{
+ if(createdPending)return createdPending;
+ if(!force&&createdAt>0&&Date.now()-createdAt<60000)return Promise.resolve(createdSnapshot);
+ createdPending=(async()=>{
+  const queue=[NOTE_ROOT],seen=new Set<string>(),notes:CreatedNote[]=[];
+  let incomplete=false;
+  while(queue.length&&seen.size<250){
+   const dir=queue.shift()!;if(seen.has(dir))continue;seen.add(dir);
+   try{
+    const list:Array<{path:string;name:string;isDir:boolean;createdAt?:number;mtime?:number}>=await DashboardNative.listDir(dir);
+    if(!Array.isArray(list))throw Error('Invalid directory');
+    for(const item of list){
+     if(!item.path.startsWith(dir+'/')||item.path.slice(dir.length+1).includes('/')||item.path.split('/').some(p=>p==='..'||p==='.'))continue;
+     if(item.isDir&&!item.name.startsWith('.'))queue.push(item.path);
+     else if(!item.isDir&&/\.note$/i.test(item.name)&&typeof item.createdAt==='number'&&Number.isFinite(item.createdAt)&&item.createdAt>0)notes.push({path:item.path,createdAt:item.createdAt,mtime:item.mtime});
+    }
+   }catch{incomplete=true;}
+  }
+  if(queue.length)incomplete=true;
+  const merged=incomplete?[...new Map([...createdSnapshot,...notes].map(n=>[n.path,n])).values()]:notes;
+  createdSnapshot=merged.sort((a,b)=>b.createdAt-a.createdAt);
+  createdAt=Date.now();return createdSnapshot;
+ })().finally(()=>{createdPending=null;});
+ return createdPending;
+}
 interface FileInfo {mtime?:number;createdAt?:number}
 const DATE_COLOR=INK;
 const RULE=DARK_GRAY;
@@ -194,14 +222,13 @@ export function PrettyHome({config,nonce,onSettings}:{
   const [taskLoading,setTaskLoading]=useState(true);
   const [taskFresh,setTaskFresh]=useState(false);
   const taskReadPending=useRef(false);
-  const scanPending=useRef(false);
-  const lastNoteScan=useRef(0),lastRecentRead=useRef(0),lastCalendarRead=useRef(0),lastTaskRead=useRef(0);
+  const lastRecentRead=useRef(0),lastCalendarRead=useRef(0),lastTaskRead=useRef(0);
   const refreshGeneration=useRef(0);
   const [fileInfo,setFileInfo]=useState<Record<string,FileInfo>>({});
   const metadataReads=useRef(new Map<string,{at:number;rows:Array<{path:string;mtime:number;createdAt?:number}>}>());
   const metadataRefresh=useRef(0);
-  const [createdNotes,setCreatedNotes]=useState<CreatedNote[]>([]);
-  const [createdDays,setCreatedDays]=useState<Set<string>>(new Set());
+  const [createdNotes,setCreatedNotes]=useState<CreatedNote[]>(()=>createdSnapshot);
+  const [createdDays,setCreatedDays]=useState<Set<string>>(()=>new Set(createdSnapshot.map(n=>dateKey(new Date(n.createdAt)))));
   const [calendar,setCalendar]=useState<CalendarResult>(()=>currentCalendar());
   const [taskBusy,setTaskBusy]=useState(false);
   const taskMutation=useRef(false);
@@ -222,7 +249,7 @@ export function PrettyHome({config,nonce,onSettings}:{
   const [searchMode,setSearchMode]=useState<SearchMode>('all');
   const searchModeChanged=useRef(false);
   useEffect(()=>{let live=true;void loadSearchMode().then(m=>{if(live&&!searchModeChanged.current)setSearchMode(m);});return()=>{live=false;};},[]);
-  const changeSearchMode=(m:SearchMode)=>{searchModeChanged.current=true;setSearchMode(m);};
+  const changeSearchMode=(m:SearchMode)=>{searchModeChanged.current=true;setSearchMode(m);setSearchText('');};
   const [searchText,setSearchText]=useState('');
   const [searchQuery,setSearchQuery]=useState('');
   const [homeSymbol,setHomeSymbol]=useState('');
@@ -258,30 +285,9 @@ export function PrettyHome({config,nonce,onSettings}:{
   },[config,nonce]);
 
   const scanCreated=useCallback(async(force=false)=>{
-    if(scanPending.current||(!force&&Date.now()-lastNoteScan.current<60000))return;
-    lastNoteScan.current=Date.now();
-    scanPending.current=true;
-    try{
-    const queue=[NOTE_ROOT],seen=new Set<string>(),notes:CreatedNote[]=[];
-    while(queue.length&&seen.size<250){
-      const dir=queue.shift()!;
-      if(seen.has(dir))continue;
-      seen.add(dir);
-      try{
-        const list:Array<{path:string;name:string;isDir:boolean;createdAt?:number;mtime?:number}>
-          =await DashboardNative.listDir(dir);
-        for(const item of list||[]){
-          if(item.isDir&&!item.name.startsWith('.'))queue.push(item.path);
-          else if(/\.note$/i.test(item.name)&&typeof item.createdAt==='number'&&
-            Number.isFinite(item.createdAt)&&item.createdAt>0)
-            notes.push({path:item.path,createdAt:item.createdAt,mtime:item.mtime});
-        }
-      }catch{}
-    }
-    notes.sort((a,b)=>b.createdAt-a.createdAt);
-    setCreatedNotes(notes);
-    setCreatedDays(new Set(notes.map(n=>dateKey(new Date(n.createdAt)))));
-    }finally{scanPending.current=false;}
+    const notes=await getCreatedNotes(force);
+    setCreatedNotes(old=>old===notes?old:notes);
+    setCreatedDays(old=>{const next=new Set(notes.map(n=>dateKey(new Date(n.createdAt))));return old.size===next.size&&[...old].every(k=>next.has(k))?old:next;});
   },[]);
 
   const refresh=useCallback((force=false)=>{
@@ -294,7 +300,7 @@ export function PrettyHome({config,nonce,onSettings}:{
     const lastCalendar=Math.max(lastCalendarRead.current,currentCalendar().lastAttemptAt??0,currentCalendar().snapshot?.fetchedAt??0);
     const calendarRead=force||started-lastCalendar>=CALENDAR_REFRESH_MS?(lastCalendarRead.current=started,refreshCalendar().then(value=>{setCalendar(value);ready('calendar refresh',String(Date.now()-started)+'ms');}).catch(()=>{})):Promise.resolve();
     // Start network and encrypted cache reads ahead of the full recursive note scan.
-    const recentRead=force||started-lastRecentRead.current>=30000?(lastRecentRead.current=started,readRecentDetailed().then(r=>{setRecentMode(r.mode);const next=r.paths.filter(p=>FILE_RE.test(p));setRecent(old=>old.length===next.length&&old.every((v,i)=>v===next[i])?old:next);}).catch(()=>{})):Promise.resolve();
+    const recentRead=force||started-lastRecentRead.current>=30000?(lastRecentRead.current=started,readRecentDetailed(force).then(r=>{setRecentMode(r.mode);const next=r.paths.filter(p=>FILE_RE.test(p));setRecent(old=>old.length===next.length&&old.every((v,i)=>v===next[i])?old:next);}).catch(()=>{})):Promise.resolve();
     if(taskMutation.current||taskReadPending.current||(!force&&started-lastTaskRead.current<15000)){
       Promise.allSettled([calendarRead,recentRead]).then(()=>{if(refreshId===refreshGeneration.current)scanCreated(force).catch(()=>{});});
       return;
@@ -668,7 +674,7 @@ export function PrettyHome({config,nonce,onSettings}:{
           </>):overlay==='task-edit'&&editingTask?(datePickerOpen?<PrettyTaskDatePicker value={editDue} onCancel={()=>{setDatePickerOpen(false);if(directDue)setOverlay(null);}} onSave={value=>{setEditDue(value);setDatePickerOpen(false);if(directDue){setDirectDue(false);void mutateTask(editingTask,{due:value.trim()||null});}}}/>:<>
             <PrettyScreenHeader title="Edit task" left={{label:'Cancel',onPress:()=>setOverlay(null),disabled:taskBusy}} right={{label:'Save',onPress:()=>mutateTask(editingTask,{...(editTitle.trim()!==editingTask.title?{title:editTitle}:{}),...((editDue.trim()||null)!==editingTask.due?{due:editDue.trim()||null}:{})}),disabled:taskBusy}}/>
             <View style={{padding:20*s,gap:12*s}}><Txt>Task name</Txt><TextInput value={editTitle} onChangeText={setEditTitle} style={{borderWidth:1,padding:10*s,fontSize:body,color:INK}}/><Txt>Due date</Txt><TouchableOpacity accessibilityRole="button" accessibilityLabel="Choose due date" onPress={()=>setDatePickerOpen(true)} disabled={taskBusy} style={{borderWidth:1,borderColor:INK,padding:10*s,flexDirection:'row',alignItems:'center'}}><Glyph name="B10" size={24*s}/><Txt size={body} style={{marginLeft:8*s}}>{editDue||'No due date'}</Txt></TouchableOpacity>{!!mutationError&&<Txt>{mutationError}</Txt>}{taskBusy&&<Txt>Saving to Supernote…</Txt>}</View>
-          </>):overlay==='new-note'?<PrettyNoteCreate onClose={()=>setOverlay(null)}/>:<>
+          </>):overlay==='new-note'?<PrettyNoteCreate onClose={()=>setOverlay(null)} onCreated={()=>refreshAll()}/>:<>
             <PrettyScreenHeader
               title={overlay==='agenda'?'Seven-day agenda':overlay==='event'?'Event details':
                 overlay==='quick-list'?'Quick access':overlay==='stars'?'Stars':overlay==='keywords'?'Keywords':overlay==='favorites'?'Favorites':'Recent notes'}

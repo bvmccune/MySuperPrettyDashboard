@@ -21,7 +21,17 @@ function log(m: string): void {
 
 export type RecentMode = 'opened' | 'modified';
 export interface RecentResult { paths: string[]; mode: RecentMode }
-export async function readRecentDetailed(): Promise<RecentResult> {
+let recentCache:RecentResult|null=null, recentAt=0, recentPending:Promise<RecentResult>|null=null;
+export function readRecentDetailed(force=false):Promise<RecentResult>{
+  if(recentPending)return recentPending;
+  if(!force&&recentCache&&Date.now()-recentAt<30000)return Promise.resolve(recentCache);
+  recentPending=readRecentUncached().then(result=>{
+    if(result){recentCache=result;recentAt=Date.now();}
+    return result??recentCache??{paths:[],mode:'modified'};
+  }).finally(()=>{recentPending=null;});
+  return recentPending;
+}
+async function readRecentUncached():Promise<RecentResult|null>{
   // 1) Direct read of the device's recent list: works on the old firmware and
   //    anywhere /Recent is in FILE:READ scope.
   try {
@@ -42,7 +52,7 @@ export async function readRecentDetailed(): Promise<RecentResult> {
     return {paths: files, mode: 'modified'};
   } catch (e: any) {
     log(`fallback failed: ${e && e.message}`);
-    return {paths: [], mode: 'modified'};
+    return null;
   }
 }
 

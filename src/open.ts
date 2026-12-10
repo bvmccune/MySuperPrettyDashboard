@@ -71,8 +71,13 @@ export async function openFile(path: string, page = 0): Promise<void> {
     leavePlugin();
     return;
   }
-  // Fallback: legacy component intents (old firmware / openFile unavailable).
-  // The Document intent's `page` extra is known to be ignored by the viewer.
+  // Never silently open the last viewed page for an explicit page result.
+  if(page>0){
+    if(/\.note$/i.test(path)&&await openNativeTaskPage(path,page-1))return;
+    try{await NativeUIUtils.showRattaDialog('Could not open the requested page.','The exact page was not opened.','OK',false);}catch{}
+    return;
+  }
+  // Legacy intents are suitable only when no exact page was requested.
   const isDoc = /\.(pdf|epub)$/i.test(path);
   await go(
     () => (isDoc ? DashboardNative.openDocument(path, page) : DashboardNative.openNote(path, page)),
@@ -109,6 +114,10 @@ export async function openVerifiedTaskPage(path:string,page:number,pageId?:strin
   if(await openViaSdk(path,page)){
     leavePlugin();return true;
   }
+  return openNativeTaskPage(path,page,pageId);
+}
+async function openNativeTaskPage(path:string,page:number,pageId?:string):Promise<boolean>{
+  if(!Number.isInteger(page)||page<0||!/^\/storage\/[^\u0000-\u001f]*\.note$/i.test(path))return false;
   try{
     if(typeof DashboardNative.openTaskNote!=='function')return false;
     const dispatched=await DashboardNative.openTaskNote(path,page+1,pageId??'');

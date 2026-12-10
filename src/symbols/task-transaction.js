@@ -14,7 +14,7 @@ function selectRegion(loop,strokes,hits,routes){
 }
 function regionSignature(strokes,region){return JSON.stringify(['ink-v1',region.symbolIndices.map(i=>JSON.stringify(strokes[i].points)).sort(),region.textIndices.map(i=>JSON.stringify(strokes[i].points)).sort()]);}
 function highlightedTextSignature(strokes,region){return JSON.stringify(['highlighted-ink-v1',region.textIndices.map(i=>JSON.stringify(strokes[i].points)).sort()]);}
-function createTransaction({journal,create,verify,deferJournal=false}){let busy=false;return async function submit(draft,cancel=()=>false,guard=async()=>{}){
+function createTransaction({journal,create,verify,deferJournal=false,verifyAttempts=1,wait=()=>Promise.resolve()}){let busy=false;return async function submit(draft,cancel=()=>false,guard=async()=>{}){
  if(cancel())throw Error('Task cancelled');
  if(busy)throw Error('Task operation in progress');
  if((!draft.explicitEnclosure&&!draft.explicitHighlight)||!draft.fileId||!draft.pageId||!draft.regionId||!draft.symbolId||!draft.listId||!draft.title?.trim()||!/^\d{4}-\d{2}-\d{2}$/.test(draft.due))throw Error('Incomplete task');
@@ -37,7 +37,12 @@ function createTransaction({journal,create,verify,deferJournal=false}){let busy=
  if(!armed)throw Error('Task dispatch was not journaled');
  if(typeof id!=='string'||!id)throw Error('Missing task ID');
  await journal.put(key,{status:'pending',id});
- if(!await verify(id,draft))throw Error('Task verification failed');
+ let confirmed=false;
+ for(let attempt=0;attempt<verifyAttempts;attempt++){
+  try{if(await verify(id,draft)){confirmed=true;break;}}catch{/* Read-only verification can be retried. */}
+  if(attempt+1<verifyAttempts)await wait();
+ }
+ if(!confirmed)throw Error('Task verification failed');
  await journal.put(key,{status:'created',id});return {status:'created',id};
  }finally{busy=false;}
 };}

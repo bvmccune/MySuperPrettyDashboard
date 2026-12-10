@@ -12,7 +12,7 @@ const {createJournal}=require('./task-journal');
 const runtime=require('./runtime');
 const {DashboardNative}=NativeModules;
 const journal=createJournal({read:()=>DashboardNative.loadSymbolTaskJournal(),write:(v:string)=>DashboardNative.saveSymbolTaskJournal(v)});
-const transaction=createTransaction({journal,create:createLinkedSymbolTask,verify:verifyLinkedSymbolTask,deferJournal:true});
+const transaction=createTransaction({journal,create:createLinkedSymbolTask,verify:verifyLinkedSymbolTask,deferJournal:true,verifyAttempts:3,wait:()=>new Promise<void>(resolve=>setTimeout(resolve,400))});
 export type TaskPreview=SymbolTaskDraft&{explicitEnclosure?:true;explicitHighlight?:true;regionId:string;symbolId:string;stamp:string};
 async function current(){const path=unwrap(await PluginCommAPI.getCurrentFilePath()),page=unwrap(await PluginCommAPI.getCurrentPageNum());if(!safe(path)||!Number.isInteger(page)||page<0)throw Error('Open a supported notebook page first.');return {path:stringPath(path),page:page as number};}
 function stringPath(p:unknown):string{return String(p);}
@@ -47,7 +47,7 @@ export async function previewCurrentTask(routes:Record<string,string>,hint?:{pat
   const markers=markerIndices.map((index:number,i:number)=>({...hint.markers![i],points:strokes[index].points}));
   const region=selectHighlighted(strokes,markers,symbolIndices);if(!region)throw Error('Ambiguous highlighted text.');
   if(cancel())throw Error('Gesture context changed.');
-  const title=await recognize(region.textIndices.map((i:number)=>strokes[i].element),size);if(!title||title.length>500)throw Error('Task handwriting could not be recognized.');
+  const title=await recognize(region.textIndices.map((i:number)=>strokes[i].element),size,cancel);if(!title||title.length>500)throw Error('Task handwriting could not be recognized.');
   const regionId=await DashboardNative.hashHex('SHA-256',highlightedTextSignature(strokes,region));
   const after=await current();if(cancel()||after.path!==path||after.page!==page||await DashboardNative.symbolFileStamp(path)!==stamp)throw Error('Notebook changed; retry.');
   return {explicitHighlight:true,title,due:today(),path,page,fileId,pageId,regionId,symbolId:id,listId,stamp};
@@ -58,7 +58,7 @@ export async function previewCurrentTask(routes:Record<string,string>,hint?:{pat
  const library=await runtime.list();
  const region=selectRegion(loop.points,strokes,detect(strokes,library),routes);
  if(!region)throw Error('No unambiguous enclosed task found.');
- const title=await recognize(region.textIndices.map((i:number)=>strokes[i].element),size);
+ const title=await recognize(region.textIndices.map((i:number)=>strokes[i].element),size,cancel);
  if(!title||title.length>500)throw Error('Task handwriting could not be recognized.');
  const regionId=await DashboardNative.hashHex('SHA-256',regionSignature(strokes,region));
  const after=await current();

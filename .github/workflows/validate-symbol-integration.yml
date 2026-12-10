@@ -35,25 +35,11 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v4
-        with:
-          packages: 'platform-tools platforms;android-35 build-tools;35.0.0 ndk;27.1.12297006'
-          log-accepted-android-sdk-licenses: 'false'
-
-      - name: Verify build environment
-        shell: bash
+      - name: Verify test environment
         run: |
-          set -euo pipefail
           node --version
           npm --version
           java -version
-          sdkmanager --version
-          test -n "${ANDROID_HOME:-}"
-          test -d "$ANDROID_HOME/platforms/android-35"
-          test -d "$ANDROID_HOME/build-tools/35.0.0"
-          test -d "$ANDROID_HOME/ndk/27.1.12297006"
-          test -f android/gradlew
           test -f package-lock.json
           test -f PluginConfig.json
 
@@ -119,29 +105,5 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund
           npm test
 
-      - name: Align SDK library NDK with installed Android NDK
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-          p = Path("node_modules/sn-plugin-lib/android/build.gradle")
-          if not p.exists():
-              raise SystemExit("Cannot find SDK Android build.gradle to apply NDK fix")
-          source = p.read_text()
-          source = re.sub(r"^\s*ndkVersion\s*=?\s*.*$", "", source, flags=re.M)
-          if "android {" not in source:
-              raise SystemExit("No Android DSL block in SDK library")
-          source = source.replace("android {", 'android {\n    ndkVersion rootProject.ext.ndkVersion', 1)
-          p.write_text(source)
-          print("SDK Android NDK aligned to project 27.1.12297006")
-          PY
-
-      - name: Build Supernote plugin
-        shell: bash
-        run: |
-          set -euo pipefail
-          chmod +x buildPlugin.sh
-          ./buildPlugin.sh
-
+      # Native compilation and release-package verification run in the
+      # separate Build Supernote Plugin workflow, not twice per commit.

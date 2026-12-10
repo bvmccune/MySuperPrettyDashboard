@@ -82,3 +82,12 @@ it('does not misroute Favorites to Files when direct Favorites is not exposed',a
  await openNativeFavorites();expect(dialog).toHaveBeenCalled();
  expect(native.openFolder).not.toHaveBeenCalled();expect(leavePlugin).not.toHaveBeenCalled();
 });
+
+it('does not open a random last-viewed PDF page when an exact result cannot be opened',async()=>{
+ sdk.mockResolvedValue(false);await openFile('/storage/emulated/0/Document/Example.pdf',3);
+ expect(native.openDocument).not.toHaveBeenCalled();expect(leavePlugin).not.toHaveBeenCalled();expect(dialog).toHaveBeenCalled();
+});
+it('uses verified native task-page dispatch for an explicit notebook page instead of legacy note intent',async()=>{
+ sdk.mockResolvedValue(false);await openFile(note,3);
+ expect(sdk).toHaveBeenCalledTimes(1);expect(native.openTaskNote).toHaveBeenCalledWith(note,3,'');expect(native.openNote).not.toHaveBeenCalled();
+});

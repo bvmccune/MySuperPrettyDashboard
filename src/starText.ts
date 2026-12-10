@@ -176,11 +176,16 @@ async function readStarGeom(path: string, page0: number): Promise<StarGeom | nul
 /** OCR strokes, retrying the transient "Recognition failed (117)" error. '' if
  *  it recognises nothing (the firmware OCR is unreliable; hence 'image' mode).
  *  `size` MUST be the full page size: recognizeElements rejects a smaller rect. */
-export async function recognize(elements: any[], size: any): Promise<string> {
+export async function recognize(elements: any[], size: any, cancel:()=>boolean=()=>false): Promise<string> {
   for (let attempt = 0; attempt < 3; attempt++) {
-    const raw: any = await PluginCommAPI.recognizeElements(elements, {width: size?.width, height: size?.height});
-    if (raw && raw.success) return typeof raw.result === 'string' ? raw.result.replace(/\s+/g, ' ').trim() : '';
-    await sleep(150);
+    if(cancel())return '';
+    try{
+      const raw: any = await PluginCommAPI.recognizeElements(elements, {width: size?.width, height: size?.height});
+      if(cancel())return '';
+      const text=typeof raw==='string'?raw:raw?.success===true&&typeof raw.result==='string'?raw.result:'';
+      if(text.trim())return text.replace(/\s+/g,' ').trim();
+    }catch{/* Native recognition can throw transiently; no writes here. */}
+    if(attempt<2)await sleep(150);
   }
   return '';
 }

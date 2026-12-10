@@ -187,12 +187,10 @@ it('routes device Back through destination navigation and ignores Back during a 
   expect(onClose).toHaveBeenCalledTimes(1);
 });
 
-it('adds native Favorites with filled star and no page option',async()=>{
+it('does not create a new known-unsupported native Favorites destination',async()=>{
  await render(-1);await press('Choose Favorites');
- expect(input('Shortcut name').props.value).toBe('Favorites');
- expect(touch('Filled star / Favorites').props.accessibilityState.checked).toBe(true);
- expect(touch('Specific page')).toBeUndefined();await press('Add');
- expect(disk.quick[0]).toEqual({kind:'note-last',path:'app:favorites',label:'Favorites',icon:'B69'});
+ expect(hasText('Native Favorites has no supported external navigation route on this firmware.')).toBe(true);
+ expect(input('Shortcut name')).toBeUndefined();expect(write).not.toHaveBeenCalled();
 });
 
 it('provides immediate edit from shortcut management and collapses the full icon catalog',async()=>{

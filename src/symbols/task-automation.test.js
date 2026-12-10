@@ -25,3 +25,12 @@ test('task OCR waits until pen event and keyword processing are idle',async()=>{
  coordinator.offer({kind:'highlight'});await tick();expect(preview).not.toHaveBeenCalled();
  busy=false;await tick();expect(preview).toHaveBeenCalledTimes(1);expect(submit).toHaveBeenCalledTimes(1);
 });
+
+test('eventual native task visibility retries only verification, never creation',async()=>{
+ let disk=null;const journal=createJournal({read:async()=>disk,write:async v=>{disk=v;}});
+ const create=jest.fn(async()=> 'fixture-id'),verify=jest.fn().mockRejectedValueOnce(Error('temporary')).mockResolvedValueOnce(false).mockResolvedValueOnce(true),wait=jest.fn(async()=>{});
+ const submit=createTransaction({journal,create,verify,verifyAttempts:3,wait});
+ const draft={explicitHighlight:true,fileId:'f',pageId:'p',regionId:'r',symbolId:'s',listId:'l',title:'Example task',due:'2026-01-01'};
+ expect(await submit(draft)).toEqual({status:'created',id:'fixture-id'});
+ expect(create).toHaveBeenCalledTimes(1);expect(verify).toHaveBeenCalledTimes(3);expect(wait).toHaveBeenCalledTimes(2);
+});

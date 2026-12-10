@@ -20,7 +20,7 @@ it('passes only highlighted multiline ink, including a pen dot, into OCR and ver
  (PluginFileAPI.getElements as jest.Mock).mockResolvedValue(rows);
  const hint={kind:'highlight',path,page:0,symbolId:'boxed-x',markers:[{num:5,points:mark1,radius:8},{num:6,points:mark2,radius:8}],symbols:[{num:7,points:box},{num:8,points:x1},{num:9,points:x2}]};
  const draft=await previewCurrentTask({'boxed-x':'fixture-list'},hint);
- expect(recognize).toHaveBeenCalledWith([ink1,dot,ink2],{width:1920,height:2560});
+ expect(recognize).toHaveBeenCalledWith([ink1,dot,ink2],{width:1920,height:2560},expect.any(Function));
  expect(PluginCommAPI.recycleElement).toHaveBeenCalledTimes(9);
  expect(draft).toMatchObject({title:'Synthetic multiline task',listId:'fixture-list',fileId:'fixture-file',pageId:'fixture-page',path,page:0,explicitHighlight:true});
  expect(await submitConfirmedTask(draft,()=>false,true)).toEqual({status:'created',id:'fixture-task'});

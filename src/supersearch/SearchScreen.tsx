@@ -7,7 +7,7 @@
  *
  * Shared with SuperHubOne (copied by its tools/sync-supersearch.sh): change it here.
  */
-import {SearchMode,SearchModeSelector,rememberSearchMode} from './SearchMode';
+import {SearchMode,SearchModeSelector,SymbolSelector,rememberSearchMode} from './SearchMode';
 import {approvedIcon,ApprovedIcon} from '../approvedIcons';
 import {PageGallery} from '../PrettyPageGallery';
 import {SymbolBoundary} from './SymbolBoundary';
@@ -434,7 +434,7 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
   const generation=useRef(0);
   const [granted,setGranted]=useState(false);
   const [resultPage,setResultPage]=useState(0);
-  const [symbolDefs,setSymbolDefs]=useState<SymbolDefinition[]>([]),[symbolId,setSymbolId]=useState(props.initialSymbolId??''),[symbolMenu,setSymbolMenu]=useState(false),[symbolHits,setSymbolHits]=useState<KeywordHit[]>([]),[symbolSearched,setSymbolSearched]=useState(false),[symbolBusy,setSymbolBusy]=useState(false);
+  const [symbolDefs,setSymbolDefs]=useState<SymbolDefinition[]>([]),[symbolId,setSymbolId]=useState(props.initialSymbolId??''),[symbolHits,setSymbolHits]=useState<KeywordHit[]>([]),[symbolSearched,setSymbolSearched]=useState(false),[symbolBusy,setSymbolBusy]=useState(false);
   const symbolGeneration=useRef(0);
   const initialSymbolSearch=useRef(!!props.initialSubmit&&!!props.initialSymbolId);
   const symbolRuntime=require('../symbols/runtime');
@@ -509,7 +509,7 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
         onReady: i=>{if(gen===generation.current)setIndex(i);},
         decideInk: (pages, per) =>
           new Promise<boolean>(resolve => {
-            if(!alive.current){resolve(false);return;}
+            if(!alive.current||gen!==generation.current){resolve(false);return;}
             inkAnswer.current = resolve;
             setInkAsk({pages, per});
           }),
@@ -554,10 +554,10 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
 
   useEffect(()=>{if(granted&&active&&mode!=='symbols')void refresh();},[granted,active,mode]);
   useEffect(()=>{let live=true;if(mode==='symbols'&&page==='search'){void symbolRuntime.list().then((defs:SymbolDefinition[])=>{if(live)setSymbolDefs(defs.filter(d=>d.searchable!==false));}).catch(()=>{if(live)setError('Private symbol library unavailable.');});}return()=>{live=false;};},[mode,page]);
-  const chooseSymbol=(id:string)=>{symbolGeneration.current++;setSymbolId(id);setSymbolMenu(false);setSymbolHits([]);setSymbolSearched(false);setSymbolBusy(false);setResultPage(0);};
-  async function runSymbolSearch(){const def=symbolDefs.find(d=>d.id===symbolId);if(!def||symbolBusy)return;const gen=++symbolGeneration.current;setSymbolBusy(true);setSymbolSearched(true);setError('');setSymbolHits([]);setResultPage(0);try{const cached=await cachedSymbolHits();let hits=cached;if(def.registerKeyword!==false){const native=await scanKeywords(['/storage/emulated/0/Note','/storage/emulated/0/Document'],false);hits=[...hits,...native.hits];}if(alive.current&&gen===symbolGeneration.current){const unique=new Map<string,KeywordHit>();for(const hit of hits)if(sameKeyword(hit.keyword,def.keyword))unique.set(JSON.stringify([hit.file,hit.page]),hit);setSymbolHits([...unique.values()].sort((a,b)=>b.mtime-a.mtime||a.file.localeCompare(b.file)||a.page-b.page));}}catch{if(alive.current&&gen===symbolGeneration.current)setError('Symbol search could not be completed.');}finally{if(alive.current&&gen===symbolGeneration.current)setSymbolBusy(false);}}
+  const chooseSymbol=(id:string)=>{symbolGeneration.current++;setSymbolId(id);setSymbolHits([]);setSymbolSearched(false);setSymbolBusy(false);setResultPage(0);};
+  async function runSymbolSearch(){const def=symbolDefs.find(d=>d.id===symbolId);if(symbolBusy)return;if(!def){setError('Select a searchable symbol first.');return;}const gen=++symbolGeneration.current;setSymbolBusy(true);setSymbolSearched(true);setError('');setSymbolHits([]);setResultPage(0);try{const cached=await cachedSymbolHits();let hits=cached;if(def.registerKeyword!==false){const native=await scanKeywords(['/storage/emulated/0/Note','/storage/emulated/0/Document'],false);hits=[...hits,...native.hits];}if(alive.current&&gen===symbolGeneration.current){const unique=new Map<string,KeywordHit>();for(const hit of hits)if(sameKeyword(hit.keyword,def.keyword))unique.set(JSON.stringify([hit.file,hit.page]),hit);setSymbolHits([...unique.values()].sort((a,b)=>b.mtime-a.mtime||a.file.localeCompare(b.file)||a.page-b.page));}}catch{if(alive.current&&gen===symbolGeneration.current)setError('Symbol search could not be completed.');}finally{if(alive.current&&gen===symbolGeneration.current)setSymbolBusy(false);}}
   useEffect(()=>{if(granted&&mode==='symbols'&&initialSymbolSearch.current&&symbolDefs.some(d=>d.id===symbolId)){initialSymbolSearch.current=false;void runSymbolSearch();}},[granted,mode,symbolDefs,symbolId]);
-  const changeMode=(m:SearchMode)=>{symbolGeneration.current++;setSymbolBusy(false);setSymbolSearched(false);setSymbolHits([]);generation.current++;modeRef.current=m;setMode(m);rememberSearchMode(m);props.onModeChange?.(m);setActive(null);setQuery('');setError('');setResultPage(0);indexRef.current=null;setIndexState(null);setHeads([]);setFilter('all');setStarred(false);setWhen({kind:'all'});setScope(null);setSymbolMenu(false);if(m==='dates'){dateReturn.current='search';setPage('dates');}};
+  const changeMode=(m:SearchMode)=>{if(m===modeRef.current)return;inkAnswer.current?.(false);inkAnswer.current=null;setInkAsk(null);symbolGeneration.current++;setSymbolBusy(false);setSymbolSearched(false);setSymbolHits([]);generation.current++;modeRef.current=m;setMode(m);rememberSearchMode(m);props.onModeChange?.(m);setActive(null);setQuery('');setError('');setResultPage(0);indexRef.current=null;setIndexState(null);setHeads([]);setFilter('all');setStarred(false);setWhen({kind:'all'});setScope(null);if(m==='dates'){dateReturn.current='search';setPage('dates');}};
   // The results follow the index (it grows while reading) and the options, without losing the chosen chip.
   const res = useMemo(
     () => (index && active && mode!=='symbols' ? search(index, active.q, {mode,when: active.when, settings, headings: heads, scope: active.scope, starred: active.starred}) : null),
@@ -699,10 +699,10 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
     <PrettyScreenHeader title="Search" left={{label:'Close',icon:'B57',onPress:props.onBack??props.onClose}} right={{label:'Settings',icon:'B17',onPress:()=>setPage(mode==='symbols'?'symbols':'settings')}}/>
     <View style={{flexDirection:'row',alignItems:'center',borderBottomWidth:1,borderColor:INK,minHeight:52}}>
       <SearchModeSelector mode={mode} onChange={changeMode}/>
-      {mode==='symbols'?<Pressable accessibilityLabel="Choose symbol" onPress={()=>setSymbolMenu(true)} style={{flex:1,flexDirection:'row',alignItems:'center',gap:8,paddingLeft:8}}>{selectedSymbol&&<SymbolIcon symbol={selectedSymbol}/>}<Text style={[st.rowName,{flex:1}]}>{selectedSymbol?.name??'Select symbol'}</Text><Image source={approvedIcon('B27')} style={{width:20,height:20}}/></Pressable>:<TextInput value={query} onChangeText={setQuery} onSubmitEditing={()=>go(query)} placeholder={mode==='dates'?'Choose a date':'Search'} placeholderTextColor="#777" returnKeyType="search" autoCorrect={false} autoCapitalize="none" style={{flex:1,minWidth:0,fontFamily:dashboardFont(500),fontSize:21,color:INK,paddingHorizontal:12}}/>}
+      {mode==='symbols'?<SymbolSelector value={symbolId} onChange={chooseSymbol} definitions={symbolDefs} onManage={()=>setPage('symbols')}/>:<TextInput value={query} onChangeText={setQuery} onSubmitEditing={()=>go(query)} placeholder={mode==='dates'?'Choose a date':'Search'} placeholderTextColor="#777" returnKeyType="search" autoCorrect={false} autoCapitalize="none" style={{flex:1,minWidth:0,fontFamily:dashboardFont(500),fontSize:21,color:INK,paddingHorizontal:12}}/>}
       {!!query&&action('B56','Clear search',()=>go(''))}
       {action('B16','Search',()=>mode==='symbols'?void runSymbolSearch():mode==='dates'&&!query?(dateReturn.current='search',setPage('dates')):go(query),true)}
-      {symbolMenu&&<Modal transparent visible animationType="none" onRequestClose={()=>setSymbolMenu(false)}><View style={{flex:1}}><Pressable style={{position:'absolute',top:0,bottom:0,left:0,right:0}} onPress={()=>setSymbolMenu(false)}/><View style={{position:'absolute',top:108,left:210,right:48,maxHeight:'70%',backgroundColor:'#fff',borderWidth:1}}><ScrollView>{symbolDefs.map(d=><View key={d.id}><Pressable onPress={()=>chooseSymbol(d.id)} delayLongPress={200} onLongPress={()=>{setSymbolMenu(false);setPage('symbols');}} style={{flexDirection:'row',alignItems:'center',padding:8,gap:8}}><SymbolIcon symbol={d}/><Text style={[st.rowName,{flex:1}]}>{d.name??d.keyword}</Text>{d.id===symbolId&&<Image source={approvedIcon('B63')} style={{width:24,height:24}}/>}</Pressable><DottedRule/></View>)}{!symbolDefs.length&&<Text style={{padding:12,color:INK}}>No searchable symbols.</Text>}</ScrollView></View></View></Modal>}
+
     </View>
     <View style={{flexDirection:'row',alignItems:'center',borderBottomWidth:1,borderColor:LINE,paddingLeft:14,minHeight:48}}>
       <Text style={[st.rowPath,{flex:1}]}>{showingResults?pl(displayRows.length,viewMode==='grid'?'preview':'result'):[whenLabel(when),settings.sort==='best'?'Best match':'Newest first',scope?'Folder selected':''].filter(Boolean).join(' · ')}</Text>

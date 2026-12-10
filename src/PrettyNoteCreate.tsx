@@ -69,7 +69,7 @@ function TemplatePreview({kind,portrait}:{kind:string;portrait:boolean}){
     </View>}
   </View>;
 }
-export function PrettyNoteCreate({onClose}:{onClose:()=>void}):React.JSX.Element{
+export function PrettyNoteCreate({onClose,onCreated}:{onClose:()=>void;onCreated?:()=>void}):React.JSX.Element{
   const [name,setName]=useState(()=>defaultNoteName());
   const nameInput=useRef<TextInput>(null);
   const [mode,setMode]=useState<0|1>(1);
@@ -123,6 +123,7 @@ export function PrettyNoteCreate({onClose}:{onClose:()=>void}):React.JSX.Element
         }catch(e:any){last=String(e?.message||e);}
       }
       if(!created)throw new Error(last);
+      onCreated?.();
       onClose();
       await openFile(path);
     }catch(e:any){setMessage(String(e?.message||e));}
