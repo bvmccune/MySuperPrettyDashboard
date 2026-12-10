@@ -37,7 +37,8 @@ function createEngine(sdk,recognize=scan,resolveLabel=id=>require('./keyword-pro
  if(!safe(loc.path)||!Number.isInteger(loc.page)||loc.page<0){buffer=[];place='';onReset();return;}
  if(place!==loc.key){buffer=[];onReset();place=loc.key;}else if(received-last>4000){buffer=[];}last=received;
  const size=unwrap(await comm.getPageDisplaySize());if(size?.width!==1920||size?.height!==2560){buffer=[];onReset();return;}
- for(const e of ink){
+ for(let inkIndex=0;inkIndex<ink.length;inkIndex++){
+ const e=ink[inkIndex];
  if(e.pageNum!==loc.page){buffer=[];onReset();continue;}
  const a=e.stroke.points,n=unwrap(await a.size());if(!Number.isInteger(n)||n<1||n>2048){buffer=[];onReset();continue;}
  const raw=unwrap(await a.getRange(0,n));if(!Array.isArray(raw)||raw.length!==n||raw.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y)||p.x<0||p.x>21632||p.y<0||p.y>16224)){buffer=[];onReset();continue;}
@@ -48,7 +49,7 @@ function createEngine(sdk,recognize=scan,resolveLabel=id=>require('./keyword-pro
  if(!hit)continue;
  stats.matches++;buffer=[];
  // Do not initiate a task or conversion from a superseded event. Native keyword registration remains independent.
- if(pending===1)onMatch(loc,hit.id,matched);else onReset();
+ if(pending===1&&inkIndex===ink.length-1&&els[els.length-1]===e)onMatch(loc,hit.id,matched);else onReset();
  const label=resolveLabel(hit.id);if(!label){stats.message='Symbol recognized';continue;}
  
  try{

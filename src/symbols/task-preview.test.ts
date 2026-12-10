@@ -2,7 +2,7 @@ jest.mock('react-native',()=>{let saved:string|null=null;return {NativeModules:{
 jest.mock('sn-plugin-lib',()=>({PluginFileAPI:{getPageSize:jest.fn(async()=>({width:1920,height:2560})),getElements:jest.fn()},PluginCommAPI:{getCurrentFilePath:jest.fn(async()=>'/storage/emulated/0/Note/Example.note'),getCurrentPageNum:jest.fn(async()=>0),recycleElement:jest.fn(async()=>true)},PluginNoteAPI:{saveCurrentNote:jest.fn(async()=>true)}}));
 jest.mock('../starText',()=>({recognize:jest.fn(async()=> 'Synthetic multiline task')}));
 jest.mock('../notepage',()=>({noteStableFileId:jest.fn(async()=> 'fixture-file'),pageIdAt:jest.fn(async()=> 'fixture-page')}));
-jest.mock('../prettyCloud',()=>({createLinkedSymbolTask:jest.fn(async()=> 'fixture-task'),verifyLinkedSymbolTask:jest.fn(async()=>true)}));
+jest.mock('../prettyCloud',()=>({createLinkedSymbolTask:jest.fn(async(_draft:unknown,_cancel:unknown,_guard:unknown,beforeDispatch:(check:()=>Promise<void>)=>Promise<void>)=>{await beforeDispatch(async()=>{});return 'fixture-task';}),verifyLinkedSymbolTask:jest.fn(async()=>true)}));
 jest.mock('./runtime',()=>({list:jest.fn(async()=>[])}));
 import {PluginFileAPI,PluginCommAPI} from 'sn-plugin-lib';
 import {recognize} from '../starText';

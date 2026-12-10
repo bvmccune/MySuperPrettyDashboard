@@ -14,18 +14,28 @@ function selectRegion(loop,strokes,hits,routes){
 }
 function regionSignature(strokes,region){return JSON.stringify(['ink-v1',region.symbolIndices.map(i=>JSON.stringify(strokes[i].points)).sort(),region.textIndices.map(i=>JSON.stringify(strokes[i].points)).sort()]);}
 function highlightedTextSignature(strokes,region){return JSON.stringify(['highlighted-ink-v1',region.textIndices.map(i=>JSON.stringify(strokes[i].points)).sort()]);}
-function createTransaction({journal,create,verify}){let busy=false;return async function submit(draft,cancel=()=>false,guard=async()=>{}){
+function createTransaction({journal,create,verify,deferJournal=false}){let busy=false;return async function submit(draft,cancel=()=>false,guard=async()=>{}){
  if(cancel())throw Error('Task cancelled');
  if(busy)throw Error('Task operation in progress');
  if((!draft.explicitEnclosure&&!draft.explicitHighlight)||!draft.fileId||!draft.pageId||!draft.regionId||!draft.symbolId||!draft.listId||!draft.title?.trim()||!/^\d{4}-\d{2}-\d{2}$/.test(draft.due))throw Error('Incomplete task');
  busy=true;try{
  const key=JSON.stringify([draft.fileId,draft.pageId,draft.regionId,draft.symbolId]);
  const previous=await journal.get(key);if(previous){if(previous.status==='pending'&&previous.id&&await verify(previous.id,draft)){await journal.put(key,{status:'created',id:previous.id});return {status:'created',id:previous.id};}return {status:previous.status,id:previous.id};}
- await guard();
- if(cancel())throw Error('Task cancelled');
- await journal.put(key,{status:'pending'});
- if(cancel())return {status:'pending'};
- const id=await create(draft,cancel,guard);if(typeof id!=='string'||!id)throw Error('Missing task ID');
+ // The real cloud adapter calls this only after read-only preflight. A
+ // cancellation before dispatch is distinguishable from an uncertain POST.
+ let armed=false;
+ const beforeDispatch=async(finalCheck=async()=>{})=>{
+  if(armed)throw Error('Task dispatch already armed');
+  await guard();if(cancel())throw Error('Task cancelled');
+  await journal.put(key,{status:'pending'});
+  try{await guard();await finalCheck();if(cancel())throw Error('Task cancelled');}
+  catch(error){await journal.discardUnsent(key);throw error;}
+  armed=true;
+ };
+ if(!deferJournal)await beforeDispatch();
+ const id=await create(draft,cancel,guard,beforeDispatch);
+ if(!armed)throw Error('Task dispatch was not journaled');
+ if(typeof id!=='string'||!id)throw Error('Missing task ID');
  await journal.put(key,{status:'pending',id});
  if(!await verify(id,draft))throw Error('Task verification failed');
  await journal.put(key,{status:'created',id});return {status:'created',id};

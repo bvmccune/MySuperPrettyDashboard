@@ -181,3 +181,42 @@ test('native keyword write failure does not reset the already recognized symbol 
  worker.enable(true);await worker.handle([e(1)]);const before=resets;await worker.handle([e(2)]);
  assert.equal(matches,1);assert.equal(resets,before);assert.match(worker.snapshot().message,/keyword registration failed/);
 });
+
+test('read-only preflight failure leaves a gesture retryable, but uncertain dispatch never retries',async()=>{
+ const {createTransaction}=require('../src/symbols/task-transaction');
+ const {createJournal}=require('../src/symbols/task-journal');
+ let disk=null,preflightFails=true,posts=0;
+ const journal=createJournal({read:async()=>disk,write:async v=>{disk=v;}});
+ const draft={explicitHighlight:true,fileId:'f',pageId:'p',regionId:'r',symbolId:'s',listId:'l',title:'Synthetic task',due:'2026-01-01'};
+ const create=async(_d,_c,_g,beforeDispatch)=>{if(preflightFails)throw Error('Missing list');await beforeDispatch();posts++;throw Error('Uncertain POST');};
+ const submit=createTransaction({journal,create,verify:async()=>false,deferJournal:true});
+ await assert.rejects(submit(draft),/Missing list/);assert.equal(disk,null);
+ preflightFails=false;await assert.rejects(submit(draft),/Uncertain POST/);
+ assert.equal((await submit(draft)).status,'pending');assert.equal(posts,1);
+});
+test('cancel after a durable reservation but before dispatch allows a safe retry',async()=>{
+ const {createTransaction}=require('../src/symbols/task-transaction');
+ const {createJournal}=require('../src/symbols/task-journal');
+ let disk=null,cancelled=false,posts=0,first=true;
+ const journal=createJournal({read:async()=>disk,write:async v=>{disk=v;if(first){first=false;cancelled=true;}}});
+ const draft={explicitHighlight:true,fileId:'f',pageId:'p',regionId:'r',symbolId:'s',listId:'l',title:'Synthetic task',due:'2026-01-01'};
+ const submit=createTransaction({journal,create:async()=>{posts++;return 'id';},verify:async()=>true});
+ await assert.rejects(submit(draft,()=>cancelled),/cancelled/);assert.equal(posts,0);assert.deepEqual(JSON.parse(disk).entries,{});
+ cancelled=false;assert.equal((await submit(draft,()=>cancelled)).status,'created');assert.equal(posts,1);
+});
+test('journal reloads after a write that persisted but threw',async()=>{
+ const {createJournal}=require('../src/symbols/task-journal');let disk=null;
+ const key='["f","p","r","s"]';
+ const journal=createJournal({read:async()=>disk,write:async v=>{disk=v;throw Error('Interrupted');}});
+ await assert.rejects(journal.put(key,{status:'pending'}),/not verified/);
+ assert.deepEqual(await journal.get(key),{status:'pending'});
+});
+test('batched pen events only automate a symbol at the final stroke',async()=>{
+ const {createEngine}=require('../src/symbols/event-engine');
+ let matches=0;
+ const sdk={PluginManager:{},PluginCommAPI:{getCurrentFilePath:async()=>'/storage/emulated/0/Note/Example.note',getCurrentPageNum:async()=>0,getPageDisplaySize:async()=>({width:1920,height:2560}),recycleElement:async()=>true},PluginFileAPI:{}};
+ const worker=createEngine(sdk,ss=>({hits:ss.length===2?[{id:'boxed-x',strokeIds:[0,1]}]:[]}),()=>undefined,undefined,()=>{},()=>{},()=>{matches++;});
+ const e=num=>({uuid:String(num),type:0,layerNum:0,pageNum:0,numInPage:num,thickness:200,stroke:{penType:10,points:{size:async()=>2,getRange:async()=>[{x:200,y:300},{x:400,y:500}]}}});
+ worker.enable(true);await worker.handle([e(1),e(2),e(3)]);assert.equal(matches,0);
+ worker.enable(true);await worker.handle([e(4),e(5)]);assert.equal(matches,1);
+});
