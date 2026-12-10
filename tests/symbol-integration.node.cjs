@@ -238,3 +238,16 @@ test('five-stroke search heuristic cannot authorize deletion of uncertain extra 
  const hit=scan(strokes).hits.find(h=>h.id==='boxed-x');assert.ok(hit);assert.equal(hit.ambiguous,true);
  assert.equal(planDigitalSymbol({hit,definition:defaults[0],strokes,pageWidth:1920,pageHeight:2560}),null);
 });
+
+test('search content filters do not offer page-only options in file-name mode',()=>{
+ const {contentFilters}=require('../src/supersearch/search-presentation');
+ assert.deepEqual(contentFilters('files'),['all','folders','notes','docs','pictures']);
+ assert.ok(contentFilters('all').includes('pages'));assert.deepEqual(contentFilters('symbols'),[]);
+});
+test('search previews collapse duplicate exact destinations but retain folder and notebook targets',()=>{
+ const {galleryRows,resultOrder}=require('../src/supersearch/search-presentation');
+ const rows=[{key:'a',path:'Example.note',page:1,mtime:1},{key:'b',path:'Example.note',page:1,mtime:1},{key:'c',path:'Example.note',page:0,mtime:2},{key:'d',path:'Example',page:-1,mtime:3},{key:'e',path:'Example.note',page:2,mtime:5}];
+ assert.deepEqual(galleryRows(rows).map(r=>r.key),['a','c','d','e']);
+ assert.deepEqual(resultOrder(rows,'newest').map(r=>r.key),['e','d','c','a','b']);
+ assert.deepEqual(resultOrder(rows,'best'),rows);assert.equal(rows[0].key,'a');
+});

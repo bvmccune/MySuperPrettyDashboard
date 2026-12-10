@@ -55,6 +55,7 @@ import {
 } from './engine';
 
 const {sameKeyword}=require('../symbols/symbol-keywords');
+const {contentFilters,resultOrder,galleryRows}=require('./search-presentation');
 const INK = '#000000';
 const GREY = '#555555';
 const LINE = '#bbbbbb';
@@ -415,13 +416,14 @@ interface Active {
 }
 
 type UnifiedResult={key:string;path:string;page:number;name:string;body:string;icon:ApprovedIcon;mtime:number;nameHit?:NameHit;pageHit?:FileHit['pages'][number]};
-function unifiedResults(res:Results|null,filter:Filter,index:Index|null):UnifiedResult[]{
+function unifiedResults(res:Results|null,filter:Filter,index:Index|null,mode:SearchMode):UnifiedResult[]{
  if(!res)return [];
  const rows:UnifiedResult[]=[];
+ const pageIcon:ApprovedIcon=mode==='stars'?'B69':mode==='handwriting'?'B51':mode==='typed'?'B24':mode==='dates'?'B13':'B26';
  const show=(f:Filter)=>filter==='all'||filter===f;
  for(const h of [...res.folders,...res.files])if(show(KIND_FILTER[h.kind]))rows.push({key:'name:'+h.path,path:h.path,page:h.kind==='folder'?-1:0,name:h.name,body:h.folder,icon:h.kind==='folder'?'B02':h.kind==='note'?'B15':h.kind==='picture'?'B72':'B70',mtime:h.mtime,nameHit:h});
- for(const [list,kind] of [[res.pages,'pages'],[res.pdf,'docs'],[res.mentions,'pages']] as const)if(show(kind))for(const h of list){for(const pg of h.pages)rows.push({key:'page:'+h.open+':'+pg.p,path:h.open,page:pg.p,name:h.name,body:pg.body,icon:kind==='docs'?'B70':'B26',mtime:index?.notes[h.open]?.mtime??0,pageHit:pg});if(!h.pages.length)rows.push({key:'doc:'+h.open,path:h.open,page:0,name:h.name,body:h.note??h.folder,icon:'B70',mtime:0});}
- if(show('pages'))for(const [list,icon] of [[res.keywords,'B09'],[res.headings,'B45']] as const)for(const h of list)rows.push({key:icon+':'+h.path+':'+h.p+':'+h.t,path:h.path,page:h.p,name:h.name,body:h.t,icon,mtime:index?.notes[h.path]?.mtime??0});
+ for(const [list,kind] of [[res.pages,'pages'],[res.pdf,'docs'],[res.mentions,'pages']] as const)if(show(kind))for(const h of list){for(const pg of h.pages)rows.push({key:'page:'+h.open+':'+pg.p,path:h.open,page:pg.p,name:h.name,body:pg.body,icon:kind==='docs'&&mode==='all'?'B70':pageIcon,mtime:pg.at??h.recent,pageHit:pg});if(!h.pages.length)rows.push({key:'doc:'+h.open,path:h.open,page:0,name:h.name,body:h.note??h.folder,icon:'B70',mtime:h.recent});}
+ if(show('pages'))for(const [list,icon] of [[res.keywords,'B09'],[res.headings,'B45']] as const)for(const h of list)rows.push({key:icon+':'+h.path+':'+h.p+':'+h.t,path:h.path,page:h.p,name:h.name,body:h.t,icon,mtime:index?.notes[h.path]?.mtime??index?.marks[h.path+'.mark']?.mtime??0});
  return [...new Map(rows.map(row=>[row.key,row])).values()];
 }
 export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
@@ -447,6 +449,7 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
   const [active, setActive] = useState<Active | null>(()=>props.initialQuery?.trim()||(props.initialSubmit&&props.initialMode==='stars')?{q:props.initialQuery?.trim()??'',when:{kind:'all'},scope:null,starred:false}:null);
   activeRef.current=active;
   const [when, setWhen] = useState<When>({kind: 'all'});
+  const dateReturn=useRef<'search'|'filters'>('search');
   const [scope, setScope] = useState<string | null>(null);
   const [starred, setStarred] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -552,7 +555,7 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
   const chooseSymbol=(id:string)=>{symbolGeneration.current++;setSymbolId(id);setSymbolMenu(false);setSymbolHits([]);setSymbolSearched(false);setSymbolBusy(false);setResultPage(0);};
   async function runSymbolSearch(){const def=symbolDefs.find(d=>d.id===symbolId);if(!def||symbolBusy)return;const gen=++symbolGeneration.current;setSymbolBusy(true);setSymbolSearched(true);setError('');setSymbolHits([]);setResultPage(0);try{const cached=await cachedSymbolHits();let hits=cached;if(def.registerKeyword!==false){const native=await scanKeywords(['/storage/emulated/0/Note','/storage/emulated/0/Document'],false);hits=[...hits,...native.hits];}if(alive.current&&gen===symbolGeneration.current){const unique=new Map<string,KeywordHit>();for(const hit of hits)if(sameKeyword(hit.keyword,def.keyword))unique.set(JSON.stringify([hit.file,hit.page]),hit);setSymbolHits([...unique.values()].sort((a,b)=>b.mtime-a.mtime||a.file.localeCompare(b.file)||a.page-b.page));}}catch{if(alive.current&&gen===symbolGeneration.current)setError('Symbol search could not be completed.');}finally{if(alive.current&&gen===symbolGeneration.current)setSymbolBusy(false);}}
   useEffect(()=>{if(granted&&mode==='symbols'&&initialSymbolSearch.current&&symbolDefs.some(d=>d.id===symbolId)){initialSymbolSearch.current=false;void runSymbolSearch();}},[granted,mode,symbolDefs,symbolId]);
-  const changeMode=(m:SearchMode)=>{symbolGeneration.current++;setSymbolBusy(false);setSymbolSearched(false);setSymbolHits([]);generation.current++;modeRef.current=m;setMode(m);rememberSearchMode(m);props.onModeChange?.(m);setActive(null);setQuery('');setError('');setResultPage(0);setHeads([]);setFilter('all');setStarred(false);if(m==='dates')setPage('dates');};
+  const changeMode=(m:SearchMode)=>{symbolGeneration.current++;setSymbolBusy(false);setSymbolSearched(false);setSymbolHits([]);generation.current++;modeRef.current=m;setMode(m);rememberSearchMode(m);props.onModeChange?.(m);setActive(null);setQuery('');setError('');setResultPage(0);setHeads([]);setFilter('all');setStarred(false);setWhen({kind:'all'});setScope(null);setSymbolMenu(false);if(m==='dates'){dateReturn.current='search';setPage('dates');}};
   // The results follow the index (it grows while reading) and the options, without losing the chosen chip.
   const res = useMemo(
     () => (index && active && mode!=='symbols' ? search(index, active.q, {mode,when: active.when, settings, headings: heads, scope: active.scope, starred: active.starred}) : null),
@@ -604,7 +607,7 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
 
   const selectedSymbol=symbolDefs.find(d=>d.id===symbolId);
   const rows=useMemo(()=>{
-    if(mode!=='symbols')return unifiedResults(res,filter,index);
+    if(mode!=='symbols')return resultOrder(unifiedResults(res,filter,index,mode),settings.sort) as UnifiedResult[];
     const range=whenRange(when);
     return symbolHits.filter(h=>{
       if(scope&&h.file!==scope&&!h.file.startsWith(scope+'/'))return false;
@@ -615,8 +618,9 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
     .map(h=>({key:'symbol:'+h.file+':'+h.page,path:h.file,page:h.page,name:h.file.split('/').pop()??h.file,body:selectedSymbol?.name??selectedSymbol?.keyword??'',icon:'A01' as ApprovedIcon,mtime:h.mtime} as UnifiedResult));
   },[res,filter,index,mode,symbolHits,scope,selectedSymbol,when,settings.sort]);
   const showingResults=mode==='symbols'?symbolSearched:!!res;
-  const perPage=viewMode==='grid'?9:8,totalPages=Math.max(1,Math.ceil(rows.length/perPage)),shown=Math.min(resultPage,totalPages-1);
-  const visible=rows.slice(shown*perPage,(shown+1)*perPage);
+  const displayRows:UnifiedResult[]=viewMode==='grid'?galleryRows(rows):rows;
+  const perPage=viewMode==='grid'?9:8,totalPages=Math.max(1,Math.ceil(displayRows.length/perPage)),shown=Math.min(resultPage,totalPages-1);
+  const visible=displayRows.slice(shown*perPage,(shown+1)*perPage);
   if (inkAsk)
     return (
       <InkAsk
@@ -649,9 +653,9 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
     return (
       <DatesPage
         busy={busy}
-        onCancel={() => setPage('search')}
+        onCancel={() => setPage(dateReturn.current)}
         onDone={(from, to) => {
-          setPage('search');
+          setPage(dateReturn.current);
           pickWhen({kind: 'custom', from, to});
         }}
       />
@@ -668,18 +672,34 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
     ['pictures', 'Pictures and other'],
     ['pages', 'Pages'],
   ];
-  if(page==='filters')return <View style={st.screen}><PrettyScreenHeader title="Filter / Sort" left={{label:'Close',icon:'B57',onPress:()=>setPage('search')}} right={{label:'Done',onPress:()=>setPage('search')}}/><ScrollView contentContainerStyle={{padding:22}}><Label left={mode==='symbols'?'Notebook modified date':'When'}/>{([{kind:'all'},{kind:'week'},{kind:'month'}] as When[]).map(w=><Pressable key={w.kind} onPress={()=>pickWhen(w)} style={[st.row,{minHeight:56,borderBottomWidth:1,borderColor:LINE}]}><Image source={approvedIcon(when.kind===w.kind?'B59':'B58')} style={{width:25,height:25,marginRight:14}}/><Text style={st.rowName}>{whenLabel(w)}</Text></Pressable>)}<Btn label="Choose dates…" onPress={()=>setPage('dates')}/><Label left="Sort"/>{(['best','newest'] as const).map(sort=><Pressable key={sort} onPress={()=>setSettings({...settings,sort})} style={[st.row,{minHeight:56,borderBottomWidth:1,borderColor:LINE}]}><Image source={approvedIcon(settings.sort===sort?'B59':'B58')} style={{width:25,height:25,marginRight:14}}/><Text style={st.rowName}>{sort==='best'?(mode==='symbols'?'Notebook name':'Best match'):'Newest first'}</Text></Pressable>)}{mode!=='stars'&&mode!=='dates'&&mode!=='symbols'&&<Tick on={settings.fuzzy} label="Close matches" onPress={()=>setSettings({...settings,fuzzy:!settings.fuzzy})}/>}{mode==='all'&&<Tick on={starred} label="Starred pages" onPress={()=>{setStarred(!starred);go(query,when,scope,!starred);}}/>}{(mode==='all'||mode==='files')&&<><Label left="Content"/>{([['all','Everything'],...chips] as [Filter,string][]).map(([f,l])=><Pressable key={f} style={st.row} onPress={()=>{setFilter(f);setResultPage(0);}}><Image source={approvedIcon(filter===f?'B59':'B58')} style={{width:25,height:25,marginRight:14}}/><Text style={st.rowName}>{l}</Text></Pressable>)}</>}{scope&&<Btn label="Clear folder scope" onPress={()=>searchIn(null)}/>}</ScrollView></View>;
+  const radio=(label:string,checked:boolean,onPress:()=>void,key=label)=><View key={key} style={{position:'relative'}}><Pressable accessibilityRole="radio" accessibilityState={{checked}} onPress={onPress} style={{minHeight:56,flexDirection:'row',alignItems:'center',gap:14}}><Image source={approvedIcon(checked?'B59':'B58')} resizeMode="contain" style={{width:25,height:25}}/><Text style={[st.rowName,{flex:1}]}>{label}</Text></Pressable><DottedRule/></View>;
+  const filterKinds=contentFilters(mode) as Filter[];
+  const showFuzzy=mode==='all'||mode==='files'||mode==='keywords'||mode==='headings'||mode==='handwriting'||mode==='typed'||(mode==='stars'&&!!query.trim())||(mode==='dates'&&!!query.trim());
+  const chooseDates=()=>{dateReturn.current='filters';setPage('dates');};
+  if(page==='filters')return <View style={st.screen}>
+   <PrettyScreenHeader title="Filter / Sort" left={{label:'Close',icon:'B57',onPress:()=>setPage('search')}} right={{label:'Done',onPress:()=>setPage('search')}}/>
+   <ScrollView contentContainerStyle={{padding:22,paddingBottom:32}}>
+    <Label left={mode==='symbols'?'Notebook modified date':mode==='files'?'File modified date':'When'}/>
+    {([{kind:'all'},{kind:'week'},{kind:'month'}] as When[]).map(w=>radio(whenLabel(w),when.kind===w.kind,()=>pickWhen(w),w.kind))}
+    {radio(when.kind==='custom'?whenLabel(when):'Choose dates…',when.kind==='custom',chooseDates,'custom')}
+    <Label left="Sort"/>
+    {(['best','newest'] as const).map(sort=>radio(sort==='best'?(mode==='symbols'?'Notebook name':'Best match'):'Newest first',settings.sort===sort,()=>{setSettings({...settings,sort});setResultPage(0);},sort))}
+    {showFuzzy&&<Tick on={settings.fuzzy} label="Close matches" onPress={()=>{setSettings({...settings,fuzzy:!settings.fuzzy});setResultPage(0);}}/>}
+    {mode==='all'&&<Tick on={starred} label="Starred pages" onPress={()=>{setStarred(!starred);go(query,when,scope,!starred);}}/>}
+    {!!filterKinds.length&&<><Label left="Content"/>{([['all','Everything'],...chips] as [Filter,string][]).filter(([f])=>filterKinds.includes(f)).map(([f,l])=>radio(l,filter===f,()=>{setFilter(f);setResultPage(0);},f))}</>}
+    {scope&&<><Label left="Folder scope"/><View style={{flexDirection:'row',alignItems:'center',minHeight:56}}><Text style={[st.rowName,{flex:1}]} numberOfLines={2}>{scope.split('/').pop()??scope}</Text>{action('B57','Clear folder scope',()=>searchIn(null))}</View></>}
+   </ScrollView></View>;
   return <View style={st.screen}>
     <PrettyScreenHeader title="Search" left={{label:'Close',icon:'B57',onPress:props.onBack??props.onClose}} right={{label:'Settings',icon:'B17',onPress:()=>setPage(mode==='symbols'?'symbols':'settings')}}/>
     <View style={{flexDirection:'row',alignItems:'center',borderBottomWidth:1,borderColor:INK,minHeight:52}}>
       <SearchModeSelector mode={mode} onChange={changeMode}/>
       {mode==='symbols'?<Pressable accessibilityLabel="Choose symbol" onPress={()=>setSymbolMenu(true)} style={{flex:1,flexDirection:'row',alignItems:'center',gap:8,paddingLeft:8}}>{selectedSymbol&&<SymbolIcon symbol={selectedSymbol}/>}<Text style={[st.rowName,{flex:1}]}>{selectedSymbol?.name??'Select symbol'}</Text><Image source={approvedIcon('B27')} style={{width:20,height:20}}/></Pressable>:<TextInput value={query} onChangeText={setQuery} onSubmitEditing={()=>go(query)} placeholder={mode==='dates'?'Choose a date':'Search'} placeholderTextColor="#777" returnKeyType="search" autoCorrect={false} autoCapitalize="none" style={{flex:1,minWidth:0,fontFamily:dashboardFont(500),fontSize:21,color:INK,paddingHorizontal:12}}/>}
       {!!query&&action('B56','Clear search',()=>go(''))}
-      {action('B16','Search',()=>mode==='symbols'?void runSymbolSearch():mode==='dates'&&!query?setPage('dates'):go(query),true)}
+      {action('B16','Search',()=>mode==='symbols'?void runSymbolSearch():mode==='dates'&&!query?(dateReturn.current='search',setPage('dates')):go(query),true)}
       {symbolMenu&&<Modal transparent visible animationType="none" onRequestClose={()=>setSymbolMenu(false)}><View style={{flex:1}}><Pressable style={{position:'absolute',top:0,bottom:0,left:0,right:0}} onPress={()=>setSymbolMenu(false)}/><View style={{position:'absolute',top:108,left:210,right:48,maxHeight:'70%',backgroundColor:'#fff',borderWidth:1}}><ScrollView>{symbolDefs.map(d=><View key={d.id}><Pressable onPress={()=>chooseSymbol(d.id)} delayLongPress={200} onLongPress={()=>{setSymbolMenu(false);setPage('symbols');}} style={{flexDirection:'row',alignItems:'center',padding:8,gap:8}}><SymbolIcon symbol={d}/><Text style={[st.rowName,{flex:1}]}>{d.name??d.keyword}</Text>{d.id===symbolId&&<Image source={approvedIcon('B63')} style={{width:24,height:24}}/>}</Pressable><DottedRule/></View>)}{!symbolDefs.length&&<Text style={{padding:12,color:INK}}>No searchable symbols.</Text>}</ScrollView></View></View></Modal>}
     </View>
     <View style={{flexDirection:'row',alignItems:'center',borderBottomWidth:1,borderColor:LINE,paddingLeft:14,minHeight:48}}>
-      <Text style={[st.rowPath,{flex:1}]}>{showingResults?pl(rows.length,'result'):[whenLabel(when),settings.sort==='best'?'Best match':'Newest first',scope?'Folder selected':''].filter(Boolean).join(' · ')}</Text>
+      <Text style={[st.rowPath,{flex:1}]}>{showingResults?pl(displayRows.length,viewMode==='grid'?'preview':'result'):[whenLabel(when),settings.sort==='best'?'Best match':'Newest first',scope?'Folder selected':''].filter(Boolean).join(' · ')}</Text>
       {<>{action('B35','Filter / Sort',()=>setPage('filters'))}{action('B36','List view',()=>{setViewMode('list');setResultPage(0);},viewMode==='list')}{action('B38','Page previews',()=>{setViewMode('grid');setResultPage(0);},viewMode==='grid')}</>}
     </View>
     {showingResults&&viewMode==='grid'&&visible.length>0?<PageGallery rows={visible.map(row=>({path:row.path,page:Math.max(1,row.page),openPage:row.page,mtime:row.mtime,at:row.mtime,exact:row.page>0}))} scale={scale} onOpen={row=>open(row.path,row.openPage)}/>:<ScrollView contentContainerStyle={{padding:18,paddingBottom:30}} keyboardShouldPersistTaps="handled">
@@ -688,7 +708,7 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
       {!allowed&&<Text style={st.p}>File read permission required.</Text>}
       {progress&&<Text style={st.small}>{progress.what}… {progress.done} / {progress.total}</Text>}
       {symbolBusy&&<Text style={st.small}>Reading symbol index…</Text>}
-      {showingResults?<>{res?.range&&<Text style={st.h2}>{shortDay(res.range.from)} – {shortDay(res.range.to)}</Text>}{!rows.length&&!progress&&!symbolBusy&&<Text style={st.p}>No matching results.</Text>}{viewMode==='grid'?null:visible.map(row=><View key={row.key}><Pressable onPress={()=>open(row.path,row.page)} style={{minHeight:68,paddingVertical:9,flexDirection:'row',alignItems:'center'}}>{mode==='symbols'&&selectedSymbol?<SymbolIcon symbol={selectedSymbol}/>:<Image source={approvedIcon(row.icon)} style={{width:26,height:26,marginRight:12}} resizeMode="contain"/>}<View style={{flex:1,minWidth:0}}><Text style={st.noteName} numberOfLines={1}>{row.name}</Text>{row.pageHit&&res?<Snip segs={snippet(row.body,res.match,res.dayWords)}/>:<Text style={st.rowPath} numberOfLines={2}>{row.body}</Text>}</View>{row.page>0&&<Text style={st.pageNo}>Page {row.page}</Text>}</Pressable>{row.page===-1&&<Pressable onPress={()=>searchIn(row.path)}><Text style={st.small}>Search in folder</Text></Pressable>}<DottedRule/></View>)}</>:mode!=='symbols'&&settings.recent.length>0&&<><Label left="Recent searches"/>{settings.recent.map(q=><Pressable key={q} onPress={()=>go(q)} style={st.row}><Image source={approvedIcon('B07')} style={{width:22,height:22,marginRight:12}}/><Text style={st.rowName}>{q}</Text></Pressable>)}</>}
+      {showingResults?<>{res?.range&&<Text style={st.h2}>{shortDay(res.range.from)} – {shortDay(res.range.to)}</Text>}{!rows.length&&!progress&&!symbolBusy&&<Text style={st.p}>No matching results.</Text>}{viewMode==='grid'?null:visible.map(row=><View key={row.key} style={{position:'relative'}}><Pressable onPress={()=>open(row.path,row.page)} style={{minHeight:68,paddingVertical:9,flexDirection:'row',alignItems:'center'}}>{mode==='symbols'&&selectedSymbol?<SymbolIcon symbol={selectedSymbol}/>:<Image source={approvedIcon(row.icon)} style={{width:26,height:26,marginRight:12}} resizeMode="contain"/>}<View style={{flex:1,minWidth:0}}><Text style={st.noteName} numberOfLines={1}>{row.name}</Text>{row.pageHit&&res?<Snip segs={snippet(row.body,res.match,res.dayWords)}/>:<Text style={st.rowPath} numberOfLines={2}>{row.body}</Text>}</View>{row.page>0&&<Text style={st.pageNo}>Page {row.page}</Text>}</Pressable>{row.page===-1&&<Pressable onPress={()=>searchIn(row.path)}><Text style={st.small}>Search in folder</Text></Pressable>}<DottedRule/></View>)}</>:mode!=='symbols'&&settings.recent.length>0&&<><Label left="Recent searches"/>{settings.recent.map(q=><Pressable key={q} onPress={()=>go(q)} style={st.row}><Image source={approvedIcon('B07')} style={{width:22,height:22,marginRight:12}}/><Text style={st.rowName}>{q}</Text></Pressable>)}</>}
       </>}
     </ScrollView>}
     {showingResults&&rows.length>0&&<PrettyPagination page={shown} total={totalPages} onChange={setResultPage} scale={scale}/>} 

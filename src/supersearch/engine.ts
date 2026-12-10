@@ -644,6 +644,8 @@ export interface PageHit {
   chips: Chip[];
   body: string;
   close?: boolean;
+  /** Page activity timestamp for cross-category ordering. */
+  at?: number;
 }
 export interface FileHit {
   path: string;
@@ -789,7 +791,8 @@ export function search(index: Index, query: string, o: SearchOptions): Results {
       else continue;
     }
     if (r) {
-      if (inR(c.day, r)) why = `Named for ${dm(dateOf(c.day!))}`;
+      if(mode==='files'&&!split.day){if(!inR(keyOf(new Date(f.mtime)),r))continue;why=`Changed ${when(new Date(f.mtime),r)}`;}
+      else if (inR(c.day, r)) why = `Named for ${dm(dateOf(c.day!))}`;
       else if (m && inR(keyOf(new Date(f.mtime)), r)) why = `Changed ${when(new Date(f.mtime), r)}`;
       else continue;
     }
@@ -819,15 +822,15 @@ export function search(index: Index, query: string, o: SearchOptions): Results {
         const chips = reasonChips(pg, c, r, s);
         if (!chips.length) {
           if (c.mentions.some(k => inR(k, r))) {
-            ment.pages.push({p: pg.p, chips: starChip(pg, dateChips(pg, c)), body, close: got === 1});
+            ment.pages.push({p: pg.p, chips: starChip(pg, dateChips(pg, c)), body, close: got === 1, at});
             ment.recent = Math.max(ment.recent, at);
           }
           continue;
         }
-        hit.pages.push({p: pg.p, chips: starChip(pg, chips), body, close: got === 1});
+        hit.pages.push({p: pg.p, chips: starChip(pg, chips), body, close: got === 1, at});
         hit.rank = Math.min(hit.rank, rankOf(chips) + (got === 1 ? 4 : 0));
       } else {
-        hit.pages.push({p: pg.p, chips: starChip(pg, dateChips(pg, c)), body, close: got === 1});
+        hit.pages.push({p: pg.p, chips: starChip(pg, dateChips(pg, c)), body, close: got === 1, at});
         hit.rank = Math.min(hit.rank, got === 2 ? 0 : 1);
       }
       hit.recent = Math.max(hit.recent, at);
@@ -865,12 +868,17 @@ export function search(index: Index, query: string, o: SearchOptions): Results {
       const got = m ? m.test(mode==='handwriting'||mode==='typed'?prep(body):c) : 2;
       if (!got) continue;
       if (r && !(c.added && inR(keyOf(c.added), r))) continue;
-      hit.pages.push({p: pg.p, chips: starChip(pg, c.added ? [{t: `Writing started ${when(c.added, r)}`}] : []), body, close: got === 1});
+      const at=c.added?.getTime()||rec.mtime;
+      hit.pages.push({p: pg.p, chips: starChip(pg, c.added ? [{t: `Writing started ${when(c.added, r)}`}] : []), body, close: got === 1, at});
       hit.rank = Math.min(hit.rank, got === 2 ? 0 : 1);
     }
     if (pageMode && !m && !starred && r && !hit.pages.length && inR(keyOf(new Date(rec.mtime)), r)) hit.note = `Writing last changed ${when(new Date(rec.mtime), r)}`;
     if (hit.pages.length || hit.note) res.pdf.push(hit);
-    if (m && !starred&&(mode==='all'||mode==='keywords')) for (const k of rec.kws) if (m.test(prep(k.kw))) res.keywords.push({path: doc, name: baseName(doc), p: k.p, t: k.kw});
+    if (m && !starred&&(mode==='all'||mode==='keywords')) for (const k of rec.kws) if (m.test(prep(k.kw))) {
+      const pg=rec.pages.find(p=>p.p===k.p);
+      if(r&&(!pg||!inR(stampDay(pg.created),r)))continue;
+      res.keywords.push({path: doc, name: baseName(doc), p: k.p, t: k.kw});
+    }
   }
 
   const byHit = s.sort === 'newest' ? (a: FileHit, b: FileHit) => b.recent - a.recent : (a: FileHit, b: FileHit) => a.rank - b.rank || b.recent - a.recent;
