@@ -287,9 +287,10 @@ it('routes completion and tap editing to the real-task write bridge',async()=>{
   await act(async()=>{app=create(<PrettyHome config={null} nonce={0} onSettings={()=>{}}/>);});
   const touch=(label:string)=>app!.root.findAllByType('TouchableOpacity' as any).find(n=>n.props.accessibilityLabel===label)!;
   await act(async()=>{touch('Edit task Test task').props.onPress();});
+  await act(async()=>{touch('Rename task Test task').props.onPress();});
   const input=app!.root.findAllByType('TextInput' as any).find(n=>n.props.accessibilityLabel!=='Search query')!;
   await act(async()=>{input.props.onChangeText('Changed task');});
-  await act(async()=>{await touch('Save').props.onPress();});
+  await act(async()=>{await touch('OK').props.onPress();});
   expect(updateNativeTodo).toHaveBeenCalledWith('abc',{title:'Changed task'});
   read.mockResolvedValue({tasks:[],truncated:false});
   await act(async()=>{await touch('Complete Test task').props.onPress();});
@@ -365,12 +366,9 @@ it('edits a real task due date through the calendar picker, saving only after ta
   await act(async()=>{app=create(<PrettyHome config={null} nonce={0} onSettings={()=>{}}/>);});
   const touch=(label:string)=>app!.root.findAllByType('TouchableOpacity' as any).find(n=>n.props.accessibilityLabel===label)!;
   await act(async()=>{touch('Edit task Date test').props.onPress();});
-  await act(async()=>{touch('Choose due date').props.onPress();});
+  await act(async()=>{touch('Change date Date test').props.onPress();});
   await act(async()=>{touch('2026-11-25').props.onPress();});
-  expect(touch('Save').props.disabled).toBe(true);
-  await act(async()=>{touch('Apply date').props.onPress();});
-  expect(touch('Choose due date')).toBeTruthy();
-  await act(async()=>{await touch('Save').props.onPress();});
+  await act(async()=>{await touch('OK').props.onPress();});
   expect(updateNativeTodo).toHaveBeenCalledWith('date-task',{due:'2026-11-25'});
   read.mockResolvedValue({tasks:[],truncated:false});
 });
@@ -575,10 +573,10 @@ it('creates a native task from the dashboard while retaining View all',async()=>
   const input=app!.root.findAllByType('TextInput' as any).find(n=>n.props.accessibilityLabel==='New task name')!;
   expect(input).toBeTruthy();
   await act(async()=>{input.props.onChangeText('Example task');});
-  const save=buttons().find(n=>n.props.accessibilityLabel==='Save')!;
+  const save=buttons().find(n=>n.props.accessibilityLabel==='Add')!;
   expect(save.props.disabled).toBe(false);
   await act(async()=>{save.props.onPress();});
-  expect(createNativeTodo).toHaveBeenCalledWith({title:'Example task',due:null,listId:'test-list'});
+  expect(createNativeTodo).toHaveBeenCalledWith({title:'Example task',due:null,listId:null});
 });
 
 it('opens the due-date picker directly and commits the chosen date once',async()=>{
@@ -590,7 +588,7 @@ it('opens the due-date picker directly and commits the chosen date once',async()
   expect(touch('Edit task Date fixture').props.onLongPress).toBeUndefined();
   await act(async()=>{touch('Edit due date for Date fixture').props.onPress();});
   await act(async()=>{touch('2026-11-25').props.onPress();});
-  await act(async()=>{touch('Save').props.onPress();});
+  await act(async()=>{touch('OK').props.onPress();});
   expect(updateNativeTodo).toHaveBeenCalledWith('direct-date',{due:'2026-11-25'});
   read.mockResolvedValue({tasks:[],truncated:false});
 });
@@ -605,3 +603,13 @@ it('opens the due-date picker directly and commits the chosen date once',async()
   expect(touch('Cancel')).toBeTruthy();await act(async()=>{touch('Cancel').props.onPress();});
   expect(touch('Quick access list: Example')).toBeTruthy();expect((openFolder as jest.Mock).mock.calls.length).toBe(previous);
  });
+
+it('disables Move in Inbox with no custom lists and requires a delete confirmation',async()=>{
+ const read=readNativeSupernoteTasks as jest.Mock,lists=require('./prettyCloud').readNativeTaskLists as jest.Mock;
+ read.mockResolvedValue({tasks:[{id:'inbox-fixture',title:'Inbox fixture',due:null,detail:'',listId:''}],truncated:false});lists.mockResolvedValueOnce([]);
+ await act(async()=>{app=create(<PrettyHome config={null} nonce={0} onSettings={()=>{}}/>);});
+ const touch=(label:string)=>app!.root.findAllByType('TouchableOpacity' as any).find(n=>n.props.accessibilityLabel===label)!;
+ await act(async()=>{touch('Edit task Inbox fixture').props.onPress();});expect(touch('Move task Inbox fixture').props.disabled).toBe(true);
+ await act(async()=>{touch('Delete task Inbox fixture').props.onPress();});expect(touch('Delete')).toBeTruthy();
+ await act(async()=>{touch('Cancel').props.onPress();});expect(touch('Delete')).toBeUndefined();read.mockResolvedValue({tasks:[],truncated:false});
+});

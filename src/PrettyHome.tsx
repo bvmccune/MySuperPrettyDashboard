@@ -83,7 +83,7 @@ const IMAGES:Record<IconName,ImageSourcePropType>={
   'open-notebook':approvedIcon('B18'),
   'auto-refresh':approvedIcon('B14'),
 };
-type Overlay='search'|'favorites'|'recent'|'stars'|'keywords'|'agenda'|'event'|'new-note'|'quick-edit'|'quick-list'|'task-create'|'task-edit'|'task-link-help'|null;
+type Overlay='search'|'favorites'|'recent'|'stars'|'keywords'|'agenda'|'event'|'new-note'|'quick-edit'|'quick-list'|'task-create'|'task-edit'|'task-move'|'task-delete'|'task-link-help'|null;
 type Task=NativeTodo;
 interface CreatedNote {path:string;createdAt:number;mtime?:number}
 let createdSnapshot:CreatedNote[]=[];
@@ -142,9 +142,9 @@ function IconTap({icon,label,onPress,size=27,flipHorizontal=false}:{
   </TouchableOpacity>;
 }
 const CIRCLE=48;
-function SectionTitle({icon,label,scale,action,actionLabel,extra,actionAccessibilityLabel,aboveAction,extraAccessibilityLabel,extraAction,secondaryAction,actionDisabled=false}:{
+function SectionTitle({icon,label,scale,action,actionLabel,extra,actionAccessibilityLabel,aboveAction,extraAccessibilityLabel,extraAction,secondaryAction,actionId,actionDisabled=false}:{
   icon:IconName;label:string;scale:number;action?:()=>void;
-  actionLabel?:string;extra?:string;actionAccessibilityLabel?:string;aboveAction?:string;extraAccessibilityLabel?:string;extraAction?:()=>void;secondaryAction?:{label:string;placeholder:ApprovedIcon;onPress:()=>void;disabled?:boolean};actionDisabled?:boolean;
+  actionLabel?:string;extra?:string;actionAccessibilityLabel?:string;aboveAction?:string;extraAccessibilityLabel?:string;extraAction?:()=>void;secondaryAction?:{label:string;placeholder:ApprovedIcon;onPress:()=>void;disabled?:boolean};actionId?:ApprovedIcon;actionDisabled?:boolean;
 }){
   const circle=CIRCLE*scale,fs=DESIGN.heading*scale;
   return <View style={{height:DESIGN.headingHeight*scale,flexDirection:'row',alignItems:'center',minWidth:0}}>
@@ -162,7 +162,7 @@ function SectionTitle({icon,label,scale,action,actionLabel,extra,actionAccessibi
       accessibilityLabel={actionAccessibilityLabel??actionLabel+' '+label} onPress={action}
       hitSlop={{top:8,bottom:8,left:7,right:7}} style={{marginLeft:7*scale,alignItems:'flex-end'}}>
       {!!aboveAction&&<Txt size={(aboveAction.includes('+')?DESIGN.overflow:DESIGN.action)*scale} weight={aboveAction.includes('+')?700:600}>{aboveAction}</Txt>}
-      <Txt size={DESIGN.action*scale} weight={500}>{actionLabel}</Txt>
+      {actionId?<Glyph name={actionId} size={25*scale}/>:<Txt size={DESIGN.action*scale} weight={500}>{actionLabel}</Txt>}
     </TouchableOpacity>}
     {secondaryAction&&<TouchableOpacity accessibilityRole="button" accessibilityLabel={secondaryAction.label} disabled={secondaryAction.disabled} onPress={secondaryAction.onPress} style={{paddingHorizontal:6*scale,paddingVertical:8*scale,opacity:secondaryAction.disabled?0.4:1}}><Glyph name={secondaryAction.placeholder} size={25*scale}/></TouchableOpacity>}
   </View>;
@@ -235,7 +235,8 @@ export function PrettyHome({config,nonce,onSettings}:{
   const [editingTask,setEditingTask]=useState<Task|null>(null);
   const [linkFailure,setLinkFailure]=useState<Task|null>(null);
   const [taskLists,setTaskLists]=useState<{id:string;name:string}[]>([]);
-  const [createList,setCreateList]=useState('');
+  const [selectedTask,setSelectedTask]=useState<string|null>(null);
+  const [listsReady,setListsReady]=useState(false);
   const [createUncertain,setCreateUncertain]=useState(false);
   const [listsLoading,setListsLoading]=useState(false);
   const createVisit=useRef(0);
@@ -409,29 +410,33 @@ export function PrettyHome({config,nonce,onSettings}:{
     const key=dateKey(date);
     return {label,date,key,today:key===dateKey(now),hasNotes:createdDays.has(key)};
   });
-  const mutateTask=async(item:Task,change:{complete?:true;title?:string;due?:string|null})=>{
+  const mutateTask=async(item:Task,change:{complete?:true;title?:string;due?:string|null;listId?:string|null;delete?:true})=>{
     if(taskMutation.current)return;taskMutation.current=true;++taskReadGeneration.current;setTaskLoading(false);setTaskBusy(true);setMutationError('');
-    try{await updateNativeTodo(item.id,change);const result=await readNativeSupernoteTasks();setTasks(result.tasks);setTaskFresh(true);setTaskError(result.truncated?'Supernote returned an incomplete task list.':'');setOverlay(null);}
+    try{await updateNativeTodo(item.id,change);const result=await readNativeSupernoteTasks();setTasks(result.tasks);setTaskFresh(true);setTaskError(result.truncated?'Supernote returned an incomplete task list.':'');setSelectedTask(null);setDatePickerOpen(false);setOverlay(null);}
     catch(e:any){setMutationError(String(e?.message??e));}finally{taskMutation.current=false;setTaskBusy(false);}
   };
-  const openCreateTask=async()=>{
+  const openCreateTask=()=>{
     if(taskMutation.current)return;
-    const visit=++createVisit.current;
-    setEditingTask(null);setDatePickerOpen(false);setEditTitle('');setEditDue('');setCreateList('');setTaskLists([]);setCreateUncertain(false);setMutationError('');setListsLoading(true);setOverlay('task-create');
-    try{const lists=await readNativeTaskLists();if(visit!==createVisit.current)return;setTaskLists(lists);if(lists.length===1)setCreateList(lists[0].id);if(!lists.length)setMutationError('No native task lists available.');}
-    catch(e:any){if(visit===createVisit.current)setMutationError(String(e?.message??e));}
-    finally{if(visit===createVisit.current)setListsLoading(false);}
+    setSelectedTask(null);setEditingTask(null);setDatePickerOpen(false);setDirectDue(false);setEditTitle('');setEditDue('');setCreateUncertain(false);setMutationError('');setOverlay('task-create');
   };
+  const selectTask=(item:Task)=>{
+    if(selectedTask===item.id){setSelectedTask(null);++createVisit.current;return;}
+    const visit=++createVisit.current;setSelectedTask(item.id);setListsReady(false);setTaskLists([]);setListsLoading(true);setMutationError('');
+    void readNativeTaskLists().then(l=>{if(visit===createVisit.current){setTaskLists(l);setListsReady(true);}}).catch(()=>{if(visit===createVisit.current)setListsReady(false);}).finally(()=>{if(visit===createVisit.current)setListsLoading(false);});
+  };
+  const taskDestinations=(item:Task)=>[{id:'',name:'Inbox'},...taskLists].filter(l=>l.id!==item.listId);
+  const openTaskAction=(item:Task,kind:'task-move'|'task-delete')=>{setEditingTask(item);setMutationError('');setDatePickerOpen(false);setOverlay(kind);};
+  const closeTaskDialog=()=>{if(taskBusy)return;setDatePickerOpen(false);setDirectDue(false);setOverlay(null);setMutationError('');};
   const submitCreateTask=async(verifyOnly=false)=>{
-    if(taskMutation.current||(!verifyOnly&&createUncertain)||!createList||!editTitle.trim())return;
+    if(taskMutation.current||(!verifyOnly&&createUncertain)||!editTitle.trim())return;
     taskMutation.current=true;++taskReadGeneration.current;setTaskLoading(false);setTaskBusy(true);setMutationError('');
-    try{const draft={title:editTitle,due:editDue||null,listId:createList};if(verifyOnly)await createNativeTodo(draft,true);else await createNativeTodo(draft);setOverlay(null);setTaskFresh(false);
+    try{const draft={title:editTitle,due:editDue||null,listId:null};if(verifyOnly)await createNativeTodo(draft,true);else await createNativeTodo(draft);setOverlay(null);setTaskFresh(false);
       try{const result=await readNativeSupernoteTasks();setTasks(result.tasks);setTaskFresh(true);setTaskError(result.truncated?'Supernote returned an incomplete task list.':'');}
       catch{setTaskError('Task created. Refresh the dashboard to update the list.');}
     }catch(e:any){const message=String(e?.message??e);setMutationError(message);if(message.includes('could not be confirmed'))setCreateUncertain(true);}
     finally{taskMutation.current=false;setTaskBusy(false);}
   };
-  const editTask=(item:Task,dueOnly=false)=>{setDirectDue(dueOnly);setDatePickerOpen(dueOnly);setEditingTask(item);setEditTitle(item.title);setEditDue(item.due??'');setMutationError('');setOverlay('task-edit');};
+  const editTask=(item:Task,dueOnly=false)=>{setDirectDue(dueOnly);setDatePickerOpen(dueOnly);setCreateUncertain(false);setEditingTask(item);setEditTitle(item.title);setEditDue(item.due??'');setMutationError('');setOverlay('task-edit');};
   const openTaskNote=async(item:Task)=>{
     const link=item.link;if(!link||taskMutation.current)return;
     taskMutation.current=true;setTaskBusy(true);setMutationError('');
@@ -525,22 +530,25 @@ export function PrettyHome({config,nonce,onSettings}:{
     </TouchableOpacity>
   );
   const rowTask=(item:Task,i:number)=>{
+    const selected=selectedTask===item.id;
+    const locked=taskBusy||taskLoading||!taskFresh;
+    const contextual=(id:ApprovedIcon,label:string,onPress:()=>void,disabled=false)=><TouchableOpacity accessibilityRole="button" accessibilityLabel={label} disabled={locked||disabled} onPress={onPress} style={{width:32*s,minHeight:38*s,alignItems:'center',justifyContent:'center',opacity:(locked||disabled)?0.35:1}}><Glyph name={id} size={24*s}/></TouchableOpacity>;
     const overdue=dueBucket(item.due,now)==='overdue';
-    return <View key={item.id+i} style={{minHeight:rowMin,paddingVertical:DESIGN.rowPadY*s,flexShrink:0,flexDirection:'row',alignItems:'center',paddingHorizontal:DESIGN.rowPadX*s,backgroundColor:i%2===0?LIGHT_GRAY:PAPER,...listRule}}>
+    return <View key={item.id+i} style={{minHeight:rowMin,paddingVertical:DESIGN.rowPadY*s,flexShrink:0,flexDirection:'row',alignItems:'center',paddingHorizontal:DESIGN.rowPadX*s,backgroundColor:selected?PAPER:i%2===0?LIGHT_GRAY:PAPER,...listRule,...(selected?{borderWidth:1.5,borderColor:INK,borderRadius:3}: {})}}>
       <DottedRule scale={s}/><TouchableOpacity disabled={taskBusy||taskLoading||!taskFresh} accessibilityLabel={'Complete '+item.title} onPress={()=>mutateTask(item,{complete:true})} style={{padding:3*s}}>
         <Glyph name="check-circle" size={25*s}/>
       </TouchableOpacity>
-      <TouchableOpacity disabled={taskBusy||taskLoading||!taskFresh} onPress={()=>editTask(item)} accessibilityRole="button" accessibilityLabel={'Edit task '+item.title} style={{flex:1,minWidth:0,marginLeft:4*s,marginRight:5*s}}>
+      <TouchableOpacity disabled={taskBusy||taskLoading||!taskFresh} onPress={()=>selectTask(item)} accessibilityRole="button" accessibilityLabel={'Edit task '+item.title} accessibilityState={{selected}} style={{flex:1,minWidth:0,marginLeft:4*s,marginRight:5*s}}>
         <Txt size={body} weight={500} lines={3} style={{lineHeight:rowLine}}>{item.title}</Txt>
       </TouchableOpacity>
-      <TouchableOpacity testID="task-due-column" accessibilityRole="button" accessibilityLabel={'Edit due date for '+item.title} disabled={taskBusy||taskLoading||!taskFresh} onPress={()=>editTask(item,true)} style={{width:DESIGN.taskDueWidth*s,alignItems:'flex-end',flexShrink:0,alignSelf:'stretch',justifyContent:'center'}}>
+      {selected?<View style={{flexDirection:'row',alignItems:'center'}}>{contextual('B04','Rename task '+item.title,()=>editTask(item))}{contextual('B75','Move task '+item.title,()=>openTaskAction(item,'task-move'),!listsReady||listsLoading||!taskDestinations(item).length)}{contextual('B10','Change date '+item.title,()=>editTask(item,true))}{contextual('B47','Delete task '+item.title,()=>openTaskAction(item,'task-delete'))}</View>:<TouchableOpacity testID="task-due-column" accessibilityRole="button" accessibilityLabel={'Edit due date for '+item.title} disabled={taskBusy||taskLoading||!taskFresh} onPress={()=>editTask(item,true)} style={{width:DESIGN.taskDueWidth*s,alignItems:'flex-end',flexShrink:0,alignSelf:'stretch',justifyContent:'center'}}>
         {!!item.due&&<>
           {overdue&&<View style={{backgroundColor:INK,paddingHorizontal:5*s,paddingVertical:2*s,borderRadius:3,marginBottom:3*s}}>
             <Text testID="overdue-label" style={{fontFamily:dashboardFont(700),fontSize:DESIGN.overdue*s,color:PAPER,fontWeight:'normal'}}>OVERDUE</Text>
           </View>}
           <Txt size={secondary} weight={500}>{dueShort(item.due)}</Txt>
         </>}
-      </TouchableOpacity>
+      </TouchableOpacity>}
       <View testID="task-note-column" style={{width:DESIGN.taskNoteWidth*s,alignItems:'center',justifyContent:'center',flexShrink:0}}>
         {!!item.link&&<TouchableOpacity disabled={taskBusy||!taskFresh} accessibilityRole="button" accessibilityLabel={'Open linked note for '+item.title} onPress={()=>openTaskNote(item)} style={{padding:4*s}}><Glyph name="notebook" size={22*s}/></TouchableOpacity>}
       </View>
@@ -636,7 +644,7 @@ export function PrettyHome({config,nonce,onSettings}:{
           <HomeAgendaList key={selectedDay+':'+width+':'+fontBoost+':'+JSON.stringify(events.map(e=>[e.key,e.summary,e.startMillis,e.endMillis]))}
             day={selectedDay} events={events} scale={s} fontBoost={fontBoost} initialHeight={Math.max(0,topH-53*s)}
             header={hidden=><SectionTitle icon="coffee" label={dayLabel(selectedDay)+' Events'}
-              extra={hidden>0?'+'+hidden:undefined} scale={s} actionLabel="View all"
+              extra={hidden>0?'+'+hidden:undefined} scale={s} actionLabel="View all" actionId="B49"
               actionAccessibilityLabel="View all events" action={()=>{
                 setSelectedEvent(null);setAgendaStart(selectedDay);setAgendaVisit(v=>v+1);setOverlay('agenda');
               }}/>}
@@ -647,12 +655,12 @@ export function PrettyHome({config,nonce,onSettings}:{
         </View>
         <View style={[styles.splitter,{marginHorizontal:7*s,marginVertical:9*s}]}/>
         <View style={[styles.cell,{paddingLeft:4*s}]}>
-          <SectionTitle icon="plants" label="To-do" scale={s} actionLabel="View all"
+          <SectionTitle icon="plants" label="To-do" scale={s} actionLabel="View all" actionId="B82"
             secondaryAction={{label:"Create new task",placeholder:"B50",onPress:()=>void openCreateTask(),disabled:taskBusy}} action={()=>launchApp(APPS.todo)}/>
-          {!!mutationError&&overlay!=='task-edit'&&overlay!=='task-create'&&<Txt size={secondary}>{mutationError}</Txt>}
+          {!!mutationError&&overlay!=='task-edit'&&overlay!=='task-create'&&overlay!=='task-move'&&overlay!=='task-delete'&&<Txt size={secondary}>{mutationError}</Txt>}
           {!taskFresh&&tasks.length>0&&<Txt size={secondary} muted>{taskLoading?'Saved tasks · updating…':'Saved tasks · refresh required'}</Txt>}
           {!!taskError&&tasks.length>0&&<Txt size={secondary}>{taskError}</Txt>}
-          <PrettyFitList key={'tasks:'+fitKey} items={activeTasks}
+          <PrettyFitList key={'tasks:'+fitKey+':'+(selectedTask??'')} items={activeTasks}
             keyOf={(item,i)=>item.id+':'+i+':'+item.title+':'+item.due}
             renderRow={rowTask} minHeight={rowMin} maxHeight={rowMax} initialHeight={topH-53*s}
             empty={<Txt muted size={body}>{taskLoading?'Loading tasks…':taskError||'No incomplete tasks.'}</Txt>}/>
@@ -672,7 +680,7 @@ export function PrettyHome({config,nonce,onSettings}:{
                 extra={count?'+'+count:undefined}
                 extraAccessibilityLabel={count+' additional shortcuts'}
                 extraAction={()=>setOverlay('quick-list')}
-                action={()=>setOverlay('quick-list')} actionLabel="View all" actionAccessibilityLabel="View all Quick access" actionDisabled={!prefs}
+                action={()=>setOverlay('quick-list')} actionLabel="View all" actionId="B31" actionAccessibilityLabel="View all Quick access" actionDisabled={!prefs}
                 secondaryAction={{label:'Edit Quick access',placeholder:'B04',onPress:()=>openQuickEditor(null),disabled:!prefs}}/>;
             }}
             renderRow={(row,i)=><View style={{flexDirection:'row',alignItems:'stretch',minHeight:DESIGN.quickRow*s}}>
@@ -696,7 +704,7 @@ export function PrettyHome({config,nonce,onSettings}:{
           <PrettyFitList key={'merged:'+fitKey+':'+selectedDay} items={mergedNotes}
             keyOf={(item,i)=>item.path+':'+item.createdAt+':'+i}
             header={hidden=>{const visible=mergedNotes.length-hidden;const overflow=notes.length-Math.min(3,notes.length,visible);
-              return <SectionTitle icon="lizard" label="Recent notes" scale={s} actionLabel="View all"
+              return <SectionTitle icon="lizard" label="Recent notes" scale={s} actionLabel="View all" actionId="B39"
                 aboveAction={(selectedDay===dateKey(now)?'Today':dayLabel(selectedDay))+(overflow>0?' +'+overflow:'')}
                 action={()=>setOverlay('recent')}/>;}}
             renderRow={(item,i)=>item.createdAt?rowNote({path:item.path,createdAt:item.createdAt},i):
@@ -707,28 +715,42 @@ export function PrettyHome({config,nonce,onSettings}:{
       </View>
     </View>
 
-    <Modal transparent={false} animationType="none" visible={overlay!==null}
+    <Modal transparent={overlay==='task-create'||overlay==='task-edit'||overlay==='task-move'||overlay==='task-delete'} animationType="none" visible={overlay!==null}
       onRequestClose={()=>{if(overlay==='search'&&searchBack.current){searchBack.current();return;}if(overlay==='quick-edit'){quickBack.current?.();return;}if(!taskBusy){if(datePickerOpen){setDatePickerOpen(false);if(overlay==='task-edit'&&directDue){setDirectDue(false);setOverlay(null);}}else setOverlay(overlay==='event'&&returnToAgenda?'agenda':null);}}}>
-      <View style={styles.screen}>
+      <View style={overlay==='task-create'||overlay==='task-edit'||overlay==='task-move'||overlay==='task-delete'?{flex:1,backgroundColor:'rgba(0,0,0,0.12)',justifyContent:'center',alignItems:'center',padding:18*s}:styles.screen}>
           {overlay==='recent'?<PrettyRecentPages day={selectedDay} onDay={setSelectedDay} onClose={()=>setOverlay(null)} opened={recent.map(path=>({path,mtime:fileInfo[path]?.mtime??0}))} created={notes.map(n=>({path:n.path,createdAt:n.createdAt,mtime:n.mtime??fileInfo[n.path]?.mtime??0}))} recentMode={recentMode} bodySize={body} secondarySize={secondary} scale={s} onRefresh={refreshAll} onOpen={(path,page)=>{setOverlay(null);openFile(path,page);}}/>:overlay==='search'?<SearchScreen onBackHandler={setSearchBackHandler} initialSubmit initialMode={searchLaunchMode} onModeChange={changeSearchMode} initialQuery={searchQuery} onClose={()=>setOverlay(null)} onBack={()=>setOverlay(null)} onNativeSearch={nativeSearch}
             openFile={(path,page)=>{setOverlay(null);openFile(path,page);}} openFolder={path=>{setOverlay(null);openFolder(path);}}
             openDocument={path=>{setOverlay(null);openFile(path);}}
             version={BUILD_LABEL} credit="Based on SuperSearch by weedwhitesandwine · MIT license"/>:overlay==='quick-edit'?<PrettyQuickEditor prefs={prefs} initialIndex={quickEditIndex} onBackHandler={setQuickBackHandler} onSaved={next=>{setPrefs(next);setOverlay(quickReturn.current);}} onClose={()=>setOverlay(quickReturn.current)}/>:overlay==='task-link-help'&&linkFailure?<>
             <PrettyScreenHeader title="Linked task" left={{label:'Close',onPress:()=>setOverlay(null)}}/>
             <View style={{padding:20*s,gap:12*s}}><Txt bold>{linkFailure.title}</Txt><Txt>Could not verify the linked notebook and page. The notebook was not opened.</Txt>{!!mutationError&&<Txt>{mutationError}</Txt>}</View>
-          </>:overlay==='task-create'?<>
-            <PrettyScreenHeader title="New task" left={{label:'Cancel',onPress:()=>{++createVisit.current;setOverlay(null);setMutationError('');},disabled:taskBusy}} right={{label:'Save',onPress:()=>void submitCreateTask(),disabled:taskBusy||datePickerOpen||listsLoading||createUncertain||!createList||!editTitle.trim()}}/>
-            <ScrollView contentContainerStyle={{padding:20*s,gap:12*s}}>
-              <Txt>Task name</Txt><TextInput accessibilityLabel="New task name" editable={!taskBusy&&!createUncertain} maxLength={500} value={editTitle} onChangeText={setEditTitle} style={{borderWidth:1,padding:10*s,fontFamily:FONT,fontSize:body,color:INK}}/>
-              <Txt>Due date</Txt><TouchableOpacity accessibilityRole="button" accessibilityLabel="Choose due date" onPress={()=>setDatePickerOpen(true)} disabled={taskBusy||createUncertain} style={{borderWidth:1,borderColor:INK,padding:10*s,flexDirection:'row',alignItems:'center',gap:8*s}}><Glyph name="B10" size={24*s}/><Txt size={body}>{editDue||'No due date'}</Txt></TouchableOpacity>
-              {datePickerOpen&&<PrettyTaskDatePicker inline value={editDue} onCancel={()=>setDatePickerOpen(false)} onSave={value=>{setEditDue(value);setDatePickerOpen(false);}}/>}<Txt>Task list</Txt>{listsLoading&&<Txt muted>Loading task lists…</Txt>}
-              {taskLists.map(list=><TouchableOpacity key={list.id} accessibilityRole="button" accessibilityState={{selected:createList===list.id}} disabled={taskBusy||createUncertain} onPress={()=>setCreateList(list.id)} style={{borderWidth:1,padding:10*s,backgroundColor:createList===list.id?'#ddd':'#fff'}}><Txt size={body}>{list.name}</Txt></TouchableOpacity>)}
-              {!!mutationError&&<Txt>{mutationError}</Txt>}{createUncertain&&<TouchableOpacity accessibilityRole="button" accessibilityLabel="Check task submission" disabled={taskBusy} onPress={()=>void submitCreateTask(true)} style={{minHeight:48*s,borderWidth:1,justifyContent:'center',alignItems:'center'}}><Txt>Check again</Txt></TouchableOpacity>}{taskBusy&&<Txt>Saving to Supernote…</Txt>}
-            </ScrollView>
-          </>:overlay==='task-edit'&&editingTask?(datePickerOpen&&directDue?<PrettyTaskDatePicker value={editDue} onCancel={()=>{setDatePickerOpen(false);if(directDue)setOverlay(null);}} onSave={value=>{setEditDue(value);setDatePickerOpen(false);if(directDue){setDirectDue(false);void mutateTask(editingTask,{due:value.trim()||null});}}}/>:<>
-            <PrettyScreenHeader title="Edit task" left={{label:'Cancel',onPress:()=>setOverlay(null),disabled:taskBusy}} right={{label:'Save',onPress:()=>mutateTask(editingTask,{...(editTitle.trim()!==editingTask.title?{title:editTitle}:{}),...((editDue.trim()||null)!==editingTask.due?{due:editDue.trim()||null}:{})}),disabled:taskBusy||datePickerOpen}}/>
-            <ScrollView contentContainerStyle={{padding:20*s,gap:12*s}}><Txt>Task name</Txt><TextInput accessibilityLabel="Task name" editable={!taskBusy} value={editTitle} onChangeText={setEditTitle} style={{borderWidth:1,padding:10*s,fontFamily:FONT,fontSize:body,color:INK}}/><Txt>Due date</Txt><TouchableOpacity accessibilityRole="button" accessibilityLabel="Choose due date" onPress={()=>setDatePickerOpen(true)} disabled={taskBusy} style={{borderWidth:1,borderColor:INK,padding:10*s,flexDirection:'row',alignItems:'center'}}><Glyph name="B10" size={24*s}/><Txt size={body} style={{marginLeft:8*s}}>{editDue||'No due date'}</Txt></TouchableOpacity>{datePickerOpen&&<PrettyTaskDatePicker inline value={editDue} onCancel={()=>setDatePickerOpen(false)} onSave={value=>{setEditDue(value);setDatePickerOpen(false);}}/>}{!!mutationError&&<Txt>{mutationError}</Txt>}{taskBusy&&<Txt>Saving to Supernote…</Txt>}</ScrollView>
-          </>):overlay==='new-note'?<PrettyNoteCreate onClose={()=>setOverlay(null)} onCreated={path=>{
+          </>:overlay==='task-create'||overlay==='task-edit'||overlay==='task-move'||overlay==='task-delete'?<View style={{width:'84%',maxWidth:540*s,maxHeight:'94%',borderWidth:1,borderColor:INK,backgroundColor:PAPER}}>
+            {datePickerOpen?<PrettyTaskDatePicker value={editDue} onCancel={()=>{setDatePickerOpen(false);if(directDue)closeTaskDialog();}} onSave={value=>{setEditDue(value);setDatePickerOpen(false);if(directDue&&editingTask){setDirectDue(false);void mutateTask(editingTask,{due:value||null});}}}/>:<>
+              <View style={{padding:20*s,borderBottomWidth:1,borderColor:DARK_GRAY}}><Txt size={22*s} weight={500} style={{textAlign:'center'}}>{overlay==='task-create'?'Add Task':overlay==='task-edit'?'Edit Task':overlay==='task-move'?'Move to':'Prompt'}</Txt></View>
+              <ScrollView keyboardShouldPersistTaps="handled" style={{flexGrow:0}} contentContainerStyle={{padding:20*s,gap:12*s}}>
+                {overlay==='task-create'||overlay==='task-edit'?<>
+                  <View style={{borderWidth:1,borderColor:INK,minHeight:52*s,flexDirection:'row',alignItems:'center'}}>
+                    <TextInput autoFocus accessibilityLabel={overlay==='task-create'?'New task name':'Task name'} editable={!taskBusy&&!createUncertain} maxLength={500} value={editTitle} onChangeText={setEditTitle} placeholder="Enter task" placeholderTextColor="#777" style={{flex:1,minWidth:0,padding:12*s,fontFamily:FONT,fontSize:21*s,color:INK}}/>
+                    {!!editTitle&&<TouchableOpacity accessibilityRole="button" accessibilityLabel="Clear task name" disabled={taskBusy||createUncertain} onPress={()=>setEditTitle('')} style={{padding:12*s}}><Glyph name="B56" size={24*s}/></TouchableOpacity>}
+                    {overlay==='task-create'&&<TouchableOpacity accessibilityRole="button" accessibilityLabel="Choose due date" disabled={taskBusy||createUncertain} onPress={()=>setDatePickerOpen(true)} style={{padding:12*s}}><Glyph name="B10" size={26*s}/></TouchableOpacity>}
+                  </View>
+                  {overlay==='task-create'&&!!editDue&&<Txt size={18*s}>Due: {editDue}</Txt>}
+                </>:overlay==='task-move'&&editingTask?<>
+                  <Txt size={16*s} muted>Current list</Txt>
+                  <View style={{flexDirection:'row',alignItems:'center',gap:12*s,paddingVertical:10*s,opacity:.65}}><Glyph name={editingTask.listId?'B80':'B79'} size={28*s}/><Txt size={21*s}>{editingTask.listId?(taskLists.find(l=>l.id===editingTask.listId)?.name??'Unavailable list'):'Inbox'}</Txt></View>
+                  <View style={{height:1,backgroundColor:INK}}/>
+                  {taskDestinations(editingTask).map(l=><TouchableOpacity key={l.id} accessibilityRole="button" accessibilityLabel={'Move to '+l.name} disabled={taskBusy} onPress={()=>void mutateTask(editingTask,{listId:l.id||null})} style={{minHeight:54*s,flexDirection:'row',alignItems:'center',gap:12*s}}><Glyph name={l.id?'B80':'B79'} size={28*s}/><Txt size={21*s}>{l.name}</Txt></TouchableOpacity>)}
+                </>:<View style={{flexDirection:'row',alignItems:'center',gap:12*s}}><Glyph name="B81" size={34*s}/><View style={{flex:1}}><Txt size={21*s}>Delete this task? This action cannot be undone.</Txt></View></View>}
+                {!!mutationError&&<Txt size={18*s}>{mutationError}</Txt>}
+                {createUncertain&&overlay==='task-create'&&<TouchableOpacity accessibilityRole="button" accessibilityLabel="Check task submission" disabled={taskBusy} onPress={()=>void submitCreateTask(true)} style={{minHeight:48*s,justifyContent:'center'}}><Txt>Check again</Txt></TouchableOpacity>}
+                {taskBusy&&<Txt size={18*s}>Saving to Supernote…</Txt>}
+              </ScrollView>
+              <View style={{padding:18*s,borderTopWidth:1,borderColor:DARK_GRAY,flexDirection:'row',justifyContent:overlay==='task-move'?'center':'flex-end',gap:14*s}}>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Cancel" disabled={taskBusy} onPress={closeTaskDialog} style={{minWidth:100*s,padding:12*s,borderWidth:1,borderColor:INK,alignItems:'center'}}><Txt size={19*s}>Cancel</Txt></TouchableOpacity>
+                {overlay!=='task-move'&&<TouchableOpacity accessibilityRole="button" accessibilityLabel={overlay==='task-create'?'Add':overlay==='task-delete'?'Delete':'OK'} disabled={taskBusy||(overlay==='task-create'||overlay==='task-edit')&&(!editTitle.trim()||createUncertain)} onPress={()=>{if(overlay==='task-create')void submitCreateTask();else if(editingTask)void mutateTask(editingTask,overlay==='task-delete'?{delete:true}:{title:editTitle});}} style={{minWidth:100*s,padding:12*s,backgroundColor:INK,alignItems:'center',opacity:(taskBusy||((overlay==='task-create'||overlay==='task-edit')&&(!editTitle.trim()||createUncertain)))?0.4:1}}><Txt size={19*s} style={{color:PAPER}}>{overlay==='task-create'?'Add':overlay==='task-delete'?'Delete':'OK'}</Txt></TouchableOpacity>}
+              </View>
+            </>}
+          </View>:overlay==='new-note'?<PrettyNoteCreate onClose={()=>setOverlay(null)} onCreated={path=>{
             const add=(rows:CreatedNote[])=>[{path,createdAt:Date.now()},...rows.filter(n=>n.path!==path)];
             createdSnapshot=add(createdSnapshot);createdAt=0;setCreatedNotes(createdSnapshot);
             setCreatedDays(old=>new Set([...old,dateKey(new Date())]));

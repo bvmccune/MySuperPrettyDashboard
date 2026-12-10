@@ -51,7 +51,7 @@ async function cloudRequest(path:string,data:Record<string,unknown>,token?:strin
       'Content-Type': 'application/json',
       ...(token ? {'x-access-token': token} : {}),
     },
-    body: JSON.stringify(data),
+    ...(method==='DELETE'?{}:{body:JSON.stringify(data)}),
   });
   if (response.status === 401 || response.status === 403) throw new Error('Supernote session expired. Reconnect in Settings.');
   const answer: any = await response.json();
@@ -243,15 +243,28 @@ export async function inspectTaskLinkSchema():Promise<string>{
   }
   return ['Open tasks: '+rows.length,'Recognized notebook links: '+rows.filter((r:any)=>taskNoteLink(r)).length,'Task field names: '+[...keys].sort().join(', '),'Link shapes: '+([...shapes].map(([k,n])=>k+': '+n).join('\n')||'No explicit link fields returned')].join('\n');
 }
-export async function updateNativeTodo(id:string, change:{complete?:true;title?:string;due?:string|null}):Promise<void>{
+export async function updateNativeTodo(id:string, change:{complete?:true;title?:string;due?:string|null;listId?:string|null;delete?:true}):Promise<void>{
   const token:string=await DashboardNative.secureLoadTodoToken();
   if(!token)throw new Error('Reconnect Supernote Cloud in Settings.');
   const read=()=>cloudCall('/file/schedule/task/all',{maxResults:1000},token);
   const before=await read();
-  if(!Array.isArray(before.scheduleTask))throw new Error('Invalid task response.');
+  if(!Array.isArray(before.scheduleTask)||before.nextPageToken)throw new Error('Incomplete task response. Refresh before editing.');
   const row=before.scheduleTask.find((r:any)=>String(r?.taskId)===id&&String(r.isDeleted).toUpperCase()!=='Y');
   if(!row||row.status==='completed')throw new Error('Task is no longer open. Refresh the dashboard.');
+  if(change.delete){
+    if(Object.keys(change).length!==1)throw Error('Delete must be a separate operation.');
+    if(await DashboardNative.secureLoadTodoToken()!==token)throw Error('Task account changed.');
+    invalidateTaskMemory();
+    await cloudCall('/file/schedule/task/'+encodeURIComponent(id),{},token,'DELETE');
+    const after=await read();
+    if(!Array.isArray(after.scheduleTask)||after.nextPageToken||after.scheduleTask.some((r:any)=>String(r?.taskId)===id&&String(r.isDeleted).toUpperCase()!=='Y')||await DashboardNative.secureLoadTodoToken()!==token)throw Error('Supernote did not confirm deletion. Refresh before retrying.');
+    return;
+  }
   const patch:Record<string,unknown>={};
+  if(change.listId!==undefined){
+    if(change.listId!==null&&!(await readNativeTaskLists()).some(l=>l.id===change.listId))throw Error('Destination list no longer exists.');
+    patch.taskListId=change.listId;
+  }
   if(change.title!==undefined){
     if(!change.title.trim())throw new Error('Task name is required.');
     patch.title=change.title.trim();
@@ -269,11 +282,12 @@ export async function updateNativeTodo(id:string, change:{complete?:true;title?:
   if(!Object.keys(patch).length)return;
   // Preserve the server's entire row including link, recurrence and reminder metadata.
   // PUT only: POST creates a duplicate even if taskId is supplied.
+  if(await DashboardNative.secureLoadTodoToken()!==token)throw Error('Task account changed.');
   invalidateTaskMemory();
   await cloudCall('/file/schedule/task',{...row,...patch,lastModified:Date.now()},token,'PUT');
   const after=await read();
   const confirmed=Array.isArray(after.scheduleTask)&&after.scheduleTask.find((r:any)=>String(r?.taskId)===id&&String(r.isDeleted).toUpperCase()!=='Y');
-  if(!confirmed|| (change.complete&&confirmed.status!=='completed')||
+  if(!confirmed||after.nextPageToken||await DashboardNative.secureLoadTodoToken()!==token||(change.listId!==undefined&&((confirmed.taskListId??null)!==change.listId||confirmed.title!==row.title||localDate(confirmed.dueTime)!==localDate(row.dueTime)||JSON.stringify(taskNoteLink(confirmed))!==JSON.stringify(taskNoteLink(row))))|| (change.complete&&confirmed.status!=='completed')||
     (change.title!==undefined&&String(confirmed.title)!==change.title.trim())||
     (change.due!==undefined&&localDate(confirmed.dueTime)!==change.due))
     throw new Error('Supernote did not confirm the update. Refresh before retrying.');
@@ -323,9 +337,9 @@ export async function verifyLinkedSymbolTask(id:string,draft:SymbolTaskDraft):Pr
  * credential is stored in the journal. */
 let manualTaskBusy=false;
 const uncertainManual='Task creation could not be confirmed. Check native To-do; this attempt will not be submitted again.';
-export async function createNativeTodo(draft:{title:string;due:string|null;listId:string},verifyOnly=false):Promise<string>{
+export async function createNativeTodo(draft:{title:string;due:string|null;listId:string|null},verifyOnly=false):Promise<string>{
  const title=draft.title.trim();
- if(!title||title.length>500||!draft.listId)throw Error('Enter a task name and choose a list.');
+ if(!title||title.length>500||(draft.listId!==null&&!draft.listId))throw Error('Enter a task name.');
  const dueTime=draft.due===null?0:Date.parse(draft.due+'T00:00:00');
  if(draft.due!==null&&(!/^\d{4}-\d{2}-\d{2}$/.test(draft.due)||!Number.isFinite(dueTime)||localDate(dueTime)!==draft.due))throw Error('Invalid due date.');
  if(manualTaskBusy)throw Error('A task operation is already in progress.');
@@ -341,7 +355,7 @@ export async function createNativeTodo(draft:{title:string;due:string|null;listI
    if(!await currentToken())return false;
    const after=await cloudCall('/file/schedule/task/all',{maxResults:1000},token);
    const row=Array.isArray(after.scheduleTask)&&after.scheduleTask.find((r:any)=>String(r?.taskId)===id);
-   return !!row&&String(row.isDeleted).toUpperCase()!=='Y'&&row.status==='needsAction'&&row.title===title&&String(row.taskListId)===draft.listId&&localDate(row.dueTime)===draft.due&&!taskNoteLink(row)&&await currentToken();
+   return !!row&&String(row.isDeleted).toUpperCase()!=='Y'&&row.status==='needsAction'&&row.title===title&&(row.taskListId??null)===draft.listId&&localDate(row.dueTime)===draft.due&&!taskNoteLink(row)&&await currentToken();
   };
   const finish=async(id:string)=>{
    // Native confirmation is authoritative even if cleanup of the local
@@ -357,8 +371,9 @@ export async function createNativeTodo(draft:{title:string;due:string|null;listI
    throw Error(uncertainManual);
   }
   if(verifyOnly)throw Error('No unresolved task attempt was found. Reopen New task before submitting.');
-  const lists=await readNativeTaskLists();
-  if(!lists.some(l=>l.id===draft.listId)||!await currentToken())throw Error('Task list or account changed. Reopen New task.');
+  if(draft.listId!==null&&!(await readNativeTaskLists()).some(l=>l.id===draft.listId))throw Error('Task list changed. Reopen New task.');
+  if(!await currentToken())throw Error('Task account changed. Reopen New task.');
+  await permission();
   try{await taskJournal.put(key,{status:'pending'});}catch{throw Error('Could not verify task journal. No task sent.');}
   try{if(!await currentToken())throw Error('Task account changed. No task sent.');}
   catch(error){await taskJournal.discardUnsent(key);throw error;}

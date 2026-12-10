@@ -40,3 +40,14 @@ it('rechecks an acknowledged native ID and releases the guard only after matchin
  expect(await createNativeTodo(known)).toBe('fixture-2');
  expect(posts).toBe(2);
 });
+
+it('creates an unfiled Inbox task with no custom group read or selection',async()=>{
+ let row:any=null;const fetcher=jest.fn(async(url:string,opts:any)=>{
+ if(url.endsWith('/task/all'))return response({scheduleTask:row?[row]:[]});
+ if(url.endsWith('/task')){row={...JSON.parse(opts.body),taskId:'inbox-fixture',isDeleted:'N'};return response({taskId:row.taskId});}
+ throw Error('Unexpected request');
+ });
+ (globalThis as any).fetch=fetcher;
+ expect(await createNativeTodo({title:'Synthetic inbox task',due:null,listId:null})).toBe('inbox-fixture');
+ expect(row.taskListId).toBeNull();expect(fetcher.mock.calls.some(([url])=>url.endsWith('/group/all'))).toBe(false);
+});

@@ -21,3 +21,5 @@ Home opens one functional secondary screen. That screen may have a dedicated set
 
 ## Post-01.13.255 design reset (supersedes conflicting layout rules)
 Physical testing rejected the compact and inline-first redesign. Use v01.12.146 as the visual reference pending screen-by-screen approval; preserve functional and safety improvements, including ratified artwork and native Favorites no-go. Do not treat the number of screens as a hard rule. Favor readable text, comfortably sized controls, clear labels, dedicated drawing/editing screens where useful, and normal scrolling on secondary screens. The dashboard remains non-scrolling. Do not present unreviewed screens as accepted or apply new cross-screen redesigns. Restore separate launcher slot for A01 Symbol search; the ordinary search dropdown excludes Symbols.
+
+Latest icon and task review: preserve 255 quadrant icon headers with B82 instead of B37; B79–B83 exact ratified assets and all 83 functional Quick Access choices. Compact native-style task dialogs and contextual row actions supersede the old full-screen task form. No manual reorder.

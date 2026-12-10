@@ -49,8 +49,8 @@ The functional-use restrictions below apply to system-assigned controls and indi
 | B24 | text.svg | Typed text search mode and results |
 | B25 | link.svg | Link; reserved, no active assignment |
 | B26 | page.svg | Individual page, distinct from notebook; page results and page-specific shortcuts |
-| B27 | expand.svg | Open search-type selector and filter dropdowns; expand sections |
-| B28 | collapse.svg | Close search-type selector and filter dropdowns; collapse sections |
+| B27 | expand.svg | Open search-type selector and filter dropdowns; expand sections; next month/year in task date dialog |
+| B28 | collapse.svg | Close search-type selector and filter dropdowns; collapse sections; previous month/year in task date dialog |
 | B29 | plugins.svg | Identify Supernote plugins; reserved |
 | B30 | set-cover.svg | Set notebook cover; reserved |
 | B31 | quick-access.svg | Quick Access on secondary screens/settings; Quick Access header View all requested |
@@ -69,7 +69,7 @@ The functional-use restrictions below apply to system-assigned controls and indi
 | B44 | cut.svg | Reserved |
 | B45 | heading.svg | Heading search mode and results |
 | B46 | unlink.svg | Reserved |
-| B47 | delete.svg | Delete tracked symbol; remove shortcut, not original file |
+| B47 | delete.svg | Delete tracked symbol or native task; remove shortcut, not original file |
 | B48 | more-options.svg | Contextual actions for Search, symbols and Quick Access |
 | B49 | calendar-events.svg | External read-only calendar events and schedule ONLY; NOT date search or event creation |
 | B50 | new-task.svg | Create native task, including confirmed recognized handwritten task |
