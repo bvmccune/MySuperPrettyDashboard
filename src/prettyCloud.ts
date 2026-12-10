@@ -39,6 +39,11 @@ async function permission(): Promise<void> {
 }
 async function cloudCall(path: string, data: Record<string, unknown>, token?: string, method='POST'): Promise<Record<string, any>> {
   await permission();
+  return cloudRequest(path,data,token,method);
+}
+// Caller must have completed the internet permission check. No asynchronous
+// preflight is allowed between the final journal/context guard and dispatch.
+async function cloudRequest(path:string,data:Record<string,unknown>,token?:string,method='POST'):Promise<Record<string,any>> {
   const response = await fetch(BASE + path, {
     method,
     headers: {
@@ -281,7 +286,7 @@ export async function createLinkedSymbolTask(draft:SymbolTaskDraft,cancel:()=>bo
   if(await DashboardNative.secureLoadTodoToken()!==token||cancel())throw Error('Task context changed.');
  });
  taskMemory=null;
- const response=await cloudCall('/file/schedule/task',body,token,'POST');
+ const response=await cloudRequest('/file/schedule/task',body,token,'POST');
  if(typeof response.taskId!=='string'||!response.taskId)throw Error('Task creation returned no ID; do not retry.');
  return response.taskId;
 }

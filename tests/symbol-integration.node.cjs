@@ -269,3 +269,12 @@ test('failed native pen-listener registration remains retryable',async()=>{
  await assert.rejects(engine.start(),/Unavailable/);
  await engine.start();await engine.start();assert.equal(attempts,2);
 });
+
+test('partial historical scans preserve successful work and untouched entries without declaring completeness',()=>{
+ const {mergeFiles}=require('../src/symbols/index-cache');
+ const previous={'/Note/A.note':{stamp:'1'},'/Note/B.note':{stamp:'2'},'/Note/Sub/C.note':{stamp:'3'}};
+ const fresh={'/Note/A.note':{stamp:'4'}};
+ assert.deepEqual(mergeFiles(previous,fresh,{complete:false}),{...previous,...fresh});
+ assert.deepEqual(mergeFiles(previous,fresh,{complete:true}),fresh);
+ assert.deepEqual(mergeFiles(previous,{}, {scope:'/Note/Sub',complete:true}),{'/Note/A.note':{stamp:'1'},'/Note/B.note':{stamp:'2'}});
+});

@@ -14,4 +14,10 @@ async function refresh({files,signature,previous={},read,stamp,cancel=()=>false,
  }
  return {hits,failed,done,reused,complete:done===files.length&&failed===0,state:JSON.stringify({version:1,signature,files:next})};
 }
-module.exports={decode,refresh};
+// Keep independently verified completed work on partial discovery/scan.
+// Old rows remain usable only when their stored file stamp still matches.
+function mergeFiles(previous,scanned,{scope,complete}){
+ const untouched=complete?Object.fromEntries(Object.entries(previous).filter(([p])=>scope&&p!==scope&&!p.startsWith(scope+'/'))):previous;
+ return {...untouched,...scanned};
+}
+module.exports={decode,refresh,mergeFiles};

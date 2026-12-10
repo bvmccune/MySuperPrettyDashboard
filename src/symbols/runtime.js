@@ -36,7 +36,11 @@ function initialize(sdk,native){
      if(definition&&motionSeen&&!penDown){
       const result=await require('./digital-convert').convertSymbolPage(page,[definition],()=>cancel()||penDown||!motionSeen,{id:pending.id,strokes:pending.strokes});
       if(result.status==='recovery'){conversionStatus='Conversion stopped. An original notebook recovery copy is available.';return [];}
-      if(result.status==='converted'){conversionStatus='Digital symbol saved and verified';return [];}
+      if(result.status==='converted'){
+       conversionStatus='Digital symbol saved and verified';
+       if(!cancel())try{if(!await require('./historical-search').refreshActiveSymbolFile(page,cancel))conversionStatus='Digital symbol saved; search index refresh needed';}catch{conversionStatus='Digital symbol saved; search index refresh needed';}
+       return [];
+      }
      }
     }
     const removed=await require('./owned-keywords').reconcileCurrentPage(store.list(),cancel,page).catch(()=>[]);

@@ -5,7 +5,7 @@ import {readSymbolPageRevs} from '../notepage';
 const {readPage}=require('./page-reader');
 const {detect}=require('./historical-index');
 const {refreshPages}=require('./page-cache');
-const {decode,refresh}=require('./index-cache');
+const {decode,refresh,mergeFiles}=require('./index-cache');
 const {safe}=require('./keyword-prototype');
 const runtime=require('./runtime');
 const {DashboardNative}=NativeModules;
@@ -25,14 +25,19 @@ export async function historicalSearch(cancel:()=>boolean,progress:(done:number,
  const result=await refresh({files,signature,previous,cancel,progress,stamp:(path:string)=>DashboardNative.symbolFileStamp(path),read:async(f:any,old:any[])=>{
   const revs=await readSymbolPageRevs(f.path);if(!revs)throw Error('Unreadable notebook');
   const found=await refreshPages({revs,previous:old,cancel,read:async(p:{page:number})=>{
-   const strokes=await readPage({PluginFileAPI,PluginCommAPI},f.path,p.page);
+   const strokes=await readPage({PluginFileAPI,PluginCommAPI},f.path,p.page,cancel);
    return [...new Set(detect(strokes,library).map((hit:any)=>hit.id))];
   }});
   return found.rows;
  }});
  const hits:KeywordHit[]=result.hits.flatMap((p:any)=>p.ids.map((id:string)=>({keyword:library.find((s:any)=>s.id===id)?.keyword,file:p.path,page:p.page+1,mtime:p.mtime}))).filter((h:KeywordHit)=>!!h.keyword);
  let persisted=true;
- if(result.complete&&!cancel()&&!discovery.truncated)try{const state=JSON.parse(result.state);if(scope){const untouched=Object.fromEntries(Object.entries(previous).filter(([p])=>p!==scope&&!p.startsWith(scope+'/')));state.files={...untouched,...state.files};}if(signatureOf(await runtime.list())!==signature||await DashboardNative.saveSymbolIndex(JSON.stringify(state))!==true)persisted=false;}catch{persisted=false;}
+ if(!cancel())try{
+  const state=JSON.parse(result.state);
+  state.files=mergeFiles(previous,state.files,{scope,complete:result.complete&&!discovery.truncated});
+  if(signatureOf(await runtime.list())!==signature||cancel())persisted=false;
+  else {const encoded=JSON.stringify(state);if(await DashboardNative.saveSymbolIndex(encoded)!==true||await DashboardNative.loadSymbolIndex()!==encoded)persisted=false;}
+ }catch{persisted=false;}
  return {hits,failed:result.failed,complete:!discovery.truncated&&!cancel()&&result.complete&&persisted};
  }finally{running=false;}
 }
@@ -55,28 +60,41 @@ export async function cachedSymbolHits():Promise<KeywordHit[]>{
 
 /** Refresh only the active notebook on idle, sharing the same write lock with historical scans.
  * No task creation, keyword writes or ink writes. Existing cached pages are preserved on failure. */
-export async function refreshActiveSymbolFile(loc:{path:string;page:number},cancel:()=>boolean):Promise<void>{
- if(running||cancel()||!safe(loc.path))return;
+export async function refreshActiveSymbolFile(loc:{path:string;page:number},cancel:()=>boolean):Promise<boolean>{
+ const current=async()=>unwrap(await PluginCommAPI.getCurrentFilePath())===loc.path&&unwrap(await PluginCommAPI.getCurrentPageNum())===loc.page;
+ const {unwrap}=require('./keyword-prototype');
+ return refreshIndexedSymbolPage(loc,cancel,async()=>{
+  if(!await current()||cancel())return false;
+  if(unwrap(await PluginNoteAPI.saveCurrentNote())!==true)return false;
+  return !cancel()&&await current();
+ });
+}
+/** Re-index a verified changed page in a closed notebook, without reopening it
+ * or scanning unrelated unindexed pages. Shared serialization prevents lost writes. */
+export async function refreshConvertedSymbolPage(loc:{path:string;page:number},cancel:()=>boolean):Promise<boolean>{
+ const {unwrap}=require('./keyword-prototype');
+ return refreshIndexedSymbolPage(loc,cancel,async()=>!cancel()&&unwrap(await PluginCommAPI.getCurrentFilePath())!==loc.path);
+}
+async function refreshIndexedSymbolPage(loc:{path:string;page:number},cancel:()=>boolean,prepare:()=>Promise<boolean>):Promise<boolean>{
+ if(running||cancel()||!safe(loc.path))return false;
  running=true;
  try{
-  const {unwrap}=require('./keyword-prototype');
   const library=await runtime.list(),signature=signatureOf(library);
-  if(!library.some((s:any)=>s.searchable!==false)||cancel())return;
-  const path=unwrap(await PluginCommAPI.getCurrentFilePath()),page=unwrap(await PluginCommAPI.getCurrentPageNum());
-  if(path!==loc.path||page!==loc.page||cancel())return;
-  const previous=decode(await DashboardNative.loadSymbolIndex().catch(()=>null),signature);
-  // Saving on every pen-up is expensive; this routine runs only after a quiet period.
-  if(unwrap(await PluginNoteAPI.saveCurrentNote())!==true)return;
-  if(cancel()||unwrap(await PluginCommAPI.getCurrentFilePath())!==path||unwrap(await PluginCommAPI.getCurrentPageNum())!==page)return;
-  const stamp=await DashboardNative.symbolFileStamp(path);if(!stamp||cancel())return;
-  if(previous[path]?.stamp===stamp&&(!previous[path]?.partial||previous[path].rows.some((row:any)=>row.page===page)))return;
-  const revs=await readSymbolPageRevs(path);if(!revs||cancel())return;
-  // For a notebook not yet indexed, scan the touched page only; maintenance can fill the rest.
+  if(!library.some((s:any)=>s.searchable!==false))return true;
+  if(cancel()||!await prepare())return false;
+  const path=loc.path,page=loc.page;
+  const previous=decode(await DashboardNative.loadSymbolIndex(),signature);
+  const stamp=await DashboardNative.symbolFileStamp(path);if(!stamp||cancel())return false;
+  if(previous[path]?.stamp===stamp&&(!previous[path]?.partial||previous[path].rows.some((row:any)=>row.page===page)))return true;
+  const revs=await readSymbolPageRevs(path);if(!revs||cancel())return false;
   const old=Array.isArray(previous[path]?.rows)?previous[path].rows:[];
   const wanted=revs.filter(p=>p.page===page||old.some((row:any)=>row.rev===p.rev));
-  const found=await refreshPages({revs:wanted,previous:old,cancel,read:async(p:{page:number})=>[...new Set(detect(await readPage({PluginFileAPI,PluginCommAPI},path,p.page),library).map((hit:any)=>hit.id))]});
-  if(cancel()||await DashboardNative.symbolFileStamp(path)!==stamp||signatureOf(await runtime.list())!==signature)return;
+  if(!wanted.some(p=>p.page===page))return false;
+  const found=await refreshPages({revs:wanted,previous:old,cancel,read:async(p:{page:number})=>[...new Set(detect(await readPage({PluginFileAPI,PluginCommAPI},path,p.page,cancel),library).map((hit:any)=>hit.id))]});
+  if(cancel()||await DashboardNative.symbolFileStamp(path)!==stamp||signatureOf(await runtime.list())!==signature)return false;
   previous[path]={stamp,rows:found.rows,partial:wanted.length!==revs.length};
-  const persisted=await DashboardNative.saveSymbolIndex(JSON.stringify({version:1,signature,files:previous}));if(persisted!==true)throw Error('Symbol index save failed');
+  const encoded=JSON.stringify({version:1,signature,files:previous});
+  if(await DashboardNative.saveSymbolIndex(encoded)!==true||await DashboardNative.loadSymbolIndex()!==encoded)throw Error('Symbol index save failed');
+  return true;
  }finally{running=false;}
 }

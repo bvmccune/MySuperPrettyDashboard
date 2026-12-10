@@ -18,12 +18,13 @@ const px=(p:Point):Point=>({x:p.x,y:p.y});
 async function context():Promise<Location>{return {path:unwrap(await PluginCommAPI.getCurrentFilePath()),page:unwrap(await PluginCommAPI.getCurrentPageNum())};}
 const same=(a:Location,b:Location)=>a.path===b.path&&a.page===b.page;
 async function release(elements:any[]){for(const e of elements){try{if(typeof e.recycle==='function')await e.recycle();else if(e.uuid)await PluginCommAPI.recycleElement(e.uuid);}catch{}}}
-async function values(a:any,required=false):Promise<any[]>{
+async function values(a:any,required=false,cancel:()=>boolean=()=>false):Promise<any[]>{
+ if(cancel())throw Error('Conversion cancelled');
  if(!a){if(required)throw Error('Missing stroke data');return [];}
  const n=unwrap(await a.size());if(!Number.isInteger(n)||n<0||n>20000)throw Error('Unsupported stroke data');
- const out=[];for(let i=0;i<n;i+=500){const take=Math.min(500,n-i),v=unwrap(await a.getRange(i,take));if(!Array.isArray(v)||v.length!==take)throw Error('Incomplete stroke data');out.push(...v);}return out;
+ const out=[];for(let i=0;i<n;i+=500){if(cancel())throw Error('Conversion cancelled');const take=Math.min(500,n-i),v=unwrap(await a.getRange(i,take));if(!Array.isArray(v)||v.length!==take)throw Error('Incomplete stroke data');out.push(...v);}return out;
 }
-async function snapshot(loc:Location){
+async function snapshot(loc:Location,cancel:()=>boolean=()=>false){
  const elements=unwrap(await PluginFileAPI.getElements(loc.page,loc.path));if(!Array.isArray(elements))throw Error('Unreadable page');
  try{
   // Initial supported scope is ink-only main-layer pages. Never risk replacing a native link, title, image or custom layer.
@@ -31,9 +32,10 @@ async function snapshot(loc:Location){
   if(new Set(elements.map(e=>e.numInPage)).size!==elements.length)throw Error('Unstable stroke identity');
   const strokes:Stroke[]=[];
   for(const e of elements){
-   const raw=await values(e.stroke.points,true) as Point[];
+   if(cancel())throw Error('Conversion cancelled');
+   const raw=await values(e.stroke.points,true,cancel) as Point[];
    if(raw.length<1||raw.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y)||p.x<0||p.x>1920||p.y<0||p.y>2560))throw Error('Unsupported stroke coordinates');
-   strokes.push({element:e,elementIndex:e.numInPage,layer:0,points:raw.map(px),raw,penType:e.stroke.penType,color:e.stroke.penColor,thickness:e.thickness,pressure:await values(e.stroke.pressures),flags:await values(e.stroke.flagDraw),angles:await values(e.angles),contours:await values(e.contoursSrc),recogn:await values(e.stroke.recognPoints),erase:await values(e.stroke.eraseLineTrailNums),markerDirection:await values(e.stroke.markPenDirection),userData:e.userData??''});
+   strokes.push({element:e,elementIndex:e.numInPage,layer:0,points:raw.map(px),raw,penType:e.stroke.penType,color:e.stroke.penColor,thickness:e.thickness,pressure:await values(e.stroke.pressures,false,cancel),flags:await values(e.stroke.flagDraw,false,cancel),angles:await values(e.angles,false,cancel),contours:await values(e.contoursSrc,false,cancel),recogn:await values(e.stroke.recognPoints,false,cancel),erase:await values(e.stroke.eraseLineTrailNums,false,cancel),markerDirection:await values(e.stroke.markPenDirection,false,cancel),userData:e.userData??''});
   }
   return {elements,strokes};
  }catch(e){await release(elements);throw e;}
@@ -71,7 +73,10 @@ export async function convertSymbolPage(loc:Location,library:Definition[],cancel
   const active=same(await context(),loc);
   // File-level replacement is only attempted for a closed notebook, not a different page in the open note.
   if(!active&&(await context()).path===loc.path)return {status:'skipped',count:0};
-  if(hint&&!active)return {status:'skipped',count:0};
+  // Historical maintenance uses the verified closed-file staging path only.
+  // An open editor may be saved concurrently; live mutations require an exact
+  // pen-event hint and the caller's observed motion/cancellation guard.
+  if((hint&&!active)||(!hint&&active))return {status:'skipped',count:0};
   if(active){const display=unwrap(await PluginCommAPI.getPageDisplaySize());if(display?.width!==WIDTH||display?.height!==HEIGHT)return {status:'skipped',count:0};}
   if(active&&unwrap(await PluginNoteAPI.saveCurrentNote())!==true)throw Error('Save refused');
   if(cancel())return {status:'skipped',count:0};
@@ -79,7 +84,7 @@ export async function convertSymbolPage(loc:Location,library:Definition[],cancel
   const permission=await PluginManager.hasPermission('plugin.permission.FILE:WRITE');if(permission!==1&&permission!==2)return {status:'skipped',count:0};
   const stamp=await DashboardNative.symbolFileStamp(loc.path),fileId=await noteStableFileId(loc.path),pageId=await pageIdAt(loc.path,loc.page);
   if(!stamp||!fileId||!pageId)return {status:'skipped',count:0};
-  before=await snapshot(loc);const plans=candidates(before.strokes,library,hint);if(!plans.length||cancel())return {status:'skipped',count:0};
+  before=await snapshot(loc,cancel);const plans=candidates(before.strokes,library,hint);if(!plans.length||cancel())return {status:'skipped',count:0};
   // Closed-file writes use an isolated staging copy. The SDK is never allowed to mutate the original closed note directly.
   const removed=plans.flatMap(p=>p.sourceIndices),paths=plans.flatMap(p=>p.paths);
   if(!active){
@@ -89,7 +94,7 @@ export async function convertSymbolPage(loc:Location,library:Definition[],cancel
    let copy:Awaited<ReturnType<typeof snapshot>>|undefined;
    let checked:Awaited<ReturnType<typeof snapshot>>|undefined;
    try{
-    copy=await snapshot(staged);if(copy.strokes.length!==before.strokes.length||copy.strokes.some((s,i)=>s.elementIndex!==before!.strokes[i].elementIndex||strokeSignature(s)!==strokeSignature(before!.strokes[i])))throw Error('Staging copy differs');
+    copy=await snapshot(staged,cancel);if(copy.strokes.length!==before.strokes.length||copy.strokes.some((s,i)=>s.elementIndex!==before!.strokes[i].elementIndex||strokeSignature(s)!==strokeSignature(before!.strokes[i])))throw Error('Staging copy differs');
     const revs=await readSymbolPageRevs(loc.path);if(!revs||cancel())throw Error('Notebook revisions unavailable');
     for(const p of plans)for(const path of p.paths)await makeStroke(path,loc.page,p.thickness,created);
     if(cancel()||(await context()).path===loc.path||await DashboardNative.symbolFileStamp(loc.path)!==stamp)throw Error('Notebook changed');
@@ -98,6 +103,7 @@ export async function convertSymbolPage(loc:Location,library:Definition[],cancel
     const mid=await snapshot(staged);
     try{if(!exactUnchanged(copy.strokes,mid.strokes,[],paths)||removed.some(i=>!mid.strokes.some(s=>s.elementIndex===i&&strokeSignature(s)===strokeSignature(copy!.strokes.find(s=>s.elementIndex===i)!))))throw Error('Staging insert not verified');}
     finally{await release(mid.elements);}
+    if(cancel()||(await context()).path===loc.path)throw Error('Conversion cancelled');
     if(unwrap(await PluginFileAPI.deleteElements(stage.path,loc.page,removed))!==true)throw Error('Staging delete refused');
     checked=await snapshot(staged);if(!exactUnchanged(copy.strokes,checked.strokes,removed,paths))throw Error('Staging replacement not verified');
     const other=await DashboardNative.verifySymbolStagePages(stage.token,loc.page);if(other!==true)throw Error('Unrelated notebook pages could not be verified');
