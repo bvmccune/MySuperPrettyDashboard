@@ -14,7 +14,7 @@ import {
 import {DashboardConfig,ShortcutItem} from './config';
 import {leavePlugin} from './bubble';
 import {launchApp,openNativeFavorites,openFile,openFolder,openVerifiedTaskPage} from './open';
-import {readRecentDetailed} from './recent';
+import {readRecentDetailed,invalidateRecentCache} from './recent';
 import {dayKey,dueBucket} from './relay';
 import {loadPrettyPrefs,PrettyPrefs,quickIcon} from './prettyPrefs';
 import {readCachedNativeSupernoteTasks,readNativeSupernoteTasks,updateNativeTodo,createNativeTodo,readNativeTaskLists,NativeTodo} from './prettyCloud';
@@ -674,7 +674,16 @@ export function PrettyHome({config,nonce,onSettings}:{
           </>):overlay==='task-edit'&&editingTask?(datePickerOpen?<PrettyTaskDatePicker value={editDue} onCancel={()=>{setDatePickerOpen(false);if(directDue)setOverlay(null);}} onSave={value=>{setEditDue(value);setDatePickerOpen(false);if(directDue){setDirectDue(false);void mutateTask(editingTask,{due:value.trim()||null});}}}/>:<>
             <PrettyScreenHeader title="Edit task" left={{label:'Cancel',onPress:()=>setOverlay(null),disabled:taskBusy}} right={{label:'Save',onPress:()=>mutateTask(editingTask,{...(editTitle.trim()!==editingTask.title?{title:editTitle}:{}),...((editDue.trim()||null)!==editingTask.due?{due:editDue.trim()||null}:{})}),disabled:taskBusy}}/>
             <View style={{padding:20*s,gap:12*s}}><Txt>Task name</Txt><TextInput value={editTitle} onChangeText={setEditTitle} style={{borderWidth:1,padding:10*s,fontSize:body,color:INK}}/><Txt>Due date</Txt><TouchableOpacity accessibilityRole="button" accessibilityLabel="Choose due date" onPress={()=>setDatePickerOpen(true)} disabled={taskBusy} style={{borderWidth:1,borderColor:INK,padding:10*s,flexDirection:'row',alignItems:'center'}}><Glyph name="B10" size={24*s}/><Txt size={body} style={{marginLeft:8*s}}>{editDue||'No due date'}</Txt></TouchableOpacity>{!!mutationError&&<Txt>{mutationError}</Txt>}{taskBusy&&<Txt>Saving to Supernote…</Txt>}</View>
-          </>):overlay==='new-note'?<PrettyNoteCreate onClose={()=>setOverlay(null)} onCreated={()=>refreshAll()}/>:<>
+          </>):overlay==='new-note'?<PrettyNoteCreate onClose={()=>setOverlay(null)} onCreated={path=>{
+            const add=(rows:CreatedNote[])=>[{path,createdAt:Date.now()},...rows.filter(n=>n.path!==path)];
+            createdSnapshot=add(createdSnapshot);createdAt=0;setCreatedNotes(createdSnapshot);
+            setCreatedDays(old=>new Set([...old,dateKey(new Date())]));
+            invalidateRecentCache();lastRecentRead.current=0;
+            // A scan already in progress may have started before creation. Refresh
+            // after it completes, but do not refresh unrelated calendar or tasks.
+            const pending=createdPending;
+            if(pending)void pending.then(()=>scanCreated(true)).catch(()=>{});
+          }}/>:<>
             <PrettyScreenHeader
               title={overlay==='agenda'?'Seven-day agenda':overlay==='event'?'Event details':
                 overlay==='quick-list'?'Quick access':overlay==='stars'?'Stars':overlay==='keywords'?'Keywords':overlay==='favorites'?'Favorites':'Recent notes'}

@@ -25,12 +25,15 @@ let recentCache:RecentResult|null=null, recentAt=0, recentPending:Promise<Recent
 export function readRecentDetailed(force=false):Promise<RecentResult>{
   if(recentPending)return recentPending;
   if(!force&&recentCache&&Date.now()-recentAt<30000)return Promise.resolve(recentCache);
-  recentPending=readRecentUncached().then(result=>{
+  const pending:Promise<RecentResult>=readRecentUncached().then((result):RecentResult=>{
     if(result){recentCache=result;recentAt=Date.now();}
     return result??recentCache??{paths:[],mode:'modified'};
   }).finally(()=>{recentPending=null;});
-  return recentPending;
+  recentPending=pending;
+  return pending;
 }
+/** New-note creation invalidates recent metadata without contacting calendar or To-do. */
+export function invalidateRecentCache():void{recentAt=0;}
 async function readRecentUncached():Promise<RecentResult|null>{
   // 1) Direct read of the device's recent list: works on the old firmware and
   //    anywhere /Recent is in FILE:READ scope.

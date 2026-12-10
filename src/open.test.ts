@@ -87,7 +87,7 @@ it('does not open a random last-viewed PDF page when an exact result cannot be o
  sdk.mockResolvedValue(false);await openFile('/storage/emulated/0/Document/Example.pdf',3);
  expect(native.openDocument).not.toHaveBeenCalled();expect(leavePlugin).not.toHaveBeenCalled();expect(dialog).toHaveBeenCalled();
 });
-it('uses verified native task-page dispatch for an explicit notebook page instead of legacy note intent',async()=>{
+it('does not use a task-link return route for an ordinary exact notebook page',async()=>{
  sdk.mockResolvedValue(false);await openFile(note,3);
- expect(sdk).toHaveBeenCalledTimes(1);expect(native.openTaskNote).toHaveBeenCalledWith(note,3,'');expect(native.openNote).not.toHaveBeenCalled();
+ expect(sdk).toHaveBeenCalledTimes(1);expect(native.openTaskNote).not.toHaveBeenCalled();expect(native.openNote).not.toHaveBeenCalled();expect(leavePlugin).not.toHaveBeenCalled();expect(dialog).toHaveBeenCalled();
 });

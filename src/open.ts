@@ -73,7 +73,8 @@ export async function openFile(path: string, page = 0): Promise<void> {
   }
   // Never silently open the last viewed page for an explicit page result.
   if(page>0){
-    if(/\.note$/i.test(path)&&await openNativeTaskPage(path,page-1))return;
+    // The native task-link intent changes the OS return destination to To-do;
+    // it is not appropriate for an ordinary Search/Recent/Quick Access result.
     try{await NativeUIUtils.showRattaDialog('Could not open the requested page.','The exact page was not opened.','OK',false);}catch{}
     return;
   }
