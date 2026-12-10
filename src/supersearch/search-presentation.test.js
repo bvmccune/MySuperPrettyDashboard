@@ -1,0 +1,3 @@
+const {sourceKey,hasTextQuery,contentFilters}=require('./search-presentation');
+test('normal query edits and filter changes reuse a compatible source',()=>{expect(sourceKey('all','one')).toBe(sourceKey('all','two'));expect(sourceKey('files','')).toBe(sourceKey('files','example'));expect(sourceKey('stars','')).not.toBe(sourceKey('stars','example'));expect(sourceKey('keywords','a')).not.toBe(sourceKey('handwriting','a'));});
+test('text-based modes preserve useful queries without carrying text into symbols or dates',()=>{for(const m of ['all','files','keywords','stars','handwriting','typed','headings'])expect(hasTextQuery(m)).toBe(true);expect(hasTextQuery('symbols')).toBe(false);expect(hasTextQuery('dates')).toBe(false);expect(contentFilters('symbols')).toEqual([]);});

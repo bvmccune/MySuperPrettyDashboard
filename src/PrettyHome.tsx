@@ -255,6 +255,8 @@ export function PrettyHome({config,nonce,onSettings}:{
   const openSearch=()=>{setSearchQuery(searchText.trim());setSearchText('');setOverlay('search');};
   const nativeSearch=()=>{setSearchText('');setSearchQuery('');setOverlay(null);launchApp(APPS.search);};
   const [quickEditIndex,setQuickEditIndex]=useState<number|null>(null);
+  const searchBack=useRef<(()=>void)|null>(null);
+  const setSearchBackHandler=useCallback((handler:(()=>void)|null)=>{searchBack.current=handler;},[]);
   const quickBack=useRef<(()=>void)|null>(null);
   const setQuickBackHandler=useCallback((handler:(()=>void)|null)=>{quickBack.current=handler;},[]);
   const quickReturn=useRef<'quick-list'|null>(null);
@@ -701,9 +703,9 @@ export function PrettyHome({config,nonce,onSettings}:{
     </View>
 
     <Modal transparent={false} animationType="none" visible={overlay!==null}
-      onRequestClose={()=>{if(overlay==='quick-edit'){quickBack.current?.();return;}if(!taskBusy){if(datePickerOpen){setDatePickerOpen(false);if(overlay==='task-edit'&&directDue){setDirectDue(false);setOverlay(null);}}else setOverlay(overlay==='event'&&returnToAgenda?'agenda':null);}}}>
+      onRequestClose={()=>{if(overlay==='search'&&searchBack.current){searchBack.current();return;}if(overlay==='quick-edit'){quickBack.current?.();return;}if(!taskBusy){if(datePickerOpen){setDatePickerOpen(false);if(overlay==='task-edit'&&directDue){setDirectDue(false);setOverlay(null);}}else setOverlay(overlay==='event'&&returnToAgenda?'agenda':null);}}}>
       <View style={styles.screen}>
-          {overlay==='recent'?<PrettyRecentPages day={selectedDay} onDay={setSelectedDay} onClose={()=>setOverlay(null)} opened={recent.map(path=>({path,mtime:fileInfo[path]?.mtime??0}))} created={notes.map(n=>({path:n.path,createdAt:n.createdAt,mtime:n.mtime??fileInfo[n.path]?.mtime??0}))} recentMode={recentMode} bodySize={body} secondarySize={secondary} scale={s} onRefresh={refreshAll} onOpen={(path,page)=>{setOverlay(null);openFile(path,page);}}/>:overlay==='search'?<SearchScreen initialSubmit initialSymbolId={homeSymbol} initialMode={searchMode} onModeChange={changeSearchMode} initialQuery={searchQuery} onClose={()=>setOverlay(null)} onBack={()=>setOverlay(null)} onNativeSearch={nativeSearch}
+          {overlay==='recent'?<PrettyRecentPages day={selectedDay} onDay={setSelectedDay} onClose={()=>setOverlay(null)} opened={recent.map(path=>({path,mtime:fileInfo[path]?.mtime??0}))} created={notes.map(n=>({path:n.path,createdAt:n.createdAt,mtime:n.mtime??fileInfo[n.path]?.mtime??0}))} recentMode={recentMode} bodySize={body} secondarySize={secondary} scale={s} onRefresh={refreshAll} onOpen={(path,page)=>{setOverlay(null);openFile(path,page);}}/>:overlay==='search'?<SearchScreen onBackHandler={setSearchBackHandler} initialSubmit initialSymbolId={homeSymbol} initialMode={searchMode} onModeChange={changeSearchMode} initialQuery={searchQuery} onClose={()=>setOverlay(null)} onBack={()=>setOverlay(null)} onNativeSearch={nativeSearch}
             openFile={(path,page)=>{setOverlay(null);openFile(path,page);}} openFolder={path=>{setOverlay(null);openFolder(path);}}
             openDocument={path=>{setOverlay(null);openFile(path);}}
             version={BUILD_LABEL} credit="Based on SuperSearch by weedwhitesandwine · MIT license"/>:overlay==='quick-edit'?<PrettyQuickEditor prefs={prefs} initialIndex={quickEditIndex} onBackHandler={setQuickBackHandler} onSaved={next=>{setPrefs(next);setOverlay(quickReturn.current);}} onClose={()=>setOverlay(quickReturn.current)}/>:overlay==='task-link-help'&&linkFailure?<>

@@ -14,7 +14,7 @@ import {setRoute} from './route';
 import {CalendarResult, currentCalendar, loadCalendarCache, refreshCalendar, configureCalendarSource, isCalendarSourceConfigured, configureCalendarToken, isCalendarTokenConfigured} from './prettyCalendar';
 import {openFile} from './open';
 import {PrettyScreenHeader, SCREEN_BODY} from './PrettyScreen';
-function SettingsSymbols({close}:{close:()=>void}){const {SymbolPanel}=require('./supersearch/SymbolPanel');const {SymbolBoundary}=require('./supersearch/SymbolBoundary');return <SymbolBoundary onClose={close}><SymbolPanel management openFile={openFile}/></SymbolBoundary>;}
+function SettingsSymbols({close}:{close:()=>void}){const {SymbolPanel}=require('./supersearch/SymbolPanel');const {SymbolBoundary}=require('./supersearch/SymbolBoundary');return <SymbolBoundary onClose={close}><SymbolPanel management inlineEditors openFile={openFile}/></SymbolBoundary>;}
 
 const {DashboardNative} = NativeModules;
 const FONT = 'GoogleSansFlex';

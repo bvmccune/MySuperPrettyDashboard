@@ -166,9 +166,12 @@ export async function loadSettings(): Promise<Settings> {
   setDateOrder(s.monthFirst);
   return s;
 }
+let settingsWrite:Promise<unknown>=Promise.resolve();
 export function saveSettings(s: Settings): Promise<unknown> {
   setDateOrder(s.monthFirst);
-  return writeJson('settings.json', s);
+  const snapshot=JSON.parse(JSON.stringify(s)) as Settings;
+  settingsWrite=settingsWrite.catch(()=>{}).then(()=>writeJson('settings.json',snapshot));
+  return settingsWrite;
 }
 
 const EMPTY = (): Index => ({v: VERSION, files: [], filesSig: 0, notes: {}, marks: {}});
