@@ -171,10 +171,11 @@ async function fetchNativeTasks(token:string,epoch:number):Promise<NativeTaskRes
   const page = String(data.nextPageToken ?? '').trim();
   const truncated = page !== '' && page !== 'null' && page !== 'undefined';
   if(epoch!==taskEpoch)throw Error('Task connection or data changed; refresh again.');
-  taskMemory={token,at:Date.now(),result:{tasks,truncated}};
+  const result={tasks,truncated};
+  taskMemory={token,at:Date.now(),result};
   // Do not delay painting fresh data for a disk write; encrypted snapshot is only a cache.
   try{Promise.resolve(DashboardNative.savePrivateTodoSnapshot?.(token,JSON.stringify({v:1,at:Date.now(),tasks,truncated}))).catch(()=>{});}catch{}
-  return {tasks,truncated};
+  return result;
 }
 
 /** Cloud links are Base64 UTF-8 JSON; older responses may contain plain JSON.

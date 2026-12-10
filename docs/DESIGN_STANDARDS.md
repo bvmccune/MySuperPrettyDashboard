@@ -15,3 +15,6 @@ SmartyNote is a native-style monochrome Supernote plugin. This document and the 
 ## Release process
 
 Follow existing versioning and device acceptance practices. Keep production baseline intact until tested. Do not claim native integration or device validation from code alone. Reconcile the [current device-feedback acceptance matrix](01.13-device-test.md) and complete the [release checklist](search-symbol-release-checklist.md), reconcile artwork registry, and validate package contents before marking the review complete.
+
+## Secondary-screen hierarchy (approved batch 13)
+Home opens one functional secondary screen. That screen may have a dedicated settings/editor screen only when necessary. Avoid further full-screen submenus, wizard steps and confirmation screens; expand controls, calendars, folder browsing and maintenance in place, or use a compact confirmation. Return directly to the originating screen. Destructive actions must identify what is removed and preserve safety verification. Quick Access removal must be available from management without opening the shortcut editor. Native Favorites is not a selectable new shortcut destination; retain existing saved pins for editing/removal and retain B69 as valid shortcut artwork. New Note preview is user-approved; preserve it without redesign.

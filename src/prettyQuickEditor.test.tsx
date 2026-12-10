@@ -132,7 +132,7 @@ it('saves an edit at its current reordered position and preserves the whole orde
 
 it('requires confirmation to remove a shortcut and only changes the preference list',async()=>{
   await render(0,[folder('Keep file'),folder('Keep shortcut')]);await press('Remove shortcut');
-  expect(write).not.toHaveBeenCalled();expect(hasText('This removes the shortcut only. The original notebook, document or folder is kept.')).toBe(true);
+  expect(write).not.toHaveBeenCalled();expect(hasText('Edit shortcut')).toBe(true);expect(input('Shortcut name').props.value).toBe('Keep file');expect(hasText('This removes the shortcut only. The original notebook, document or folder is kept.')).toBe(true);
   await press('Keep shortcut');expect(input('Shortcut name').props.value).toBe('Keep file');
   await press('Remove shortcut');await press('Confirm remove shortcut');
   expect(disk.quick).toEqual([folder('Keep shortcut')]);expect(list).not.toHaveBeenCalled();
@@ -188,12 +188,18 @@ it('routes device Back through destination navigation and ignores Back during a 
 });
 
 it('does not create a new known-unsupported native Favorites destination',async()=>{
- await render(-1);await press('Choose Favorites');
- expect(hasText('Native Favorites has no supported external navigation route on this firmware.')).toBe(true);
+ await render(-1);expect(touch('Choose Favorites')).toBeUndefined();
  expect(input('Shortcut name')).toBeUndefined();expect(write).not.toHaveBeenCalled();
 });
 
 it('provides immediate edit from shortcut management and collapses the full icon catalog',async()=>{
  await render(null,[folder('Example')]);await press('Edit Example');expect(input('Shortcut name').props.value).toBe('Example');
  expect(touch('All icons')).toBeTruthy();await press('All icons');await change('Filter icons','favorites');expect(touch('Filled star / Favorites')).toBeTruthy();await press('Filled star / Favorites');await press('Save');expect(disk.quick[0].icon).toBe('B69');
+});
+
+it('removes directly from management without opening another screen or editing a shortcut',async()=>{
+ await render(null,[folder('First'),folder('Second')]);await press('Remove First');
+ expect(hasText('Manage quick access')).toBe(true);expect(input('Shortcut name')).toBeUndefined();expect(write).not.toHaveBeenCalled();
+ await press('Keep shortcut');expect(touch('Remove First')).toBeTruthy();await press('Remove First');await press('Confirm remove shortcut');
+ expect(disk.quick).toEqual([folder('Second')]);expect(onSaved).toHaveBeenCalledTimes(1);expect(list).not.toHaveBeenCalled();
 });

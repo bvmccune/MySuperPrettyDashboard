@@ -22,3 +22,5 @@ View all becomes a function-specific icon, not generic text. Preserve existing c
 Calendar data retains its existing snapshot during navigation; respect its five-minute refresh interval and explicit Refresh. Avoid unconditional recursive note scans on dashboard return. Remove obsolete Calendar navigation research controls. Native Favorites must not fall back to folders.
 
 These are design requirements, not implementation status. Existing build behavior may differ until the reviewed asset integration is complete.
+
+- Latest approved simplification: no more than one secondary functional screen and its settings/editor when necessary. Quick Access management has direct removal with in-place confirmation. Existing shortcut editing confirms removal in place without a new header/screen. Native Favorites removed from destination choices; existing pins remain editable/removable; all 78 approved icon choices remain. Preserve the working New Note preview.

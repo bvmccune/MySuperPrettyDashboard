@@ -234,10 +234,12 @@ it('calendar shortcut opens native calendar; dashboard agenda remains separate',
   const event=app!.root.findAllByType('TouchableOpacity' as any).find(n=>String(n.props.accessibilityLabel).includes('Calendar acceptance fixture')&&String(n.props.accessibilityLabel).includes('Select for event details'))!;
   expect(event).toBeTruthy();
   await act(async()=>{event.props.onPress();});
-  expect(app!.root.findAllByType('Text' as any).some(n=>n.props.children==='Event details')).toBe(true);
+  expect(touch('Close event details')).toBeTruthy();
+  expect(app!.root.findAllByType('Text' as any).some(n=>n.props.children==='Seven-day agenda')).toBe(true);
   expect(app!.root.findAllByType('Text' as any).some(n=>(Array.isArray(n.props.children)?n.props.children.join(''):n.props.children)===selectedHeading)).toBe(true);
   expect(app!.root.findAllByType('Text' as any).some(n=>n.props.children===selectedEventHeading)).toBe(true);
-  await act(async()=>{touch('Back').props.onPress();});
+  await act(async()=>{touch('Close event details').props.onPress();});
+  expect(touch('Close event details')).toBeUndefined();
   expect(app!.root.findAllByType('Text' as any).some(n=>n.props.children==='Seven-day agenda')).toBe(true);
 });
 
@@ -299,7 +301,7 @@ it('routes completion and tap editing to the real-task write bridge',async()=>{
 it('opens real Stars results from a pinned Stars destination',async()=>{
   load.mockResolvedValue({...DEFAULT_PRETTY,quick:[{kind:'note-last',path:'app:stars',label:'Stars',icon:'stars'}]});
   await act(async()=>{app=create(<PrettyHome config={null} nonce={0} onSettings={()=>{}}/>);});
-  const pin=app!.root.findAllByType('TouchableOpacity' as any).find(n=>n.findAllByType('Text' as any).some(t=>t.props.children==='Stars'))!;
+  const pin=app!.root.findAllByType('TouchableOpacity' as any).find(n=>n.props.accessibilityLabel==='Quick access: Stars')!;
   await act(async()=>{pin.props.onPress();});
   const result=app!.root.findAllByType('TouchableOpacity' as any).find(n=>String(n.props.accessibilityLabel).includes('Open Example page 3'))!;
   expect(result).toBeTruthy();
@@ -365,7 +367,8 @@ it('edits a real task due date through the calendar picker, saving only after ta
   await act(async()=>{touch('Edit task Date test').props.onPress();});
   await act(async()=>{touch('Choose due date').props.onPress();});
   await act(async()=>{touch('2026-11-25').props.onPress();});
-  await act(async()=>{touch('Save').props.onPress();});
+  expect(touch('Save').props.disabled).toBe(true);
+  await act(async()=>{touch('Apply date').props.onPress();});
   expect(touch('Choose due date')).toBeTruthy();
   await act(async()=>{await touch('Save').props.onPress();});
   expect(updateNativeTodo).toHaveBeenCalledWith('date-task',{due:'2026-11-25'});

@@ -440,8 +440,52 @@ export function PrettyHome({config,nonce,onSettings}:{
     finally{taskMutation.current=false;setTaskBusy(false);}
   };
   const openEvent=(event:AgendaEvent,fromAgenda=false)=>{
-    setSelectedEvent(event);setReturnToAgenda(fromAgenda);setOverlay('event');
+    setSelectedEvent(old=>fromAgenda&&old?.key===event.key?null:event);setReturnToAgenda(false);if(!fromAgenda)setOverlay('event');
   };
+  const eventDetails=(event:AgendaEvent)=><>                <View style={{padding:17*s,borderWidth:1,borderColor:DARK_GRAY,
+                  borderRadius:0,marginTop:8*s}}>
+                  <Txt size={30*s} bold style={{marginTop:10*s,marginBottom:18*s}}>
+                    {event.summary}
+                  </Txt>
+                  <View style={{height:1,backgroundColor:RULE,marginBottom:18*s}}/>
+                  <View style={{flexDirection:'row',flexWrap:'wrap'}}>
+                    <View style={{width:'50%',paddingRight:12*s,marginBottom:18*s}}>
+                      <Txt size={15*s} muted>Date</Txt>
+                      <Txt size={21*s} bold>
+                        {dayLabel(event.startDay)}
+                        {addCalendarDays(event.endDayExclusive,-1)!==event.startDay
+                          ?' – '+dayLabel(addCalendarDays(event.endDayExclusive,-1)):''}
+                      </Txt>
+                    </View>
+                    <View style={{width:'50%',marginBottom:18*s}}>
+                      <Txt size={15*s} muted>{event.all_day?'Schedule':'Time'}</Txt>
+                      <Txt size={21*s} bold>{eventTimeRange(event)}</Txt>
+                    </View>
+                    {!event.all_day&&event.endMillis>event.startMillis&&<View style={{width:'50%',marginBottom:8*s}}>
+                      <Txt size={15*s} muted>Duration</Txt>
+                      <Txt size={21*s} bold>{eventDuration(event)}</Txt>
+                    </View>}
+                    <View style={{width:'50%',marginBottom:8*s}}>
+                      <Txt size={15*s} muted>Calendar</Txt>
+                      <Txt size={21*s} bold>{event.calendar}</Txt>
+                    </View>
+                  </View>
+                  {hasTimeConflict(event,agenda)&&<View style={{flexDirection:'row',
+                    alignItems:'center',marginTop:15*s}}>
+                    <Conflict scale={s}/><Txt size={16*s} style={{marginLeft:7*s}}>Overlaps another appointment</Txt>
+                  </View>}
+                </View>
+                {([
+                  ['Location',event.location],
+                  ['Notes',event.description],
+                  ['Event URL',event.url],
+                  ['Organizer',event.organizer],
+                  ['Attendees',event.attendees],
+                ] as const).map(([label,value])=>value?<View key={label} style={{marginTop:18*s,paddingTop:12*s,borderTopWidth:1,borderColor:RULE}}>
+                  <Txt size={16*s} bold>{label}</Txt>
+                  <Txt size={20*s} style={{marginTop:7*s,lineHeight:28*s}}>{value}</Txt>
+                </View>:null)}
+</>;
   const doOpenPinned=(item:ShortcutItem)=>{
     setOverlay(null);
     if(item.path==='app:calendar')launchApp(APPS.calendar);
@@ -587,7 +631,7 @@ export function PrettyHome({config,nonce,onSettings}:{
             header={hidden=><SectionTitle icon="coffee" label={dayLabel(selectedDay)+' Events'}
               extra={hidden>0?'+'+hidden:undefined} scale={s} actionLabel="View all" actionId="B49"
               actionAccessibilityLabel="View all events" action={()=>{
-                setAgendaStart(selectedDay);setAgendaVisit(v=>v+1);setOverlay('agenda');
+                setSelectedEvent(null);setAgendaStart(selectedDay);setAgendaVisit(v=>v+1);setOverlay('agenda');
               }}/>}
             onEvent={event=>openEvent(event)}
             empty={!calendar.snapshot?(calendar.status==='loading'?<Txt size={body} muted>Loading calendar…</Txt>:<TouchableOpacity onPress={onSettings}>
@@ -665,18 +709,18 @@ export function PrettyHome({config,nonce,onSettings}:{
             version={BUILD_LABEL} credit="Based on SuperSearch by weedwhitesandwine · MIT license"/>:overlay==='quick-edit'?<PrettyQuickEditor prefs={prefs} initialIndex={quickEditIndex} onBackHandler={setQuickBackHandler} onSaved={next=>{setPrefs(next);setOverlay(quickReturn.current);}} onClose={()=>setOverlay(quickReturn.current)}/>:overlay==='task-link-help'&&linkFailure?<>
             <PrettyScreenHeader title="Linked task" left={{label:'Close',onPress:()=>setOverlay(null)}}/>
             <View style={{padding:20*s,gap:12*s}}><Txt bold>{linkFailure.title}</Txt><Txt>Could not verify the linked notebook and page. The notebook was not opened.</Txt>{!!mutationError&&<Txt>{mutationError}</Txt>}</View>
-          </>:overlay==='task-create'?(datePickerOpen?<PrettyTaskDatePicker value={editDue} onCancel={()=>setDatePickerOpen(false)} onSave={value=>{setEditDue(value);setDatePickerOpen(false);}}/>:<>
-            <PrettyScreenHeader title="New task" left={{label:'Cancel',onPress:()=>{++createVisit.current;setOverlay(null);setMutationError('');},disabled:taskBusy}} right={{label:'Save',onPress:()=>void submitCreateTask(),disabled:taskBusy||listsLoading||createUncertain||!createList||!editTitle.trim()}}/>
+          </>:overlay==='task-create'?<>
+            <PrettyScreenHeader title="New task" left={{label:'Cancel',onPress:()=>{++createVisit.current;setOverlay(null);setMutationError('');},disabled:taskBusy}} right={{label:'Save',onPress:()=>void submitCreateTask(),disabled:taskBusy||datePickerOpen||listsLoading||createUncertain||!createList||!editTitle.trim()}}/>
             <ScrollView contentContainerStyle={{padding:20*s,gap:12*s}}>
               <Txt>Task name</Txt><TextInput accessibilityLabel="New task name" editable={!taskBusy&&!createUncertain} maxLength={500} value={editTitle} onChangeText={setEditTitle} style={{borderWidth:1,padding:10*s,fontFamily:FONT,fontSize:body,color:INK}}/>
               <Txt>Due date</Txt><TouchableOpacity accessibilityRole="button" accessibilityLabel="Choose due date" onPress={()=>setDatePickerOpen(true)} disabled={taskBusy||createUncertain} style={{borderWidth:1,borderColor:INK,padding:10*s,flexDirection:'row',alignItems:'center',gap:8*s}}><Glyph name="B10" size={24*s}/><Txt size={body}>{editDue||'No due date'}</Txt></TouchableOpacity>
-              <Txt>Task list</Txt>{listsLoading&&<Txt muted>Loading task lists…</Txt>}
+              {datePickerOpen&&<PrettyTaskDatePicker inline value={editDue} onCancel={()=>setDatePickerOpen(false)} onSave={value=>{setEditDue(value);setDatePickerOpen(false);}}/>}<Txt>Task list</Txt>{listsLoading&&<Txt muted>Loading task lists…</Txt>}
               {taskLists.map(list=><TouchableOpacity key={list.id} accessibilityRole="button" accessibilityState={{selected:createList===list.id}} disabled={taskBusy||createUncertain} onPress={()=>setCreateList(list.id)} style={{borderWidth:1,padding:10*s,backgroundColor:createList===list.id?'#ddd':'#fff'}}><Txt size={body}>{list.name}</Txt></TouchableOpacity>)}
               {!!mutationError&&<Txt>{mutationError}</Txt>}{createUncertain&&<TouchableOpacity accessibilityRole="button" accessibilityLabel="Check task submission" disabled={taskBusy} onPress={()=>void submitCreateTask(true)} style={{minHeight:48*s,borderWidth:1,justifyContent:'center',alignItems:'center'}}><Txt>Check again</Txt></TouchableOpacity>}{taskBusy&&<Txt>Saving to Supernote…</Txt>}
             </ScrollView>
-          </>):overlay==='task-edit'&&editingTask?(datePickerOpen?<PrettyTaskDatePicker value={editDue} onCancel={()=>{setDatePickerOpen(false);if(directDue)setOverlay(null);}} onSave={value=>{setEditDue(value);setDatePickerOpen(false);if(directDue){setDirectDue(false);void mutateTask(editingTask,{due:value.trim()||null});}}}/>:<>
-            <PrettyScreenHeader title="Edit task" left={{label:'Cancel',onPress:()=>setOverlay(null),disabled:taskBusy}} right={{label:'Save',onPress:()=>mutateTask(editingTask,{...(editTitle.trim()!==editingTask.title?{title:editTitle}:{}),...((editDue.trim()||null)!==editingTask.due?{due:editDue.trim()||null}:{})}),disabled:taskBusy}}/>
-            <View style={{padding:20*s,gap:12*s}}><Txt>Task name</Txt><TextInput accessibilityLabel="Task name" editable={!taskBusy} value={editTitle} onChangeText={setEditTitle} style={{borderWidth:1,padding:10*s,fontFamily:FONT,fontSize:body,color:INK}}/><Txt>Due date</Txt><TouchableOpacity accessibilityRole="button" accessibilityLabel="Choose due date" onPress={()=>setDatePickerOpen(true)} disabled={taskBusy} style={{borderWidth:1,borderColor:INK,padding:10*s,flexDirection:'row',alignItems:'center'}}><Glyph name="B10" size={24*s}/><Txt size={body} style={{marginLeft:8*s}}>{editDue||'No due date'}</Txt></TouchableOpacity>{!!mutationError&&<Txt>{mutationError}</Txt>}{taskBusy&&<Txt>Saving to Supernote…</Txt>}</View>
+          </>:overlay==='task-edit'&&editingTask?(datePickerOpen&&directDue?<PrettyTaskDatePicker value={editDue} onCancel={()=>{setDatePickerOpen(false);if(directDue)setOverlay(null);}} onSave={value=>{setEditDue(value);setDatePickerOpen(false);if(directDue){setDirectDue(false);void mutateTask(editingTask,{due:value.trim()||null});}}}/>:<>
+            <PrettyScreenHeader title="Edit task" left={{label:'Cancel',onPress:()=>setOverlay(null),disabled:taskBusy}} right={{label:'Save',onPress:()=>mutateTask(editingTask,{...(editTitle.trim()!==editingTask.title?{title:editTitle}:{}),...((editDue.trim()||null)!==editingTask.due?{due:editDue.trim()||null}:{})}),disabled:taskBusy||datePickerOpen}}/>
+            <ScrollView contentContainerStyle={{padding:20*s,gap:12*s}}><Txt>Task name</Txt><TextInput accessibilityLabel="Task name" editable={!taskBusy} value={editTitle} onChangeText={setEditTitle} style={{borderWidth:1,padding:10*s,fontFamily:FONT,fontSize:body,color:INK}}/><Txt>Due date</Txt><TouchableOpacity accessibilityRole="button" accessibilityLabel="Choose due date" onPress={()=>setDatePickerOpen(true)} disabled={taskBusy} style={{borderWidth:1,borderColor:INK,padding:10*s,flexDirection:'row',alignItems:'center'}}><Glyph name="B10" size={24*s}/><Txt size={body} style={{marginLeft:8*s}}>{editDue||'No due date'}</Txt></TouchableOpacity>{datePickerOpen&&<PrettyTaskDatePicker inline value={editDue} onCancel={()=>setDatePickerOpen(false)} onSave={value=>{setEditDue(value);setDatePickerOpen(false);}}/>}{!!mutationError&&<Txt>{mutationError}</Txt>}{taskBusy&&<Txt>Saving to Supernote…</Txt>}</ScrollView>
           </>):overlay==='new-note'?<PrettyNoteCreate onClose={()=>setOverlay(null)} onCreated={path=>{
             const add=(rows:CreatedNote[])=>[{path,createdAt:Date.now()},...rows.filter(n=>n.path!==path)];
             createdSnapshot=add(createdSnapshot);createdAt=0;setCreatedNotes(createdSnapshot);
@@ -696,55 +740,13 @@ export function PrettyHome({config,nonce,onSettings}:{
             <View style={{flex:1,paddingHorizontal:19*s,paddingTop:15*s,paddingBottom:12*s}}>
             {overlay==='event'&&selectedEvent?
               <ScrollView style={{flex:1}}>
-                <View style={{padding:17*s,borderWidth:1,borderColor:DARK_GRAY,
-                  borderRadius:0,marginTop:8*s}}>
-                  <Txt size={30*s} bold style={{marginTop:10*s,marginBottom:18*s}}>
-                    {selectedEvent.summary}
-                  </Txt>
-                  <View style={{height:1,backgroundColor:RULE,marginBottom:18*s}}/>
-                  <View style={{flexDirection:'row',flexWrap:'wrap'}}>
-                    <View style={{width:'50%',paddingRight:12*s,marginBottom:18*s}}>
-                      <Txt size={15*s} muted>Date</Txt>
-                      <Txt size={21*s} bold>
-                        {dayLabel(selectedEvent.startDay)}
-                        {addCalendarDays(selectedEvent.endDayExclusive,-1)!==selectedEvent.startDay
-                          ?' – '+dayLabel(addCalendarDays(selectedEvent.endDayExclusive,-1)):''}
-                      </Txt>
-                    </View>
-                    <View style={{width:'50%',marginBottom:18*s}}>
-                      <Txt size={15*s} muted>{selectedEvent.all_day?'Schedule':'Time'}</Txt>
-                      <Txt size={21*s} bold>{eventTimeRange(selectedEvent)}</Txt>
-                    </View>
-                    {!selectedEvent.all_day&&selectedEvent.endMillis>selectedEvent.startMillis&&<View style={{width:'50%',marginBottom:8*s}}>
-                      <Txt size={15*s} muted>Duration</Txt>
-                      <Txt size={21*s} bold>{eventDuration(selectedEvent)}</Txt>
-                    </View>}
-                    <View style={{width:'50%',marginBottom:8*s}}>
-                      <Txt size={15*s} muted>Calendar</Txt>
-                      <Txt size={21*s} bold>{selectedEvent.calendar}</Txt>
-                    </View>
-                  </View>
-                  {hasTimeConflict(selectedEvent,agenda)&&<View style={{flexDirection:'row',
-                    alignItems:'center',marginTop:15*s}}>
-                    <Conflict scale={s}/><Txt size={16*s} style={{marginLeft:7*s}}>Overlaps another appointment</Txt>
-                  </View>}
-                </View>
-                {([
-                  ['Location',selectedEvent.location],
-                  ['Notes',selectedEvent.description],
-                  ['Event URL',selectedEvent.url],
-                  ['Organizer',selectedEvent.organizer],
-                  ['Attendees',selectedEvent.attendees],
-                ] as const).map(([label,value])=>value?<View key={label} style={{marginTop:18*s,paddingTop:12*s,borderTopWidth:1,borderColor:RULE}}>
-                  <Txt size={16*s} bold>{label}</Txt>
-                  <Txt size={20*s} style={{marginTop:7*s,lineHeight:28*s}}>{value}</Txt>
-                </View>:null)}
+                {eventDetails(selectedEvent)}
               </ScrollView>:
             overlay==='agenda'?
               <View style={{flex:1}}>
                 <PrettyDateNav scale={s} title={dayLabel(agendaStart)+' – '+dayLabel(addCalendarDays(agendaStart,6))} previousLabel="Previous seven days" nextLabel="Next seven days"
-                  previous={()=>setAgendaStart(addCalendarDays(agendaStart,-7))} next={()=>setAgendaStart(addCalendarDays(agendaStart,7))}
-                  today={()=>{setAgendaStart(dateKey(new Date()));setAgendaVisit(v=>v+1);}}/>
+                  previous={()=>{setSelectedEvent(null);setAgendaStart(addCalendarDays(agendaStart,-7));}} next={()=>{setSelectedEvent(null);setAgendaStart(addCalendarDays(agendaStart,7));}}
+                  today={()=>{setSelectedEvent(null);setAgendaStart(dateKey(new Date()));setAgendaVisit(v=>v+1);}}/>
                 <View style={{paddingBottom:8*s}}>
                   {calendar.snapshot&&<Txt size={13*s} muted>Last retrieved: {new Date(calendar.snapshot.fetchedAt).toLocaleString('en-US')}</Txt>}
                   {calendar.error&&<Txt size={13*s} muted>{calendar.error}</Txt>}
@@ -760,11 +762,11 @@ export function PrettyHome({config,nonce,onSettings}:{
                           <Txt size={14*s} weight={500}>{date}</Txt>
                         </View>
                         <View style={{flex:1,minWidth:0,paddingLeft:5*s}}>
-                          {Array.from({length:Math.ceil(dayEvents.length/2)},(_,r)=><View key={r} testID={'agenda-pair-'+day+'-'+r} style={{flexDirection:'row',alignItems:'flex-start'}}>
+                          {Array.from({length:Math.ceil(dayEvents.length/2)},(_,r)=><React.Fragment key={r}><View testID={'agenda-pair-'+day+'-'+r} style={{flexDirection:'row',alignItems:'flex-start'}}>
                             {[dayEvents[r*2],dayEvents[r*2+1]].map((e,c)=><View key={c} style={{flex:1,minWidth:0,paddingHorizontal:3*s}}>
                               {e&&<AgendaRow event={e} allEvents={dayEvents} scale={s} fontBoost={fontBoost} showSelect onPress={()=>openEvent(e,true)}/>}
                             </View>)}
-                          </View>)}
+                          </View>{selectedEvent&&dayEvents.slice(r*2,r*2+2).some(e=>e.key===selectedEvent.key)&&<View style={{paddingHorizontal:8*s,paddingBottom:12*s}}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Close event details" onPress={()=>setSelectedEvent(null)} style={{alignSelf:'flex-end',padding:10*s}}><Glyph name="B57" size={24*s}/></TouchableOpacity>{eventDetails(selectedEvent)}</View>}</React.Fragment>)}
                           {!dayEvents.length&&<Txt size={14*s} muted style={{padding:7*s}}>No events in current feed</Txt>}
                         </View>
                       </View>;

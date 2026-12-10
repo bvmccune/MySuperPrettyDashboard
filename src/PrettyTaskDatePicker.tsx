@@ -9,8 +9,8 @@ export function monthCells(year:number,month:number):string[]{
   const offset=(new Date(year,month,1).getDay()+6)%7;
   return Array.from({length:42},(_,i)=>addCalendarDays(first,i-offset));
 }
-export function PrettyTaskDatePicker({value,onCancel,onSave,today=dateKey(new Date())}:{
-  value:string;onCancel:()=>void;onSave:(value:string)=>void;today?:string;
+export function PrettyTaskDatePicker({value,onCancel,onSave,today=dateKey(new Date()),inline=false}:{
+  value:string;onCancel:()=>void;onSave:(value:string)=>void;today?:string;inline?:boolean;
 }){
   const initial=/^\d{4}-\d{2}-\d{2}$/.test(value)?value:today;
   const [selection,setSelection]=useState(value);
@@ -19,9 +19,7 @@ export function PrettyTaskDatePicker({value,onCancel,onSave,today=dateKey(new Da
   const move=(step:number)=>setMonth(new Date(year,m+step,1));
   const txt={fontFamily:SCREEN_FONT,fontSize:SCREEN_BODY,color:INK};
   const action=(label:string,fn:()=>void)=><TouchableOpacity accessibilityRole="button" accessibilityLabel={label} onPress={fn} style={{padding:14}}><Text style={txt}>{label}</Text></TouchableOpacity>;
-  return <View style={{flex:1,backgroundColor:PAPER}}>
-    <PrettyScreenHeader title="Due date" left={{label:'Cancel',onPress:onCancel}} right={{label:'Save',onPress:()=>onSave(selection)}}/>
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:24}}>
+  const content=<>
       <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',borderBottomWidth:1,borderColor:DARK_GRAY}}>
         <PrettyNavArrow label="Previous month" onPress={()=>move(-1)}/>
         <Text style={{...txt,fontWeight:'600'}}>{month.toLocaleDateString('en-US',{month:'long',year:'numeric'})}</Text>
@@ -42,6 +40,6 @@ export function PrettyTaskDatePicker({value,onCancel,onSave,today=dateKey(new Da
         {action('Today',()=>{setMonth(new Date(today+'T12:00:00'));setSelection(today);})}
       </View>
       <Text style={txt}>{selection?'Selected: '+selection:'No due date selected'}</Text>
-    </ScrollView>
-  </View>;
+    </>;
+  return inline?<View style={{borderWidth:1,borderColor:INK,padding:12}}>{content}<View style={{flexDirection:'row',justifyContent:'space-between'}}>{action('Cancel',onCancel)}{action('Apply date',()=>onSave(selection))}</View></View>:<View style={{flex:1,backgroundColor:PAPER}}><PrettyScreenHeader title="Due date" left={{label:'Cancel',onPress:onCancel}} right={{label:'Save',onPress:()=>onSave(selection)}}/><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:24}}>{content}</ScrollView></View>;
 }

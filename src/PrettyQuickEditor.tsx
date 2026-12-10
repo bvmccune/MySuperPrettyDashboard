@@ -61,6 +61,7 @@ export function PrettyQuickEditor({prefs,initialIndex=null,onSaved,onClose,onBac
   const [busy,setBusy]=useState(false);
   const saving=useRef(false);
   const [removing,setRemoving]=useState(false);
+  const [removeIndex,setRemoveIndex]=useState<number|null>(null);
   const [allIcons,setAllIcons]=useState(false),[iconQuery,setIconQuery]=useState('');
   const [selectedIndex,setSelectedIndex]=useState<number|null>(null);
   const scroll=useRef<ScrollView>(null);
@@ -84,7 +85,7 @@ export function PrettyQuickEditor({prefs,initialIndex=null,onSaved,onClose,onBac
     }).catch(()=>{if(active)setFolderFailed(true);}).finally(()=>{if(active)setLoading(false);});
     return()=>{active=false;};
   },[dir,browseKind,reload]);
-  useEffect(()=>{scroll.current?.scrollTo?.({y:0,animated:false});},[dir,selecting,removing]);
+  useEffect(()=>{scroll.current?.scrollTo?.({y:0,animated:false});},[dir,selecting]);
 
   const showError=(message:string)=>{setStatus(message);scroll.current?.scrollTo?.({y:0,animated:false});};
   const changeDraft=(next:Pin)=>{setDraft(next);setStatus('');};
@@ -139,15 +140,16 @@ export function PrettyQuickEditor({prefs,initialIndex=null,onSaved,onClose,onBac
     if(saving.current)return;
     setStatus('');
     if(removing){setRemoving(false);return;}
+    if(removeIndex!==null){setRemoveIndex(null);return;}
     if(allIcons){setAllIcons(false);setIconQuery('');return;}
     if(dir){setDir(null);return;}
     if(selecting&&draft){setSelecting(false);return;}
     if(fromReorder){setEditIndex(null);setDraft(null);return;}
     onClose();
-  },[dir,selecting,draft,removing,allIcons,fromReorder,onClose]);
+  },[dir,selecting,draft,removing,removeIndex,allIcons,fromReorder,onClose]);
   useEffect(()=>{onBackHandler?.(back);return()=>onBackHandler?.(null);},[onBackHandler,back]);
-  const title=removing?'Remove shortcut':dir?'Choose '+(browseKind==='note'?'notebook':browseKind):reorder?'Manage quick access':adding?'Add shortcut':'Edit shortcut';
-  const canSave=!dir&&!selecting&&!removing&&(reorder||!!draft);
+  const title=reorder?'Manage quick access':adding?'Add shortcut':'Edit shortcut';
+  const canSave=!dir&&!selecting&&!removing&&removeIndex===null&&(reorder||!!draft);
   const leftLabel=dir||selecting&&draft||fromReorder?'Back':'Cancel';
   const editSelected=()=>{
     if(selectedIndex===null)return;
@@ -155,6 +157,11 @@ export function PrettyQuickEditor({prefs,initialIndex=null,onSaved,onClose,onBac
     setEditIndex(selectedIndex);setSelecting(false);setStatus('');
     scroll.current?.scrollTo?.({y:0,animated:false});
   };
+  const confirmRemove=(index:number)=>{
+    const next=pins.filter((_,i)=>i!==index);
+    void save(next);
+  };
+  const removal=(index:number,inline=false)=><View accessibilityLiveRegion="polite" style={{borderWidth:1,borderColor:'#111',padding:14,marginVertical:12,gap:10}}><Text style={font}>Remove {pins[index]?.label}?</Text><Text style={secondary}>This removes the shortcut only. The original notebook, document or folder is kept.</Text><View style={{flexDirection:'row',flexWrap:'wrap',gap:10}}><Button title="Keep shortcut" onPress={()=>inline?setRemoveIndex(null):setRemoving(false)} disabled={busy}/><Button title={busy?'Removing…':'Remove shortcut'} label="Confirm remove shortcut" onPress={()=>confirmRemove(index)} disabled={busy}/></View></View>;
   const fileMode=(specific:boolean)=>{
     if(!draft)return;
     const base={path:draft.path,label:draft.label};
@@ -168,12 +175,7 @@ export function PrettyQuickEditor({prefs,initialIndex=null,onSaved,onClose,onBac
     <ScrollView ref={scroll} style={{flex:1}} contentContainerStyle={{paddingHorizontal:22,paddingTop:18,paddingBottom:28}} keyboardShouldPersistTaps="handled">
       {!!status&&<View accessibilityLiveRegion="polite" style={{padding:12,borderWidth:2,borderColor:'#000',marginBottom:16}}><Text style={{...font,fontSize:18}}>{status}</Text></View>}
 
-      {removing&&draft?<>
-        <Text style={{...font,fontSize:22,marginBottom:18}}>Remove this shortcut from Quick access?</Text>
-        <ShortcutPreview pin={draft}/>
-        <Text style={{...secondary,marginTop:14,marginBottom:20}}>This removes the shortcut only. The original notebook, document or folder is kept.</Text>
-        <View style={{flexDirection:'row',gap:12}}><Button title="Keep shortcut" onPress={()=>setRemoving(false)} disabled={busy}/><Button title={busy?'Removing…':'Remove shortcut'} label="Confirm remove shortcut" onPress={()=>save(pins.filter((_,index)=>index!==editIndex))} disabled={busy}/></View>
-      </>:dir?<>
+      {dir?<>
         <View style={{flexDirection:'row',gap:8,marginBottom:14}}>{ROOTS.map(root=><Button key={root} title={root.split('/').pop()!} label={'Browse '+root.split('/').pop()} selected={activeRoot===root} onPress={()=>setDir(root)} disabled={busy}/>)}</View>
         <View style={{flexDirection:'row',alignItems:'center',gap:12,marginBottom:12}}>
           <Button title="Up" label="Up one folder" disabled={dir===activeRoot||!activeRoot||busy} onPress={()=>setDir(dir.slice(0,dir.lastIndexOf('/')))}/>
@@ -194,16 +196,17 @@ export function PrettyQuickEditor({prefs,initialIndex=null,onSaved,onClose,onBac
         </>}
       </>:reorder?<>
         <Text style={{...font,marginBottom:7}}>Same order as your dashboard</Text>
-        <Text style={{...secondary,marginBottom:16}}>Tap Edit to change a shortcut. To move one, tap it, then tap its new position.</Text>
+        <Text style={{...secondary,marginBottom:16}}>Tap Edit or Delete directly. To move a shortcut, tap it, then tap its new position.</Text>
+        {removeIndex!==null&&removal(removeIndex,true)}
         {!!pins.length&&<View style={{flexDirection:'row',flexWrap:'wrap',marginHorizontal:-4}}>{pins.map((pin,index)=>{
           const selected=selectedIndex===index;
           const label=selected?'Deselect '+pin.label:selectedIndex===null?'Select shortcut '+(index+1)+': '+pin.label:'Move '+pins[selectedIndex].label+' to position '+(index+1);
-          return <View key={index} style={{width:'50%',padding:4}}><TouchableOpacity accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected,disabled:busy}} disabled={busy} onPress={()=>{if(selected)setSelectedIndex(null);else if(selectedIndex===null)setSelectedIndex(index);else moveTo(index);}} style={{minHeight:76,borderWidth:selected?2:1,borderColor:selected?'#000':'#888',backgroundColor:selected?'#e5e5e5':'#fff',borderRadius:8,paddingHorizontal:11,paddingVertical:10}}>
-            <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><Text style={{...secondary,marginBottom:5}}>{index+1}{selected?' · Selected':selectedIndex!==null?' · Move here':''}</Text><TouchableOpacity accessibilityLabel={'Edit '+pin.label} disabled={busy} onPress={event=>{event?.stopPropagation?.();setSelectedIndex(index);setDraft({...pin});setPageText(pin.kind==='note-page'?String(pin.page):'');setEditIndex(index);setSelecting(false);setStatus('');}}><Image source={approvedIcon('B04')} style={{width:25,height:25}}/></TouchableOpacity></View>
+          return <View key={index} style={{width:'50%',padding:4}}><TouchableOpacity accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected,disabled:busy}} disabled={busy||removeIndex!==null} onPress={()=>{if(selected)setSelectedIndex(null);else if(selectedIndex===null)setSelectedIndex(index);else moveTo(index);}} style={{minHeight:76,borderWidth:selected?2:1,borderColor:selected?'#000':'#888',backgroundColor:selected?'#e5e5e5':'#fff',borderRadius:8,paddingHorizontal:11,paddingVertical:10}}>
+            <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><Text style={{...secondary,marginBottom:5}}>{index+1}{selected?' · Selected':selectedIndex!==null?' · Move here':''}</Text><View style={{flexDirection:'row',alignItems:'center',gap:4}}><TouchableOpacity accessibilityRole="button" accessibilityLabel={'Edit '+pin.label} disabled={busy||removeIndex!==null} onPress={event=>{event?.stopPropagation?.();setSelectedIndex(index);setDraft({...pin});setPageText(pin.kind==='note-page'?String(pin.page):'');setEditIndex(index);setSelecting(false);setStatus('');}} style={{minWidth:40,minHeight:40,alignItems:'center',justifyContent:'center'}}><Image source={approvedIcon('B04')} style={{width:25,height:25}}/></TouchableOpacity><TouchableOpacity accessibilityRole="button" accessibilityLabel={'Remove '+pin.label} disabled={busy||removeIndex!==null} onPress={event=>{event?.stopPropagation?.();setRemoveIndex(index);setStatus('');scroll.current?.scrollTo?.({y:0,animated:false});}} style={{minWidth:40,minHeight:40,alignItems:'center',justifyContent:'center'}}><Image source={approvedIcon('B47')} style={{width:25,height:25}}/></TouchableOpacity></View></View>
             <View style={{flexDirection:'row',alignItems:'center'}}><Image source={iconImage(quickIcon(pin))} style={{width:25,height:25,marginRight:8}} resizeMode="contain"/><Text style={{...font,flex:1}} numberOfLines={2}>{pin.label}</Text></View>
           </TouchableOpacity></View>;
         })}</View>}
-        {selectedIndex!==null&&<View style={{marginTop:18}}><Text style={{...secondary,marginBottom:10}}>{pins[selectedIndex].label} — position {selectedIndex+1} of {pins.length}</Text><View style={{flexDirection:'row',gap:10,flexWrap:'wrap'}}><Button title="Move earlier" icon="B43" label="Move earlier" disabled={selectedIndex===0||busy} onPress={()=>moveTo(selectedIndex-1)}/><Button title="Move later" icon="B43" label="Move later" disabled={selectedIndex===pins.length-1||busy} onPress={()=>moveTo(selectedIndex+1)}/><Button title="Edit selected shortcut" icon="B04" label="Edit selected shortcut" disabled={busy} onPress={editSelected}/><Button title="Deselect" disabled={busy} onPress={()=>setSelectedIndex(null)}/></View></View>}
+        {selectedIndex!==null&&removeIndex===null&&<View style={{marginTop:18}}><Text style={{...secondary,marginBottom:10}}>{pins[selectedIndex].label} — position {selectedIndex+1} of {pins.length}</Text><View style={{flexDirection:'row',gap:10,flexWrap:'wrap'}}><Button title="Move earlier" icon="B43" label="Move earlier" disabled={selectedIndex===0||busy} onPress={()=>moveTo(selectedIndex-1)}/><Button title="Move later" icon="B43" label="Move later" disabled={selectedIndex===pins.length-1||busy} onPress={()=>moveTo(selectedIndex+1)}/><Button title="Edit selected shortcut" icon="B04" label="Edit selected shortcut" disabled={busy} onPress={editSelected}/><Button title="Deselect" disabled={busy} onPress={()=>setSelectedIndex(null)}/></View></View>}
         {!pins.length&&<Text style={font}>No shortcuts yet. Tap Add on the Quick access list or the Insert tile on the dashboard to add one.</Text>}
       </>:selecting||!draft?<>
         <Text style={{...font,marginBottom:14}}>What should this shortcut open?</Text>
@@ -213,7 +216,6 @@ export function PrettyQuickEditor({prefs,initialIndex=null,onSaved,onClose,onBac
           {title:'Folder',detail:'Open a folder in your files',icon:'files',action:()=>beginBrowse('folder')},
           {title:'Calendar',detail:'Open the native calendar',icon:'calendar',action:()=>choose({kind:'note-last',path:'app:calendar',label:'Calendar',icon:'calendar'})},
           {title:'Stars',detail:'Open your starred pages',icon:'stars',action:()=>choose({kind:'note-last',path:'app:stars',label:'Stars',icon:'stars'})},
-          {title:'Favorites',detail:'Native Favorites is unavailable on current firmware',icon:'stars-filled',action:()=>showError('Native Favorites has no supported external navigation route on this firmware.')},
         ] as {title:string;detail:string;icon:QuickIcon;action:()=>void}[]).map(item=><TouchableOpacity key={item.title} accessibilityRole="button" accessibilityLabel={'Choose '+item.title} disabled={busy} onPress={item.action} style={{flexDirection:'row',alignItems:'center',paddingVertical:15,minHeight:78,borderBottomWidth:1,borderColor:'#bbb'}}>
           <Image source={iconImage(item.icon)} style={{width:30,height:30,marginRight:16}} resizeMode="contain"/><View style={{flex:1}}><Text style={font}>{item.title}</Text><Text style={{...secondary,marginTop:4}}>{item.detail}</Text></View><Image source={approvedIcon('B22')} resizeMode="contain" style={{width:20,height:20,marginLeft:12}}/>
         </TouchableOpacity>)}
@@ -234,7 +236,7 @@ export function PrettyQuickEditor({prefs,initialIndex=null,onSaved,onClose,onBac
           return <View key={icon.key} style={{width:'20%',padding:4}}><TouchableOpacity accessibilityRole="radio" accessibilityLabel={icon.label} accessibilityState={{checked:selected,disabled:busy}} disabled={busy} onPress={()=>changeDraft({...draft,icon:icon.key})} style={{minHeight:76,alignItems:'center',justifyContent:'center',paddingHorizontal:2,paddingVertical:6,borderWidth:selected?2:0,borderColor:'#000',backgroundColor:selected?'#e5e5e5':'#fff',borderRadius:4}}><Image source={icon.image} style={{width:34,height:34,marginBottom:5}} resizeMode="contain"/><Text numberOfLines={2} style={{...secondary,fontSize:15,textAlign:'center',color:'#000'}}>{icon.label}</Text></TouchableOpacity></View>;
         })}</View></View>
         <View style={section}><Text style={{...secondary,marginBottom:8}}>Preview</Text><View style={{width:'50%',minWidth:240}}><ShortcutPreview pin={draft}/></View></View>
-        {!adding&&<View style={{...section,marginTop:25,paddingTop:18,borderTopWidth:1,borderColor:'#bbb',alignItems:'flex-start'}}><Button title="Remove shortcut" icon="B47" label="Remove shortcut" disabled={busy} onPress={()=>{setRemoving(true);setStatus('');}}/></View>}
+        {!adding&&<View style={{...section,marginTop:25,paddingTop:18,borderTopWidth:1,borderColor:'#bbb',alignItems:'flex-start'}}>{removing&&editIndex!==null?removal(editIndex):<Button title="Remove shortcut" icon="B47" label="Remove shortcut" disabled={busy} onPress={()=>{setRemoving(true);setStatus('');}}/>}</View>}
       </>}
     </ScrollView>
   </View>;

@@ -4,7 +4,7 @@
  */
 import React, {useEffect, useRef, useState} from 'react';
 import {NativeModules, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View} from 'react-native';
-import {DashboardConfig, loadConfig, ShortcutItem} from './config';
+import {DashboardConfig, loadConfig} from './config';
 import {loadPrettyPrefs, PrettyPrefs, savePrettyPrefs} from './prettyPrefs';
 import {
   disconnectSupernote, hasSupernoteLogin, readNativeSupernoteTasks,
@@ -12,13 +12,11 @@ import {
 } from './prettyCloud';
 import {setRoute} from './route';
 import {CalendarResult, currentCalendar, loadCalendarCache, refreshCalendar, configureCalendarSource, isCalendarSourceConfigured, configureCalendarToken, isCalendarTokenConfigured} from './prettyCalendar';
-import {openFile, openFolder} from './open';
+import {openFile} from './open';
 import {PrettyScreenHeader, SCREEN_BODY} from './PrettyScreen';
+function SettingsSymbols({close}:{close:()=>void}){const {SymbolPanel}=require('./supersearch/SymbolPanel');const {SymbolBoundary}=require('./supersearch/SymbolBoundary');return <SymbolBoundary onClose={close}><SymbolPanel management openFile={openFile}/></SymbolBoundary>;}
 
 const {DashboardNative} = NativeModules;
-const BASE = '/storage/emulated/0';
-const ROOTS = [BASE + '/Note',BASE + '/Document',BASE + '/MyStyle'];
-type FileEntry = {name:string; path:string;isDir:boolean;mtime:number};
 const FONT = 'GoogleSansFlex';
 function TextLine({children, big=false, faint=false, bold=false}: {children:React.ReactNode;big?:boolean;faint?:boolean;bold?:boolean}) {
   return <Text style={{fontFamily:FONT,fontSize:big?26:SCREEN_BODY,color:faint?'#555':'#111',fontWeight:bold?'600':'400',lineHeight:big?35:29}}>{children}</Text>;
@@ -49,9 +47,6 @@ export function PrettySettings(): React.JSX.Element {
   const [code,setCode] = useState('');
   const [progress,setProgress] = useState<LoginProgress|null>(null);
   const [symbolSettings,setSymbolSettings]=useState(false);
-  const [picker,setPicker] = useState<'favorites'|null>(null);
-  const [dir,setDir] = useState(ROOTS[0]);
-  const [entries,setEntries] = useState<FileEntry[]>([]);
   const [calendarState,setCalendarState] = useState<CalendarResult>(()=>currentCalendar());
   const [calendarConfigured,setCalendarConfigured] = useState(false);
   const [calendarTokenInput,setCalendarTokenInput]=useState('');
@@ -79,15 +74,6 @@ export function PrettySettings(): React.JSX.Element {
     })().catch(e=>{if(live)setStatus(String(e?.message??e));});
     return()=>{live=false;};
   },[]);
-  useEffect(() => {
-    if(!picker)return;
-    let live=true;
-    DashboardNative.listDir(dir).then((items:FileEntry[])=>{
-      if(live)setEntries((items||[]).filter(item=>item.isDir || /\.(note|pdf|epub|cbz|xps|fb2)$/i.test(item.name)).sort((a,b)=>Number(b.isDir)-Number(a.isDir)||a.name.localeCompare(b.name)));
-    }).catch(()=>{if(live)setEntries([]);});
-    return()=>{live=false;};
-  },[dir,picker]);
-
   const save = (next:PrettyPrefs) => {
     latestPrefs.current=next;
     setPrefs(next);
@@ -112,35 +98,6 @@ export function PrettySettings(): React.JSX.Element {
       setRoute('dashboard');
     }catch(e:any){setStatus(stage+' failed: '+String(e?.message??e));}
     finally{setBusy(false);}
-  };
-  const pin = (path:string,isDir:boolean) => {
-    if(!prefs || !picker)return;
-    const key=picker;
-    const items=prefs[key];
-    if(items.some(p=>p.path===path)){setStatus('Already pinned.');return;}
-    const label=path.split('/').pop()?.replace(/\.(note|pdf|epub)$/i,'')||path;
-    const item:ShortcutItem=isDir?{kind:'folder',label,path}:{kind:'note-last',label,path};
-    save({...prefs,[key]:[...items,item].slice(0,30)});
-    setStatus('Added '+label+'.');
-    setPicker(null);
-  };
-  // Uses the SAME tested open functions as the home screen. Opening an item
-  // directly from Settings lets users verify a pin before they rely on it.
-  const openPin = (item: ShortcutItem) => {
-    if (item.kind === 'folder') openFolder(item.path);
-    else openFile(item.path, item.kind === 'note-page' ? item.page : 0);
-  };
-  const removePin = (key:'quick'|'favorites', index:number) => {
-    if(!prefs)return;
-    save({...prefs,[key]:prefs[key].filter((_,i)=>i!==index)});
-  };
-  const movePin = (key:'quick'|'favorites',index:number,dirDelta:number) => {
-    if(!prefs)return;
-    const copy=[...prefs[key]],at=index+dirDelta;
-    if(at<0||at>=copy.length)return;
-    const item=copy.splice(index,1)[0];
-    copy.splice(at,0,item);
-    save({...prefs,[key]:copy});
   };
   const attempt = async(fn:()=>Promise<void>)=>{
     if(busy)return;setBusy(true);setStatus('');
@@ -191,34 +148,10 @@ export function PrettySettings(): React.JSX.Element {
     setStatus('Disconnected. No To-do task copy is stored in this dashboard.');
   });
 
-  if(symbolSettings){const {SymbolPanel}=require('./supersearch/SymbolPanel');const {SymbolBoundary}=require('./supersearch/SymbolBoundary');return <View style={styles.screen}><PrettyScreenHeader title="Symbol management" left={{label:'Close',icon:'B57',onPress:()=>setSymbolSettings(false)}}/><ScrollView contentContainerStyle={{padding:22}}><SymbolBoundary onClose={()=>setSymbolSettings(false)}><SymbolPanel management openFile={openFile}/></SymbolBoundary></ScrollView></View>;}
   if(!prefs||!legacy)return <View style={styles.screen}>
     <PrettyScreenHeader title="Settings"/>
     <View style={styles.root}><TextLine>{status||'Loading SmartyNote settings…'}</TextLine></View>
   </View>;
-  if(picker)return (
-    <View style={styles.screen}>
-      <PrettyScreenHeader title="Favorites"
-        left={{label:'Back',onPress:()=>setPicker(null)}}/>
-      <View style={styles.root}>
-      <View style={{flexDirection:'row',flexWrap:'wrap',marginBottom:10}}>
-        {ROOTS.map(root=><Action key={root} small onPress={()=>setDir(root)}>{root.split('/').pop()}</Action>)}
-        <Action small onPress={()=>{const p=dir.split('/');if(p.length>4)setDir(p.slice(0,-1).join('/'));}}>Up one folder</Action>
-      </View>
-      <TextLine faint>{dir}</TextLine>
-      <View style={{flexDirection:'row',marginVertical:9}}>
-        <Action small filled onPress={()=>pin(dir,true)}>Pin this folder</Action>
-      </View>
-      <ScrollView style={{flex:1}}>
-        {entries.map(e=><TouchableOpacity key={e.path} style={styles.pickRow} onPress={()=>e.isDir?setDir(e.path):pin(e.path,false)}>
-          <TextLine>{e.isDir?'▱ ':'▤ '}{e.name}{e.isDir?'  ›':'  +'}</TextLine>
-        </TouchableOpacity>)}
-        {!entries.length && <TextLine faint>No available files here.</TextLine>}
-      </ScrollView>
-      </View>
-    </View>
-  );
-
   return (
     <View style={styles.screen}>
       <PrettyScreenHeader title="Settings"
@@ -226,6 +159,11 @@ export function PrettySettings(): React.JSX.Element {
         right={{label:'Done',onPress:saveAndExit,disabled:busy,accessibilityLabel:'Done · Save and return'}}/>
       <View style={styles.root}>
       <ScrollView style={{flex:1}} keyboardShouldPersistTaps="handled">
+        <Group title="Symbols"><Action onPress={()=>setSymbolSettings(v=>!v)}>{symbolSettings?'Hide symbol management':'Symbol management'}</Action>{symbolSettings?<SettingsSymbols close={()=>setSymbolSettings(false)}/>:<TextLine faint>Teach symbols, manage recognition and task assignments, and scan existing notebooks.</TextLine>}</Group>
+        <Group title="Display">
+          <TextLine faint>Dashboard text size</TextLine>
+          <View style={{flexDirection:'row',flexWrap:'wrap',marginVertical:6}}>{(['normal','large','extra'] as const).map(sz=><Action key={sz} small filled={prefs.size===sz} onPress={()=>save({...prefs,size:sz})}>{sz==='normal'?'Standard':sz==='large'?'Large':'Extra large'}</Action>)}</View>
+        </Group>
         <Group title="Calendar">
           <TextLine faint>Uses a configured read-only calendar feed. No native Calendar records are created.</TextLine>
           <TextLine faint>Enter the HTTPS calendar feed URL. It is stored in encrypted device preferences.</TextLine>
@@ -281,16 +219,7 @@ export function PrettySettings(): React.JSX.Element {
             </>
           )}
         </Group>
-        <Group title="Display">
-          <TextLine faint>Dashboard text size</TextLine>
-          <View style={{flexDirection:'row',flexWrap:'wrap',marginVertical:6}}>
-            {(['normal','large','extra'] as const).map(sz=><Action key={sz} small filled={prefs.size===sz} onPress={()=>save({...prefs,size:sz})}>{sz==='normal'?'Standard':sz==='large'?'Large':'Extra large'}</Action>)}
-          </View>
-        </Group>
-        <Group title="Dashboard navigation">
-          <TextLine faint>Tap SmartyNote to return to your notebook. Calendar shortcuts open the native Calendar; Events View all opens the read-only agenda. Hold a shortcut to edit it. Hold Search to open native Search.</TextLine>
-        </Group>
-        <Group title="Symbols"><Action onPress={()=>setSymbolSettings(true)}>Symbol management</Action><TextLine faint>Teach symbols, manage recognition and task assignments, and scan existing notebooks.</TextLine></Group>
+        <Group title="Dashboard navigation"><TextLine faint>Tap SmartyNote to return to your notebook. Hold a shortcut to edit it. Hold Search to open native Search.</TextLine></Group>
         <Group title="Attribution">
           <TextLine faint>SmartyNote is based on SuperDashboard. Uses Google Sans Flex (SIL Open Font License); the original project and font licenses are included with the plugin.</TextLine>
         </Group>
