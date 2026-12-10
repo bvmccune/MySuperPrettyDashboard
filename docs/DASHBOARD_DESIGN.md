@@ -33,3 +33,6 @@ Restore all four quadrant headers from 255, except use B82 All instead of B37. A
 
 ## Physical 263 To-do refinement
 Use B08 pencil for contextual Rename and B13 native calendar for Add Task and Change Date; retain B04 for Quick Access editing. Match native dialogs individually: calendar about 62% screen width and width/height .70; Move about 44% and .69, with a fixed-height scrollable destination area and non-selectable current list; Delete about 73% width, left-aligned Prompt, no header/footer divider, B81 beside message and right-aligned buttons. Font sizes and spacing follow native-reference proportions, not dashboard density. Clear task selection on successful navigation to the linked notebook so returning shows normal row. Keep approved quadrant headers and existing actions and sorting. Native ratios are estimates from reference photographs, not measured firmware layout values.
+
+## Screen-review gate (2026-12-10)
+The calendar sizing in the 263 refinement above is superseded as a target by the user's later objection that the box is too large. The next calendar design is a pending proposal in [NATIVE_UI_REVIEW.md](NATIVE_UI_REVIEW.md), not an approved or implemented sizing change. Preserve the other approved dashboard choices and do not perform broad redesigns. The same individual review gate applies to each task dialog.
