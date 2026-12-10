@@ -606,7 +606,7 @@ it('opens the due-date picker directly and commits the chosen date once',async()
 
 it('disables Move in Inbox with no custom lists and requires a delete confirmation',async()=>{
  const read=readNativeSupernoteTasks as jest.Mock,lists=require('./prettyCloud').readNativeTaskLists as jest.Mock;
- read.mockResolvedValue({tasks:[{id:'inbox-fixture',title:'Inbox fixture',due:null,detail:'',listId:''}],truncated:false});lists.mockResolvedValueOnce([]);
+ read.mockResolvedValue({tasks:[{id:'inbox-fixture',title:'Inbox fixture',due:null,detail:'',listId:''}],truncated:false});lists.mockResolvedValueOnce([]);load.mockResolvedValue(DEFAULT_PRETTY);
  await act(async()=>{app=create(<PrettyHome config={null} nonce={0} onSettings={()=>{}}/>);});
  const touch=(label:string)=>app!.root.findAllByType('TouchableOpacity' as any).find(n=>n.props.accessibilityLabel===label)!;
  await act(async()=>{touch('Edit task Inbox fixture').props.onPress();});expect(touch('Move task Inbox fixture').props.disabled).toBe(true);
