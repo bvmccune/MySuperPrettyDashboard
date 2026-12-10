@@ -8,7 +8,7 @@
  */
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {
-  AppState,DeviceEventEmitter,Image,ImageSourcePropType,Modal,NativeModules,
+  AppState,DeviceEventEmitter,Image,ImageSourcePropType,Keyboard,Modal,NativeModules,
   ScrollView,StyleSheet,Text,TextInput,TouchableOpacity,View,useWindowDimensions,
 } from 'react-native';
 import {DashboardConfig,ShortcutItem} from './config';
@@ -209,6 +209,9 @@ export function PrettyHome({config,nonce,onSettings}:{
   const [prefs,setPrefs]=useState<PrettyPrefs|null>(null);
   const fontBoost=prefs?.size==='extra'?1.15:prefs?.size==='large'?1.08:1;
   const body=DESIGN.body*s*fontBoost;
+  // Native-reference proportions use screen width, independent of the dashboard density preference.
+  const taskDialogScale=Math.min(width/760,1.5);
+  const td=taskDialogScale;
   const secondary=DESIGN.secondary*s*fontBoost;
   const [now,setNow]=useState(()=>new Date());
   const [selectedDay,setSelectedDay]=useState(()=>dateKey(new Date()));
@@ -442,7 +445,7 @@ export function PrettyHome({config,nonce,onSettings}:{
     taskMutation.current=true;setTaskBusy(true);setMutationError('');
     try{
       const target=await resolveTaskNote(link,async dir=>DashboardNative.listTaskNoteDir(dir),noteStableFileId,taskPageIndex);
-      if(target&&await openVerifiedTaskPage(target.path,target.page,link.pageId))return;
+      if(target&&await openVerifiedTaskPage(target.path,target.page,link.pageId)){setSelectedTask(null);setEditingTask(null);++createVisit.current;return;}
       setLinkFailure(item);setOverlay('task-link-help');
     }catch(e:any){setMutationError(String(e?.message??e));setLinkFailure(item);setOverlay('task-link-help');}
     finally{taskMutation.current=false;setTaskBusy(false);}
@@ -541,7 +544,7 @@ export function PrettyHome({config,nonce,onSettings}:{
       <TouchableOpacity disabled={taskBusy||taskLoading||!taskFresh} onPress={()=>selectTask(item)} accessibilityRole="button" accessibilityLabel={'Edit task '+item.title} accessibilityState={{selected}} style={{flex:1,minWidth:0,marginLeft:4*s,marginRight:5*s}}>
         <Txt size={body} weight={500} lines={3} style={{lineHeight:rowLine}}>{item.title}</Txt>
       </TouchableOpacity>
-      {selected?<View style={{flexDirection:'row',alignItems:'center'}}>{contextual('B04','Rename task '+item.title,()=>editTask(item))}{contextual('B75','Move task '+item.title,()=>openTaskAction(item,'task-move'),!listsReady||listsLoading||!taskDestinations(item).length)}{contextual('B10','Change date '+item.title,()=>editTask(item,true))}{contextual('B47','Delete task '+item.title,()=>openTaskAction(item,'task-delete'))}</View>:<TouchableOpacity testID="task-due-column" accessibilityRole="button" accessibilityLabel={'Edit due date for '+item.title} disabled={taskBusy||taskLoading||!taskFresh} onPress={()=>editTask(item,true)} style={{width:DESIGN.taskDueWidth*s,alignItems:'flex-end',flexShrink:0,alignSelf:'stretch',justifyContent:'center'}}>
+      {selected?<View style={{flexDirection:'row',alignItems:'center'}}>{contextual('B08','Rename task '+item.title,()=>editTask(item))}{contextual('B75','Move task '+item.title,()=>openTaskAction(item,'task-move'),!listsReady||listsLoading||!taskDestinations(item).length)}{contextual('B13','Change date '+item.title,()=>editTask(item,true))}{contextual('B47','Delete task '+item.title,()=>openTaskAction(item,'task-delete'))}</View>:<TouchableOpacity testID="task-due-column" accessibilityRole="button" accessibilityLabel={'Edit due date for '+item.title} disabled={taskBusy||taskLoading||!taskFresh} onPress={()=>editTask(item,true)} style={{width:DESIGN.taskDueWidth*s,alignItems:'flex-end',flexShrink:0,alignSelf:'stretch',justifyContent:'center'}}>
         {!!item.due&&<>
           {overdue&&<View style={{backgroundColor:INK,paddingHorizontal:5*s,paddingVertical:2*s,borderRadius:3,marginBottom:3*s}}>
             <Text testID="overdue-label" style={{fontFamily:dashboardFont(700),fontSize:DESIGN.overdue*s,color:PAPER,fontWeight:'normal'}}>OVERDUE</Text>
@@ -724,30 +727,30 @@ export function PrettyHome({config,nonce,onSettings}:{
             version={BUILD_LABEL} credit="Based on SuperSearch by weedwhitesandwine · MIT license"/>:overlay==='quick-edit'?<PrettyQuickEditor prefs={prefs} initialIndex={quickEditIndex} onBackHandler={setQuickBackHandler} onSaved={next=>{setPrefs(next);setOverlay(quickReturn.current);}} onClose={()=>setOverlay(quickReturn.current)}/>:overlay==='task-link-help'&&linkFailure?<>
             <PrettyScreenHeader title="Linked task" left={{label:'Close',onPress:()=>setOverlay(null)}}/>
             <View style={{padding:20*s,gap:12*s}}><Txt bold>{linkFailure.title}</Txt><Txt>Could not verify the linked notebook and page. The notebook was not opened.</Txt>{!!mutationError&&<Txt>{mutationError}</Txt>}</View>
-          </>:overlay==='task-create'||overlay==='task-edit'||overlay==='task-move'||overlay==='task-delete'?<View style={{width:'84%',maxWidth:540*s,maxHeight:'94%',borderWidth:1,borderColor:INK,backgroundColor:PAPER}}>
-            {datePickerOpen?<PrettyTaskDatePicker value={editDue} onCancel={()=>{setDatePickerOpen(false);if(directDue)closeTaskDialog();}} onSave={value=>{setEditDue(value);setDatePickerOpen(false);if(directDue&&editingTask){setDirectDue(false);void mutateTask(editingTask,{due:value||null});}}}/>:<>
-              <View style={{padding:20*s,borderBottomWidth:1,borderColor:DARK_GRAY}}><Txt size={22*s} weight={500} style={{textAlign:'center'}}>{overlay==='task-create'?'Add Task':overlay==='task-edit'?'Edit Task':overlay==='task-move'?'Move to':'Prompt'}</Txt></View>
-              <ScrollView keyboardShouldPersistTaps="handled" style={{flexGrow:0}} contentContainerStyle={{padding:20*s,gap:12*s}}>
+          </>:overlay==='task-create'||overlay==='task-edit'||overlay==='task-move'||overlay==='task-delete'?<View testID="task-dialog" style={{width:datePickerOpen?width*.62:overlay==='task-move'?width*.44:overlay==='task-delete'?width*.73:width*.70,maxHeight:'94%',...(datePickerOpen?{aspectRatio:.70}:overlay==='task-move'?{aspectRatio:.69}:{}),borderWidth:1,borderColor:INK,backgroundColor:PAPER}}>
+            {datePickerOpen?<PrettyTaskDatePicker scale={td} value={editDue} onCancel={()=>{setDatePickerOpen(false);if(directDue)closeTaskDialog();}} onSave={value=>{setEditDue(value);setDatePickerOpen(false);if(directDue&&editingTask){setDirectDue(false);void mutateTask(editingTask,{due:value||null});}}}/>:<>
+              <View style={{paddingVertical:17*td,paddingHorizontal:23*td,borderBottomWidth:overlay==='task-delete'?0:1,borderColor:DARK_GRAY}}><Txt size={18*td} weight={400} style={{textAlign:overlay==='task-delete'?'left':'center'}}>{overlay==='task-create'?'Add Task':overlay==='task-edit'?'Edit Task':overlay==='task-move'?'Move to':'Prompt'}</Txt></View>
+              <ScrollView keyboardShouldPersistTaps="handled" style={overlay==='task-move'?{flex:1}:{flexGrow:0}} contentContainerStyle={{paddingHorizontal:23*td,paddingVertical:overlay==='task-delete'?6*td:18*td,gap:10*td}}>
                 {overlay==='task-create'||overlay==='task-edit'?<>
-                  <View style={{borderWidth:1,borderColor:INK,minHeight:52*s,flexDirection:'row',alignItems:'center'}}>
-                    <TextInput autoFocus accessibilityLabel={overlay==='task-create'?'New task name':'Task name'} editable={!taskBusy&&!createUncertain} maxLength={500} value={editTitle} onChangeText={setEditTitle} placeholder="Enter task" placeholderTextColor="#777" style={{flex:1,minWidth:0,padding:12*s,fontFamily:FONT,fontSize:21*s,color:INK}}/>
+                  <View style={{borderWidth:1,borderColor:INK,minHeight:46*td,flexDirection:'row',alignItems:'center'}}>
+                    <TextInput autoFocus accessibilityLabel={overlay==='task-create'?'New task name':'Task name'} editable={!taskBusy&&!createUncertain} maxLength={500} value={editTitle} onChangeText={setEditTitle} placeholder="Enter task" placeholderTextColor="#777" style={{flex:1,minWidth:0,padding:10*td,fontFamily:FONT,fontSize:17*td,color:INK}}/>
                     {!!editTitle&&<TouchableOpacity accessibilityRole="button" accessibilityLabel="Clear task name" disabled={taskBusy||createUncertain} onPress={()=>setEditTitle('')} style={{padding:12*s}}><Glyph name="B56" size={24*s}/></TouchableOpacity>}
-                    {overlay==='task-create'&&<TouchableOpacity accessibilityRole="button" accessibilityLabel="Choose due date" disabled={taskBusy||createUncertain} onPress={()=>setDatePickerOpen(true)} style={{padding:12*s}}><Glyph name="B10" size={26*s}/></TouchableOpacity>}
+                    {overlay==='task-create'&&<TouchableOpacity accessibilityRole="button" accessibilityLabel="Choose due date" disabled={taskBusy||createUncertain} onPress={()=>{Keyboard?.dismiss?.();setDatePickerOpen(true);}} style={{padding:10*td}}><Glyph name="B13" size={24*td}/></TouchableOpacity>}
                   </View>
-                  {overlay==='task-create'&&!!editDue&&<Txt size={18*s}>Due: {editDue}</Txt>}
+                  {overlay==='task-create'&&!!editDue&&<Txt size={16*td}>Due: {editDue}</Txt>}
                 </>:overlay==='task-move'&&editingTask?<>
-                  <Txt size={16*s} muted>Current list</Txt>
-                  <View style={{flexDirection:'row',alignItems:'center',gap:12*s,paddingVertical:10*s,opacity:.65}}><Glyph name={editingTask.listId?'B80':'B79'} size={28*s}/><Txt size={21*s}>{editingTask.listId?(taskLists.find(l=>l.id===editingTask.listId)?.name??'Unavailable list'):'Inbox'}</Txt></View>
+                  <Txt size={14*td} muted>Current list</Txt>
+                  <View style={{flexDirection:'row',alignItems:'center',gap:10*td,paddingVertical:8*td,opacity:.65}}><Glyph name={editingTask.listId?'B80':'B79'} size={24*td}/><Txt size={17*td}>{editingTask.listId?(taskLists.find(l=>l.id===editingTask.listId)?.name??'Unavailable list'):'Inbox'}</Txt></View>
                   <View style={{height:1,backgroundColor:INK}}/>
-                  {taskDestinations(editingTask).map(l=><TouchableOpacity key={l.id} accessibilityRole="button" accessibilityLabel={'Move to '+l.name} disabled={taskBusy} onPress={()=>void mutateTask(editingTask,{listId:l.id||null})} style={{minHeight:54*s,flexDirection:'row',alignItems:'center',gap:12*s}}><Glyph name={l.id?'B80':'B79'} size={28*s}/><Txt size={21*s}>{l.name}</Txt></TouchableOpacity>)}
-                </>:<View style={{flexDirection:'row',alignItems:'center',gap:12*s}}><Glyph name="B81" size={34*s}/><View style={{flex:1}}><Txt size={21*s}>Delete this task? This action cannot be undone.</Txt></View></View>}
+                  {taskDestinations(editingTask).map(l=><TouchableOpacity key={l.id} accessibilityRole="button" accessibilityLabel={'Move to '+l.name} disabled={taskBusy} onPress={()=>void mutateTask(editingTask,{listId:l.id||null})} style={{minHeight:45*td,flexDirection:'row',alignItems:'center',gap:10*td}}><Glyph name={l.id?'B80':'B79'} size={24*td}/><Txt size={17*td}>{l.name}</Txt></TouchableOpacity>)}
+                </>:<View style={{flexDirection:'row',alignItems:'center',gap:14*td,paddingVertical:7*td}}><Glyph name="B81" size={38*td}/><View style={{flex:1}}><Txt size={18*td}>Delete this task? This action cannot be undone.</Txt></View></View>}
                 {!!mutationError&&<Txt size={18*s}>{mutationError}</Txt>}
                 {createUncertain&&overlay==='task-create'&&<TouchableOpacity accessibilityRole="button" accessibilityLabel="Check task submission" disabled={taskBusy} onPress={()=>void submitCreateTask(true)} style={{minHeight:48*s,justifyContent:'center'}}><Txt>Check again</Txt></TouchableOpacity>}
                 {taskBusy&&<Txt size={18*s}>Saving to Supernote…</Txt>}
               </ScrollView>
-              <View style={{padding:18*s,borderTopWidth:1,borderColor:DARK_GRAY,flexDirection:'row',justifyContent:overlay==='task-move'?'center':'flex-end',gap:14*s}}>
-                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Cancel" disabled={taskBusy} onPress={closeTaskDialog} style={{minWidth:100*s,padding:12*s,borderWidth:1,borderColor:INK,alignItems:'center'}}><Txt size={19*s}>Cancel</Txt></TouchableOpacity>
-                {overlay!=='task-move'&&<TouchableOpacity accessibilityRole="button" accessibilityLabel={overlay==='task-create'?'Add':overlay==='task-delete'?'Delete':'OK'} disabled={taskBusy||(overlay==='task-create'||overlay==='task-edit')&&(!editTitle.trim()||createUncertain)} onPress={()=>{if(overlay==='task-create')void submitCreateTask();else if(editingTask)void mutateTask(editingTask,overlay==='task-delete'?{delete:true}:{title:editTitle});}} style={{minWidth:100*s,padding:12*s,backgroundColor:INK,alignItems:'center',opacity:(taskBusy||((overlay==='task-create'||overlay==='task-edit')&&(!editTitle.trim()||createUncertain)))?0.4:1}}><Txt size={19*s} style={{color:PAPER}}>{overlay==='task-create'?'Add':overlay==='task-delete'?'Delete':'OK'}</Txt></TouchableOpacity>}
+              <View style={{paddingHorizontal:23*td,paddingVertical:overlay==='task-delete'?26*td:20*td,borderTopWidth:overlay==='task-delete'?0:1,borderColor:DARK_GRAY,flexDirection:'row',justifyContent:overlay==='task-move'?'center':'flex-end',gap:20*td}}>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Cancel" disabled={taskBusy} onPress={closeTaskDialog} style={{minWidth:110*td,paddingVertical:10*td,borderWidth:1,borderColor:INK,alignItems:'center'}}><Txt size={17*td}>Cancel</Txt></TouchableOpacity>
+                {overlay!=='task-move'&&<TouchableOpacity accessibilityRole="button" accessibilityLabel={overlay==='task-create'?'Add':overlay==='task-delete'?'Delete':'OK'} disabled={taskBusy||(overlay==='task-create'||overlay==='task-edit')&&(!editTitle.trim()||createUncertain)} onPress={()=>{if(overlay==='task-create')void submitCreateTask();else if(editingTask)void mutateTask(editingTask,overlay==='task-delete'?{delete:true}:{title:editTitle});}} style={{minWidth:110*td,paddingVertical:10*td,backgroundColor:INK,alignItems:'center',opacity:(taskBusy||((overlay==='task-create'||overlay==='task-edit')&&(!editTitle.trim()||createUncertain)))?0.4:1}}><Txt size={17*td} style={{color:PAPER}}>{overlay==='task-create'?'Add':overlay==='task-delete'?'Delete':'OK'}</Txt></TouchableOpacity>}
               </View>
             </>}
           </View>:overlay==='new-note'?<PrettyNoteCreate onClose={()=>setOverlay(null)} onCreated={path=>{

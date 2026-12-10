@@ -26,16 +26,16 @@ The functional-use restrictions below apply to system-assigned controls and indi
 | B01 | battery.svg | Home Screen battery status |
 | B02 | files.svg | Quick Access folders, folder search and folder results |
 | B03 | lightning.svg | Charging indicator only |
-| B04 | edit.svg | Edit tasks, shortcuts and symbols; Quick Access edit header requested; further uses require review |
+| B04 | edit.svg | Edit shortcuts and symbols; Quick Access edit header requested; further uses require review |
 | B05 | stars.svg | Star search and Stars Quick Access; NOT starred pages or file Favorites |
 | B06 | refresh.svg | Dashboard refresh, search refresh, symbol library refresh |
 | B07 | planned.svg | Native Planned task category; retain original diagonal clock artwork (12 and 4:30); NOT Recent files, notes or search history |
-| B08 | rename.svg | Rename notebooks, shortcuts and symbols |
+| B08 | rename.svg | Rename native tasks, notebooks, shortcuts and symbols |
 | B09 | keyword.svg | Keyword search, keyword results, register symbol as keyword |
-| B10 | calendar-dot.svg | Specific date, Today, date shortcut and task due date; additional uses require review |
+| B10 | calendar-dot.svg | Specific date, Today and date shortcut; native task calendar actions use B13; additional uses require review |
 | B11 | check-circle.svg | Incomplete task (light gray check); NOT completed task |
 | B12 | new-note.svg | Create new notebook only |
-| B13 | calendar.svg | Native Supernote dates, date searches, filters, date ranges and native Calendar; NOT external calendar events; preserve four interior date marks |
+| B13 | calendar.svg | Native Supernote dates, task date selection (Add Task and contextual task date), date searches, filters, date ranges and native Calendar; NOT external calendar events; preserve four interior date marks |
 | B14 | ocr-notebook.svg | Text-recognition notebook (OCR), NOT automatic refresh; canonical filename reflects this meaning |
 | B15 | notebook.svg | Universal notebook representation, including notebook associated with a task; replaces task-notebook artwork |
 | B16 | search.svg | General/non-specific search |

@@ -501,7 +501,10 @@ it('shows the linked notebook icon and sends its resolved page and stable ID to 
     const touch=(label:string)=>app!.root.findAllByType('TouchableOpacity' as any).find(n=>n.props.accessibilityLabel===label)!;
     expect(touch('Open linked note for Unlinked fixture')).toBeUndefined();
     expect(touch('Edit task Linked page fixture').props.onPress).toBeDefined();
+    await act(async()=>{touch('Edit task Linked page fixture').props.onPress();});
+    expect(touch('Rename task Linked page fixture')).toBeTruthy();
     await act(async()=>{await touch('Open linked note for Linked page fixture').props.onPress();});
+    expect(touch('Rename task Linked page fixture')).toBeUndefined();
     expect(resolve.mock.calls[0][0]).toEqual(link);
     expect(openVerifiedTaskPage).toHaveBeenCalledWith(target.path,4,'page-origin');
   }finally{
