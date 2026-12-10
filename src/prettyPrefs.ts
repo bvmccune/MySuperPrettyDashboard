@@ -16,7 +16,7 @@ import {FunctionalIcon,FUNCTIONAL_ICONS} from './approvedIcons';
 export const QUICK_ICONS=[...LEGACY_QUICK_ICONS,...FUNCTIONAL_ICONS.map(i=>i.id)] as const;
 export type QuickIcon=typeof QUICK_ICONS[number];
 export type QuickPin=ShortcutItem & {icon?:QuickIcon};
-const LEGACY_IDS:Record<typeof LEGACY_QUICK_ICONS[number],FunctionalIcon>={files:'B02',stars:'B05','stars-filled':'B69',keywords:'B09',recent:'B07',refresh:'B06','calendar-dot':'B10','auto-refresh':'B14',calendar:'B13','new-note':'B12',notebook:'B15','open-notebook':'B18'};
+const LEGACY_IDS:Record<typeof LEGACY_QUICK_ICONS[number],FunctionalIcon>={files:'B02',stars:'B05','stars-filled':'B69',keywords:'B09',recent:'B83',refresh:'B06','calendar-dot':'B10','auto-refresh':'B14',calendar:'B13','new-note':'B12',notebook:'B15','open-notebook':'B18'};
 export function quickIcon(item:QuickPin):FunctionalIcon{
   const chosen=item.icon;
   if(chosen&&FUNCTIONAL_ICONS.some(i=>i.id===chosen))return chosen as FunctionalIcon;

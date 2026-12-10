@@ -1,6 +1,6 @@
 # Icon registry — artwork and usage ratified
 
-This registry governs the approved design and permitted meaning of SmartyNote icons. It does not certify that the current build contains the reviewed artwork. All 88 listed SVG designs and their recorded usage assignments are ratified. Earlier provisional assignments and conflicting restrictions are superseded by this review. There are 88 approved SVGs (6 original whimsical/repurposed designs, 81 functional controls and 1 overlapping-event indicator). Exact reviewed artwork is staged in [assets/icons](../assets/icons/); [manifest.json](../assets/icons/manifest.json) maps stable IDs to canonical filenames and verified Git blob hashes. This is the authoritative reviewed collection; legacy build assets remain transitional until migration.
+This registry governs the approved design and permitted meaning of SmartyNote icons. It does not certify that the current build contains the reviewed artwork. All 89 listed SVG designs and their recorded usage assignments are ratified. Earlier provisional assignments and conflicting restrictions are superseded by this review. There are 89 approved SVGs (6 original whimsical/repurposed designs, 82 functional controls and 1 overlapping-event indicator). Exact reviewed artwork is staged in [assets/icons](../assets/icons/); [manifest.json](../assets/icons/manifest.json) maps stable IDs to canonical filenames and verified Git blob hashes. This is the authoritative reviewed collection; legacy build assets remain transitional until migration.
 
 ## Whimsical artwork
 
@@ -15,7 +15,7 @@ This registry governs the approved design and permitted meaning of SmartyNote ic
 
 ## Quick Access icon selection
 
-Every approved functional icon (B01–B82, including B64 and icons reserved for future functional use) is available as a user-selectable Quick Access shortcut icon, regardless of the shortcut destination or its type. This is an explicit exception to the per-icon functional usage restrictions: the selected artwork is a visual identifier only and does not change the shortcut action, trigger the icon's normal function, or authorize additional use elsewhere in the UI. Use the exact approved SVGs and stable icon IDs from the manifest. Do not add unapproved artwork or duplicate source assets.
+Every approved functional icon (B01–B83, including B64 and icons reserved for future functional use) is available as a user-selectable Quick Access shortcut icon, regardless of the shortcut destination or its type. This is an explicit exception to the per-icon functional usage restrictions: the selected artwork is a visual identifier only and does not change the shortcut action, trigger the icon's normal function, or authorize additional use elsewhere in the UI. Use the exact approved SVGs and stable icon IDs from the manifest. Do not add unapproved artwork or duplicate source assets.
 
 The functional-use restrictions below apply to system-assigned controls and indicators, not to user-selected Quick Access shortcut artwork. Existing whimsical artwork assignments remain unchanged.
 
@@ -105,12 +105,13 @@ The functional-use restrictions below apply to system-assigned controls and indi
 | B80 | task-list.svg | Identify custom native task lists, including task-list selection menus |
 | B81 | info.svg | Information, confirmation prompts and informational dialogs |
 | B82 | all-tasks.svg | Native All tasks category and To-do quadrant View All; replaces B37 for this purpose |
+| B83 | recent.svg | Recent files, Recent Notes entries and recent search history; horizontal clock hands at 12 and 3; NOT Planned tasks or Recent Notes header View All |
 
 B64 is the sole approved non-Supernote functional icon exception (apart from the separate whimsical collection). Original TRMNL-derived geometry: diameter 12, overlap 2, container 23 x 13 reference units; retain existing dynamic implementation or equivalent rendering with the same proportions. B58–B61 follow approved control illustrations, not independently verified native references. Checked selection artwork has transparent cutouts. B35 opens filtering and sorting options; no separate sort-direction artwork is required for the approved design. B22 is also approved for entering folders and destination navigation.
 
 ## Ratification status
 
-All Batch 8 and 9 artwork is approved. B66, B68 and B72 have revised usage assignments, not revised artwork. Starred-page artwork is covered by B69; no separate icon required. Batch 10 B79–B82 artwork and uses are ratified. B07 was renamed Planned, with its original artwork unchanged. The distinct horizontal-hand Recent clock (12 and 3) remains pending explicit artwork approval under a separate ID (proposed B83); do not use B07 for Recent. B82 supersedes B37 for To-do View All; B37 remains approved artwork and available in the Quick Access picker. Separate PDF/EPUB icons are optional; no additional sort-direction artwork is required. No additional assignments are inferred from filenames. Dynamic taught symbol artwork is private runtime data, not a shipped static asset.
+All Batch 8 and 9 artwork is approved. B66, B68 and B72 have revised usage assignments, not revised artwork. Starred-page artwork is covered by B69; no separate icon required. Batch 10 B79–B83 artwork and uses are ratified. B07 was renamed Planned, with its original artwork unchanged. B83 is the approved distinct horizontal-hand Recent clock (12 and 3); do not use B07 for Recent. B82 supersedes B37 for To-do View All; B37 remains approved artwork and available in the Quick Access picker. Separate PDF/EPUB icons are optional; no additional sort-direction artwork is required. No additional assignments are inferred from filenames. Dynamic taught symbol artwork is private runtime data, not a shipped static asset.
 
 ## Final migration gate
 
@@ -122,6 +123,6 @@ All Batch 8 and 9 artwork is approved. B66, B68 and B72 have revised usage assig
 - Verify public distribution rights and attribution as appropriate for third-party-inspired artwork. No claim of official affiliation or ownership of native designs.
 
 ## Stable-ID migration
-The build generates the 88 ratified stable-ID rasters plus B01-frame, the empty-frame derivative of B01 for dynamic battery charge. Legacy preference identifiers are accepted only as migration aliases in application data. Transitional raster names are no longer generated. Source and package validation remain required for each release.
+The build generates the 89 ratified stable-ID rasters plus B01-frame, the empty-frame derivative of B01 for dynamic battery charge. Legacy preference identifiers are accepted only as migration aliases in application data. Transitional raster names are no longer generated. Source and package validation remain required for each release.
 
 Post-255 override: A01 may be used as the standalone Symbol search launcher in the former dashboard Starry Night position and the direct Symbol search action in Search. It is not a dropdown option or app branding. Existing approved artwork remains unchanged.

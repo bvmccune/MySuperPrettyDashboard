@@ -30,8 +30,8 @@ it('preserves Calendar link and custom icon',()=>{
  expect(normalPretty({quick:[pin]}).quick).toEqual([pin]);
 });
 
-it('supports all 82 approved functional icons and migrates disallowed choices',()=>{
- expect(QUICK_ICONS.filter(x=>/^B\d{2}$/.test(x))).toEqual(Array.from({length:82},(_,i)=>'B'+String(i+1).padStart(2,'0')));
+it('supports all 83 approved functional icons and migrates disallowed choices',()=>{
+ expect(QUICK_ICONS.filter(x=>/^B\d{2}$/.test(x))).toEqual(Array.from({length:83},(_,i)=>'B'+String(i+1).padStart(2,'0')));
  const p=normalPretty({quick:[{kind:'note-last',label:'A',path:'/storage/emulated/0/Note/A.note',icon:'stardust'},{kind:'folder',label:'B',path:'/storage/emulated/0/Note/B',icon:'star-filled'}]});
  expect(p.quick.map(x=>x.icon)).toEqual(['B15','B02']);
 });
