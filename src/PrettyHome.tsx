@@ -33,7 +33,7 @@ import {PrettyFitList} from './PrettyFitList';
 import {quickRows,hiddenQuickPins} from './prettyQuickLayout';
 import {DESIGN,dashboardFont,DashboardWeight,LONG_PRESS_MS} from './prettyDesign';
 import {DottedRule,HeavyRule} from './PrettyDivider';
-import {PrettyTaskDatePicker} from './PrettyTaskDatePicker';
+import {PrettyTaskDatePicker,taskDatePickerGeometry} from './PrettyTaskDatePicker';
 import {INK,PAPER,DARK_GRAY,LIGHT_GRAY} from './prettyPalette';
 import {scanKeywords,KeywordHit,scanStars,StarNote} from './scanner';
 import {PrettyQuickEditor} from './PrettyQuickEditor';
@@ -212,6 +212,7 @@ export function PrettyHome({config,nonce,onSettings}:{
   // Native-reference proportions use screen width, independent of the dashboard density preference.
   const taskDialogScale=Math.min(width/760,1.5);
   const td=taskDialogScale;
+  const dateDialog=taskDatePickerGeometry(width,height);
   const secondary=DESIGN.secondary*s*fontBoost;
   const [now,setNow]=useState(()=>new Date());
   const [selectedDay,setSelectedDay]=useState(()=>dateKey(new Date()));
@@ -727,8 +728,8 @@ export function PrettyHome({config,nonce,onSettings}:{
             version={BUILD_LABEL} credit="Based on SuperSearch by weedwhitesandwine · MIT license"/>:overlay==='quick-edit'?<PrettyQuickEditor prefs={prefs} initialIndex={quickEditIndex} onBackHandler={setQuickBackHandler} onSaved={next=>{setPrefs(next);setOverlay(quickReturn.current);}} onClose={()=>setOverlay(quickReturn.current)}/>:overlay==='task-link-help'&&linkFailure?<>
             <PrettyScreenHeader title="Linked task" left={{label:'Close',onPress:()=>setOverlay(null)}}/>
             <View style={{padding:20*s,gap:12*s}}><Txt bold>{linkFailure.title}</Txt><Txt>Could not verify the linked notebook and page. The notebook was not opened.</Txt>{!!mutationError&&<Txt>{mutationError}</Txt>}</View>
-          </>:overlay==='task-create'||overlay==='task-edit'||overlay==='task-move'||overlay==='task-delete'?<View testID="task-dialog" style={{width:datePickerOpen?width*.62:overlay==='task-move'?width*.44:overlay==='task-delete'?width*.73:width*.70,maxHeight:'94%',...(datePickerOpen?{aspectRatio:.70}:overlay==='task-move'?{aspectRatio:.69}:{}),borderWidth:1,borderColor:INK,backgroundColor:PAPER}}>
-            {datePickerOpen?<PrettyTaskDatePicker scale={td} value={editDue} onCancel={()=>{setDatePickerOpen(false);if(directDue)closeTaskDialog();}} onSave={value=>{setEditDue(value);setDatePickerOpen(false);if(directDue&&editingTask){setDirectDue(false);void mutateTask(editingTask,{due:value||null});}}}/>:<>
+          </>:overlay==='task-create'||overlay==='task-edit'||overlay==='task-move'||overlay==='task-delete'?<View testID="task-dialog" style={{width:datePickerOpen?dateDialog.width:overlay==='task-move'?width*.44:overlay==='task-delete'?width*.73:width*.70,maxHeight:'94%',...(datePickerOpen?{height:dateDialog.height,aspectRatio:.70}:overlay==='task-move'?{aspectRatio:.69}:{}),borderWidth:1,borderColor:INK,backgroundColor:PAPER}}>
+            {datePickerOpen?<PrettyTaskDatePicker scale={dateDialog.scale} value={editDue} onCancel={()=>{setDatePickerOpen(false);if(directDue)closeTaskDialog();}} onSave={value=>{setEditDue(value);setDatePickerOpen(false);if(directDue&&editingTask){setDirectDue(false);void mutateTask(editingTask,{due:value||null});}}}/>:<>
               <View style={{paddingVertical:17*td,paddingHorizontal:23*td,borderBottomWidth:overlay==='task-delete'?0:1,borderColor:DARK_GRAY}}><Txt size={18*td} weight={400} style={{textAlign:overlay==='task-delete'?'left':'center'}}>{overlay==='task-create'?'Add Task':overlay==='task-edit'?'Edit Task':overlay==='task-move'?'Move to':'Prompt'}</Txt></View>
               <ScrollView keyboardShouldPersistTaps="handled" style={overlay==='task-move'?{flex:1}:{flexGrow:0}} contentContainerStyle={{paddingHorizontal:23*td,paddingVertical:overlay==='task-delete'?6*td:18*td,gap:10*td}}>
                 {overlay==='task-create'||overlay==='task-edit'?<>

@@ -36,3 +36,6 @@ Use B08 pencil for contextual Rename and B13 native calendar for Add Task and Ch
 
 ## Screen-review gate (2026-12-10)
 The calendar sizing in the 263 refinement above is superseded as a target by the user's later objection that the box is too large. The next calendar design is a pending proposal in [NATIVE_UI_REVIEW.md](NATIVE_UI_REVIEW.md), not an approved or implemented sizing change. Preserve the other approved dashboard choices and do not perform broad redesigns. The same individual review gate applies to each task dialog.
+
+## S01 ratification (2026-12-10)
+The task due-date picker uses 54% usable screen width and .70 width-to-height ratio, centered and fitted to the available window. Both Today and No due date are approved; keep them within the existing reserved space. Stable six-row region, no out-of-month dates, regular Google Sans Flex, B28/B27, thin square outline, equal outlined rounded buttons. This supersedes the earlier 62% width. See NATIVE_UI_REVIEW.md. Do not alter S02 or subsequent screens without their separate ratification.

@@ -372,6 +372,13 @@ it('edits a real task due date through the calendar picker, saving only after ta
   expect(updateNativeTodo).toHaveBeenCalledWith('date-task',{due:'2026-11-25'});
   read.mockResolvedValue({tasks:[],truncated:false});
 });
+it('ratified S01 geometry is 54% of width, .70 ratio and fits a reduced window',()=>{
+  const {taskDatePickerGeometry}=require('./PrettyTaskDatePicker');
+  const regular=taskDatePickerGeometry(760,950);
+  expect(regular.width).toBeCloseTo(410.4);expect(regular.width/regular.height).toBeCloseTo(.70);
+  const constrained=taskDatePickerGeometry(760,400);expect(constrained.height).toBeLessThanOrEqual(400*.94+.00001);
+  expect(constrained.scale).toBeLessThan(regular.scale);
+});
 it('calendar picker month cells include Monday-first and leap day',()=>{
   const {monthCells}=require('./PrettyTaskDatePicker');
   const cells=monthCells(2024,1);
@@ -590,6 +597,8 @@ it('opens the due-date picker directly and commits the chosen date once',async()
   const touch=(label:string)=>app!.root.findAllByType('TouchableOpacity' as any).find(n=>n.props.accessibilityLabel===label)!;
   expect(touch('Edit task Date fixture').props.onLongPress).toBeUndefined();
   await act(async()=>{touch('Edit due date for Date fixture').props.onPress();});
+  const dialog=app!.root.findByProps({testID:'task-dialog'});expect(dialog.props.style.width).toBeCloseTo(410.4);
+  expect(touch('Today')).toBeTruthy();expect(touch('No due date')).toBeTruthy();
   await act(async()=>{touch('2026-11-25').props.onPress();});
   await act(async()=>{touch('OK').props.onPress();});
   expect(updateNativeTodo).toHaveBeenCalledWith('direct-date',{due:'2026-11-25'});

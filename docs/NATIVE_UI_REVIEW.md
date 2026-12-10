@@ -17,18 +17,18 @@ Status: active screen-by-screen review, beginning with the task due-date picker.
 
 Older illustrated official manual indexed pages 112–113 (V3.24.38) describe task creation and contextual actions; full PDF unavailable in this session. Do not infer exact dimensions from search snippets. Use already supplied native device references to fill gaps; do not upload those images.
 
-## S01 — Task due-date picker — proposed, awaiting ratification
+## S01 — Task due-date picker — ratified 2026-12-10
 
 Native evidence: existing private native photo shows a narrow portrait outline, no title/header, two adjacent month/year selectors with up/down triangles, muted adjacent values separated from the current value by thin rules, Monday-first grid, a filled circular selection, substantial footer breathing room, and equal wide outlined slightly rounded Cancel/OK buttons. Official To-do guide verifies B13-like calendar trigger and OK confirmation; official Calendar guide verifies month/year navigation. Native photo is cropped, so absolute width relative to full screen is not measurable. Official sources do not publish the exact font metrics.
 
-Current implementation (265 source): width 62% of screen, width/height .70, body 17 times screen-based scale. User rejected the large calendar size. Proposed target, pending approval: centered dialog width 54% of usable portrait screen, aspect ratio .70 (height 77.14% of screen width, about 58% of a 3:4 portrait screen). Compare to prior 62%: 13% smaller linear size and 24% less area at same ratio. Keep dialog geometry consistent for 4–6 week months; use a stable six-row grid region without showing out-of-month dates. Avoid scaling based on dashboard density or adding a title. Preserve readable regular-weight Google Sans Flex text, black/gray contrast, B28 previous/B27 next, thin square outer border and wide equal outlined footer buttons. Fit within available screen; never clip buttons or day targets. Dismiss handwriting keyboard for picker, restore parent draft on Cancel, commit only on OK. Optional Today and No due date shortcuts remain proposed SmartyNote-specific departures, not native features verified by the reference. If retained, use the existing reserved space below the grid; no increase in modal dimensions. Do not change implementation until the screen design is ratified.
+Current implementation (265 source): width 62% of screen, width/height .70, body 17 times screen-based scale. User rejected the large calendar size. Ratified target: centered dialog width 54% of usable portrait screen, aspect ratio .70 (height 77.14% of screen width, about 58% of a 3:4 portrait screen). Compare to prior 62%: 13% smaller linear size and 24% less area at same ratio. Keep dialog geometry consistent for 4–6 week months; use a stable six-row grid region without showing out-of-month dates. Avoid scaling based on dashboard density or adding a title. Preserve readable regular-weight Google Sans Flex text, black/gray contrast, B28 previous/B27 next, thin square outer border and wide equal outlined footer buttons. Fit within available screen; never clip buttons or day targets. Dismiss handwriting keyboard for picker, restore parent draft on Cancel, commit only on OK. Today and No due date are explicitly approved SmartyNote-specific departures; use the reserved space below the grid without increasing dialog dimensions. User approved layout and both shortcuts with no additional feedback. S01 implementation updated to the ratified dimensions with fit-to-window cap, proportionate interior scale and stable six-row grid; physical verification remains pending.
 
 ## Review queue
 
 | Screen | Status |
 |---|---|
-| S01 Task due-date picker | Active — proposal |
-| S02 Add Task | Pending individual review |
+| S01 Task due-date picker | Ratified; implemented; awaiting CI and physical verification |
+| S02 Add Task | Active — proposal |
 | S03 Rename Task | Pending individual review |
 | S04 Move to | Pending individual review; current list reference and immediate move previously approved |
 | S05 Delete Prompt | Pending individual review |
@@ -48,3 +48,7 @@ Current implementation (265 source): width 62% of screen, width/height .70, body
 | S19 SmartyNote settings | Pending |
 
 No broad screen redesign is ratified by this ledger. Record each accepted design and later actual device result separately.
+
+## S02 — Add Task — proposed, awaiting ratification
+
+Official [To-Do App guide](https://support.supernote.com/Whats-New/the-to-do-app), Create a To-Do task: enter name, calendar icon at right, select date if desired, Add to create. The native device reference previously supplied shows an inline entry row within the To-do screen, clear-text control when populated and native handwriting input. SmartyNote intentionally uses a floating Add Task dialog because the dashboard quadrant has no permanent input row. Match native Edit Task dialog framing (centered regular-weight title, thin horizontal dividers, square outline, outlined Cancel and solid black Add aligned right). Retain the current 265 compact width target of 70% usable screen width; height content-based with no empty panel. Approximate reference-unit typography: 18 title, 17 input/action, 16 due-date label at 760 screen width, independent of dashboard density. Exact native metrics unavailable. B56 clear input only when populated; B13 calendar opens ratified S01; native handwriting autofocus where supported. Add disabled for empty/whitespace name or active/uncertain write. No list selector: create in Inbox even when no custom lists exist. Optional chosen date displayed under field in native-friendly US format rather than ISO (proposed, pending approval). Preserve draft across date-picker Cancel/OK; Add commits once with read-back verification; Cancel discards unsaved draft. No additional feature or layout changes pending S02 approval. Use synthetic sample content only.
