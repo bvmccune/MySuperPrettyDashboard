@@ -220,3 +220,21 @@ test('batched pen events only automate a symbol at the final stroke',async()=>{
  worker.enable(true);await worker.handle([e(1),e(2),e(3)]);assert.equal(matches,0);
  worker.enable(true);await worker.handle([e(4),e(5)]);assert.equal(matches,1);
 });
+
+test('recognition preserves original input indices across one-point ink',()=>{
+ const {scan}=require('../src/symbols/three-symbols');
+ const dot={points:[{x:120,y:120}]};
+ const box={points:[{x:20,y:20},{x:40,y:20},{x:60,y:20},{x:60,y:40},{x:60,y:60},{x:40,y:60},{x:20,y:60},{x:20,y:40},{x:20,y:20}]};
+ const x1={points:[{x:28,y:28},{x:52,y:52}]},x2={points:[{x:52,y:28},{x:28,y:52}]};
+ const hit=scan([dot,box,x1,x2]).hits.find(h=>h.id==='boxed-x');
+ assert.deepEqual(hit.strokeIds,[1,2,3]);
+});
+test('five-stroke search heuristic cannot authorize deletion of uncertain extra ink',()=>{
+ const {scan}=require('../src/symbols/three-symbols');
+ const {planDigitalSymbol}=require('../src/symbols/digital-symbol-plan');
+ const {defaults}=require('../src/symbols/symbol-library');
+ const paths=[[{x:20,y:20},{x:40,y:20},{x:60,y:20},{x:60,y:40},{x:60,y:60}],[{x:60,y:60},{x:40,y:60},{x:20,y:60},{x:20,y:40},{x:20,y:20}],[{x:28,y:28},{x:52,y:52}],[{x:52,y:28},{x:28,y:52}],[{x:38,y:38},{x:40,y:39}]];
+ const strokes=paths.map((points,elementIndex)=>({points,layer:0,elementIndex}));
+ const hit=scan(strokes).hits.find(h=>h.id==='boxed-x');assert.ok(hit);assert.equal(hit.ambiguous,true);
+ assert.equal(planDigitalSymbol({hit,definition:defaults[0],strokes,pageWidth:1920,pageHeight:2560}),null);
+});

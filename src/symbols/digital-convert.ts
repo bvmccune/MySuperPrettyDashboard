@@ -32,7 +32,7 @@ async function snapshot(loc:Location){
   const strokes:Stroke[]=[];
   for(const e of elements){
    const raw=await values(e.stroke.points,true) as Point[];
-   if(raw.length<2||raw.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y)||p.x<0||p.x>1920||p.y<0||p.y>2560))throw Error('Unsupported stroke coordinates');
+   if(raw.length<1||raw.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y)||p.x<0||p.x>1920||p.y<0||p.y>2560))throw Error('Unsupported stroke coordinates');
    strokes.push({element:e,elementIndex:e.numInPage,layer:0,points:raw.map(px),raw,penType:e.stroke.penType,color:e.stroke.penColor,thickness:e.thickness,pressure:await values(e.stroke.pressures),flags:await values(e.stroke.flagDraw),angles:await values(e.angles),contours:await values(e.contoursSrc),recogn:await values(e.stroke.recognPoints),erase:await values(e.stroke.eraseLineTrailNums),markerDirection:await values(e.stroke.markPenDirection),userData:e.userData??''});
   }
   return {elements,strokes};
@@ -45,9 +45,11 @@ async function makeStroke(points:Point[],page:number,thickness:number,handles:an
  return e;
 }
 function candidates(strokes:Stroke[],library:Definition[],hint?:Hint){
- const eligible=strokes.filter(s=>s.penType!==11),hits=detect(eligible,library);
+ // Keep one-point ink in the verification snapshot, but never treat it as a symbol stroke.
+ const eligible=strokes.filter(s=>s.penType!==11&&s.points.length>=2),hits=detect(eligible,library);
  const result:{sourceIndices:number[];paths:Point[][];thickness:number}[]=[];
  for(const hit of hits){
+  if(hit.ambiguous)continue; // Search-only heuristic: never delete uncertain source ink.
   const definition=library.find(d=>d.id===hit.id&&d.convert===true);if(!definition||hint&&hit.id!==hint.id)continue;
   const selected=hit.strokeIds.map((i:number)=>eligible[i]);if(selected.some((s:Stroke)=>!s||s.penType===11||s.color!==0||s.erase.length||s.userData))continue;
   if(hint&&(selected.length!==hint.strokes.length||!hint.strokes.every(h=>selected.some((s:Stroke)=>s.elementIndex===h.num&&samePath(s.points,h.points,1.5)))))continue;

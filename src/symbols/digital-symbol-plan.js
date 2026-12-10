@@ -2,7 +2,7 @@
 // Pure planning only: no SDK calls and no notebook writes. Coordinates must be
 // verified page pixels, and source strokes must carry exact page element indices.
 function planDigitalSymbol({hit,definition,strokes,pageWidth,pageHeight}){
- if(!hit||hit.id!==definition?.id||!Array.isArray(hit.strokeIds)||hit.strokeIds.length<2||hit.strokeIds.length>5||new Set(hit.strokeIds).size!==hit.strokeIds.length||!Array.isArray(strokes)||!Number.isFinite(pageWidth)||!Number.isFinite(pageHeight)||pageWidth<=0||pageHeight<=0)return null;
+ if(!hit||hit.ambiguous||hit.id!==definition?.id||!Array.isArray(hit.strokeIds)||hit.strokeIds.length<2||hit.strokeIds.length>5||new Set(hit.strokeIds).size!==hit.strokeIds.length||!Array.isArray(strokes)||!Number.isFinite(pageWidth)||!Number.isFinite(pageHeight)||pageWidth<=0||pageHeight<=0)return null;
  const pointsValid=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=0&&p.y>=0&&p.x<=pageWidth&&p.y<=pageHeight;
  const selected=hit.strokeIds.map(i=>Number.isInteger(i)&&i>=0?strokes[i]:null);
  if(selected.some(s=>!s||s.layer!==0||!Number.isInteger(s.elementIndex)||s.elementIndex<0||!Array.isArray(s.points)||s.points.length<2||!s.points.every(pointsValid)))return null;

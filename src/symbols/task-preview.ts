@@ -31,10 +31,10 @@ export async function previewCurrentTask(routes:Record<string,string>,hint?:{pat
  if(!Array.isArray(els))throw Error('Cannot read page.');
  try{
  const strokes:{points:{x:number;y:number}[],element:any;marker:boolean;num:number;raw:{x:number;y:number}[]}[]=[];
- for(const e of els){if(e.type!==0)continue;if(e.layerNum!==0)throw Error('Unsupported ink layer.');
+ for(const e of els){if(cancel())throw Error('Gesture context changed.');if(e.type!==0)continue;if(e.layerNum!==0)throw Error('Unsupported ink layer.');
  const a=e.stroke?.points;if(!a)throw Error('Invalid ink.');const n=unwrap(await a.size());
  if(!Number.isInteger(n)||n<1||n>20000)throw Error('Unsupported stroke.');
- const raw:{x:number;y:number}[]=[];for(let offset=0;offset<n;offset+=500){const count=Math.min(500,n-offset),part=unwrap(await a.getRange(offset,count));if(!Array.isArray(part)||part.length!==count)throw Error('Invalid coordinates.');raw.push(...part);}
+ const raw:{x:number;y:number}[]=[];for(let offset=0;offset<n;offset+=500){if(cancel())throw Error('Gesture context changed.');const count=Math.min(500,n-offset),part=unwrap(await a.getRange(offset,count));if(!Array.isArray(part)||part.length!==count)throw Error('Invalid coordinates.');raw.push(...part);}
  if(raw.length!==n||raw.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y)||p.x<0||p.x>1920||p.y<0||p.y>2560))throw Error('Invalid coordinates.');
  strokes.push({element:e,marker:e.stroke.penType===11,num:e.numInPage,raw,points:raw.map(p=>({x:p.x,y:p.y}))});}
  if(hint?.kind==='highlight'){
@@ -46,6 +46,7 @@ export async function previewCurrentTask(routes:Record<string,string>,hint?:{pat
   if([...markerIndices,...symbolIndices].some(i=>i<0)||new Set([...markerIndices,...symbolIndices]).size!==markerIndices.length+symbolIndices.length)throw Error('Highlight or symbol changed.');
   const markers=markerIndices.map((index:number,i:number)=>({...hint.markers![i],points:strokes[index].points}));
   const region=selectHighlighted(strokes,markers,symbolIndices);if(!region)throw Error('Ambiguous highlighted text.');
+  if(cancel())throw Error('Gesture context changed.');
   const title=await recognize(region.textIndices.map((i:number)=>strokes[i].element),size);if(!title||title.length>500)throw Error('Task handwriting could not be recognized.');
   const regionId=await DashboardNative.hashHex('SHA-256',highlightedTextSignature(strokes,region));
   const after=await current();if(cancel()||after.path!==path||after.page!==page||await DashboardNative.symbolFileStamp(path)!==stamp)throw Error('Notebook changed; retry.');

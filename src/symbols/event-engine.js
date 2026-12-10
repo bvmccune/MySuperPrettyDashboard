@@ -49,7 +49,7 @@ function createEngine(sdk,recognize=scan,resolveLabel=id=>require('./keyword-pro
  if(!hit)continue;
  stats.matches++;buffer=[];
  // Do not initiate a task or conversion from a superseded event. Native keyword registration remains independent.
- if(pending===1&&inkIndex===ink.length-1&&els[els.length-1]===e)onMatch(loc,hit.id,matched);else onReset();
+ if(!hit.ambiguous&&pending===1&&inkIndex===ink.length-1&&els[els.length-1]===e)onMatch(loc,hit.id,matched);else onReset();
  const label=resolveLabel(hit.id);if(!label){stats.message='Symbol recognized';continue;}
  
  try{

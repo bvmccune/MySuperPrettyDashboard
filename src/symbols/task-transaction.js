@@ -2,7 +2,7 @@
 const {enclosed}=require('./task-region');
 function selectRegion(loop,strokes,hits,routes){
  const inside=new Set(enclosed(loop,strokes));if(!inside.size)return null;
- const candidates=hits.filter(h=>h.strokeIds.length>=2&&h.strokeIds.every(i=>inside.has(strokes[i]))&&Object.prototype.hasOwnProperty.call(routes,h.id)&&typeof routes[h.id]==='string'&&routes[h.id].length>0);
+ const candidates=hits.filter(h=>!h.ambiguous&&h.strokeIds.length>=2&&h.strokeIds.every(i=>inside.has(strokes[i]))&&Object.prototype.hasOwnProperty.call(routes,h.id)&&typeof routes[h.id]==='string'&&routes[h.id].length>0);
  if(candidates.length!==1)return null;
  const h=candidates[0],marks=new Set(h.strokeIds.map(i=>strokes[i]));
  const included=strokes.map((s,i)=>({s,i})).filter(({s})=>inside.has(s)&&!marks.has(s)&&s.points!==loop);
