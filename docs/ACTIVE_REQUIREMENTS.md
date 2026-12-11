@@ -1,6 +1,6 @@
 # SmartyNote — active requirements and status
 
-Audit date: 2026-12-10 (America/New_York). Application source reviewed: [`9c993fc36201a774aa023af289d229721a61b6fa`](https://github.com/bvmccune/MySuperPrettyDashboard/commit/9c993fc36201a774aa023af289d229721a61b6fa), branch `development/symbol-task-integration`.
+Baseline audit: 2026-12-10 (America/New_York), application source [`9c993fc36201a774aa023af289d229721a61b6fa`](https://github.com/bvmccune/MySuperPrettyDashboard/commit/9c993fc36201a774aa023af289d229721a61b6fa), branch `development/symbol-task-integration`. The typography/settings follow-up below updates that audit; source and verification changes are recorded separately from physical acceptance.
 
 ## Authority and scope
 
@@ -8,10 +8,17 @@ This is the reconciled current requirements register. Later explicit maintainer 
 
 Reviewed sources: the available development conversation record and latest corrections; every design/review/checklist document under `docs/`; current implementation and relevant tests; recent source history; live GitHub Actions and release records. Repository issue and pull-request searches returned no additional items. Private reference images remain outside the public repository.
 
+### Latest corrections — typography, Settings and screen inventory
+
+- Google Sans Flex applies to **dashboard text only**. All Supernote-modeled secondary screens and windows must use Supernote's default fonts and the corresponding native text sizes. This replaces previous Google Sans Flex instructions for S01/S02 and other secondary UI; approved geometry and interactions remain in force.
+- Remove the plugin text-size setting and stop applying older saved size multipliers. Preserve all unrelated saved shortcuts and preferences.
+- The [reachable screen and window inventory](SCREEN_INVENTORY.md) records current entry paths, including the distinction between whole-library Symbol management and an individual symbol's settings. Full-screen states, floating windows, inline controls and external native applications are identified separately.
+- Exact native font families and role-specific sizes have not been established from available native resources. The existing explicit Google Sans Flex styles on secondary screens are **not compliant yet**. Platform fallbacks or estimated sizes must not be described as a verified Supernote match.
+
 ### Status meanings
 
 - **Verified**: the stated artifact, source fact or process change was checked. This is not a new physical device approval.
-- **In code**: implementation exists in the audited source. The current whole-project build is blocked, and device behavior is not newly accepted.
+- **In code**: implementation exists in the audited source. Release and physical verification are separate; this label does not imply either has passed.
 - **Partial**: some implementation exists, with a specific unfinished portion.
 - **Blocked**: a confirmed build or integration defect prevents completion.
 - **Device open**: implementation and some synthetic checks exist, but a reported physical failure or native behavior still requires verification.
@@ -20,10 +27,10 @@ Reviewed sources: the available development conversation record and latest corre
 ### Release evidence and global limitation
 
 - [Build 271](https://github.com/bvmccune/MySuperPrettyDashboard/actions/runs/48705850383) and [validation 140](https://github.com/bvmccune/MySuperPrettyDashboard/actions/runs/48705850199) failed TypeScript at the audited application commit. The package/build steps were skipped. **There is no usable 01.15.271 package.**
-- The build reports an unsupported `pointerEvents` prop on `TouchableOpacity` in `PrettyHome.tsx`, and metadata result typing errors in `PrettyRecentPages.tsx` because `useNativeResultMetadata` discards the concrete row subtype.
+- The failed build reported an unsupported `pointerEvents` prop on `TouchableOpacity` in `PrettyHome.tsx`, and metadata result typing errors in `PrettyRecentPages.tsx` because `useNativeResultMetadata` discarded the concrete row subtype. The follow-up removes the unsupported prop while disabling the hidden selected tile, and preserves the generic row subtype through the metadata hook. Local whole-project TypeScript now passes.
 - [01.15.270](https://github.com/bvmccune/MySuperPrettyDashboard/releases/tag/v01.15.270) is the most recent published package checked in this audit. Its [build](https://github.com/bvmccune/MySuperPrettyDashboard/actions/runs/48704518945) and [validation](https://github.com/bvmccune/MySuperPrettyDashboard/actions/runs/48704519225) passed. It predates the fixed-size single-row Quick Access and native-metadata additions in the audited commit; it is not the complete current requirement set.
 - The existing local Node symbol integration suite passed 39/39 tests at the audited source. This does not establish native pen input, actual task delivery, persistent conversion, visual fidelity or a passing whole-project build.
-- This audit changes documentation only. Runtime gaps below remain active work; it does not create another device candidate or close physical acceptance.
+- The baseline audit was documentation-only. This follow-up removes the text-size control and legacy override, stops Settings from rewriting unrelated shortcut preferences, and repairs the two confirmed compiler defects. Local TypeScript and all 62 tests across preferences, metadata sorting, Quick Access editing and Home/Settings navigation pass. Approved asset generation verified all 90 SVG hashes. Independent CI/native package results remain pending; all other runtime gaps and physical acceptance remain open.
 
 ## G — design and development process
 
@@ -34,7 +41,7 @@ Sources: [Design standards](DESIGN_STANDARDS.md), [native UI review](NATIVE_UI_R
 | G01 | Keep one current request/status register; apply latest directions and remove superseded alternatives from the active list. | **Verified:** this register consolidates the active set and is linked from the design entry points. Maintain it with every change. |
 | G02 | Native Supernote controls, windows, screens and interactions govern secondary UI; preserve TRMNL-derived Home presentation. Use readable text and controls, with scrolling on secondary screens where appropriate. | **Partial:** shared components and native-style task windows exist; several secondary screens retain mixed layouts. |
 | G03 | Independently inspect each screen/dialog/state against official native references and existing private observations. Present one consolidated visual review package, preserving S01/S02 and explicit later instructions. | **Open:** individual reference work exists; the complete coherent visual package and remaining state review are unfinished. No sequence of individual approval gates. |
-| G04 | Use Google Sans Flex and established scale tokens: clock weight 500, brand 16, headings 21/650, body 18/500, action 13; preserve monochrome selection, dotted dividers and navigation semantics. | **In code / partial audit:** shared typography tokens exist; consistent application across Search, Recent and all dialogs still needs visual review. |
+| G04 | Use Google Sans Flex for **dashboard text only**, retaining dashboard scale tokens: clock weight 500, brand 16, headings 21/650, body 18/500 and action 13. All Supernote-modeled screens and windows use **Supernote's default fonts and native role-specific sizes**. Preserve approved geometry, monochrome selection, dotted dividers and navigation semantics. | **Partial / native typography open:** dashboard tokens exist; secondary screens, shared components and Home-hosted windows still explicitly use Google Sans Flex and estimated sizes. Establish verified native typography, separate it from dashboard helpers, then apply and visually check every listed surface. |
 | G05 | Use actual approved SVG sources and functional assignments; native-derived B84 is the specific additional directional asset. No generic replacements or new functionality inferred from an approved icon. | **Partial:** 90 manifest assets and hash validation exist; complete semantic/visual coverage remains open. See I01–I05. |
 | G06 | Treat implementation, automated tests, packaged release and physical acceptance as separate evidence; complete the requested batch rather than repeatedly asking for small confirmations. | **Open release gate:** the audit records those distinctions; the complete working candidate and consolidated review are still outstanding. |
 
@@ -50,8 +57,9 @@ Sources: [Dashboard design](DASHBOARD_DESIGN.md), [Home](../src/PrettyHome.tsx),
 | H04 | Starry Night v4 is the plugin launcher; no Starry Night Home shortcut. Jellyfish A01 launches Symbol search. Home gear opens SmartyNote Settings. Remove the unwanted visible personal/name label while retaining required project attribution. | **In code:** current Home routing and labels follow this assignment; no `Amol` label found in the current source search. |
 | H05 | Keep ordinary Search in the narrower 146-style slot. Match Jellyfish/New Note visible height and optical gaps; shift Jellyfish right and extend Search slightly without moving New Note's established center. | **In code:** 43.5-unit slots, 14-unit gaps, 11.75 right inset, A01 45 and B12 43.5; final optical/touch fit remains unverified. |
 | H06 | Keep calendar, recent notes and tasks visible during navigation; refresh by source policy or explicit Refresh, not unconditional recursive scans on every return. | **Partial:** warm snapshots, coalescing and source-specific intervals exist; actual return latency/battery and the metadata-cache defect still require closure. |
-| H07 | Remove obsolete native Calendar-navigation research controls and task-link diagnostics from Settings; keep useful connection status, text size, Symbols and attribution. | **In code:** obsolete user-facing controls are absent; current Settings remains part of visual review. |
+| H07 | Remove obsolete native Calendar-navigation research controls and task-link diagnostics from Settings; keep useful connection status, Symbols and attribution. | **In code:** obsolete user-facing controls are absent; current Settings remains part of visual review. Text-size removal is tracked in H09. |
 | H08 | Preserve the approved New Note experience and preview: name, recognition/type choice, orientation/templates, B56 clear, B58/B59 radios, Cancel/Create, safe non-overwriting creation. | **In code:** current chooser and schematic preview retained; unfamiliar templates explicitly say preview unavailable. Native creation/input behavior still needs acceptance. |
+| H09 | Remove text size from plugin Settings. Ignore retired saved size values without losing shortcuts or other preferences; no hidden continuation of the old size multiplier. | **In code:** Display/Standard/Large/Extra large controls and the preference field are removed, old values are ignored, and Home no longer applies that multiplier. Close/Done no longer rewrite unrelated shortcut preferences; connection actions retain their own save behavior. Regression and package verification are recorded in the release evidence. |
 
 ## Q — Quick Access
 
@@ -62,7 +70,7 @@ Sources: latest maintainer correction; [Dashboard design](DASHBOARD_DESIGN.md); 
 | Q01 | **At most one Stars shortcut and one native Calendar shortcut**, regardless of name/artwork. Apply the rule to creation, link changes and saved state. Notebook/document/page/folder shortcuts remain independently supported. | **Partial — newest request:** ordinary creation rejects duplicate target keys; direct app-link changes reject an existing path. Menus still offer already-used choices; preference load/save does not enforce a singleton invariant or reconcile inherited duplicates. Keep the current shortcut editable and preserve unrelated pins. |
 | Q02 | Permanent header action is B23 Insert only; it opens a create window. No add tile, permanent Edit/View All controls, blank-space reorder gesture or separate management page. | **In code:** current Home route uses Insert and windowed editing; inactive legacy editor code is not the active navigation. |
 | Q03 | Hold a tile for 200 ms to select contextual editing. Tap its label to deselect; another tile transfers selection. | **In code:** shared hold threshold and selection transitions exist. |
-| Q04 | Selected tile keeps original width, height, position and neighbor column. Ellipsize only displayed name; preserve saved text. Suppress decorative shortcut icon only during selection. | **Blocked:** intended measurement/overlay implementation exists, but its unsupported touchable prop breaks build 271. Actual stable geometry/tap targets are unverified. |
+| Q04 | Selected tile keeps original width, height, position and neighbor column. Ellipsize only displayed name; preserve saved text. Suppress decorative shortcut icon only during selection. | **In code / device open:** unsupported touchable prop removed; the hidden original tile is disabled and contextual overlay retains measurement/position. Whole-project TypeScript passes. Actual stable geometry/tap targets remain unverified. |
 | Q05 | One horizontal action row **inside the selected tile**: Rename → Link type → Up → Down → Left → Right → Delete, using B08/B31/B84/B47. | **In code:** latest ordering exists and has an assertion; it is not yet available in a passing package. |
 | Q06 | Use native outline B84 rotated for the four directions; gray invalid directions, swap only occupied adjacent cells, never wrap across columns, retain selection and all pins. | **In code:** boundary/swap helpers and rotated source exist. B84 is a native-derived replica, not an extracted native asset; pen/touch and appearance need device QA. |
 | Q07 | Preserve Notebook, Document, Folder, Calendar and Stars destinations; retain notebook/document last-viewed or exact-page choices and folder browsing. | **In code:** all five choices remain; exact-page behavior is firmware-dependent and must not silently open a wrong page. |
@@ -84,7 +92,7 @@ Sources: [Home](../src/PrettyHome.tsx), [native task integration](../src/prettyC
 | T02 | Show incomplete tasks in due-date order with overdue treatment; native View All remains available. | **In code:** sorting, OVERDUE indicator and native list launch remain. |
 | T03 | Tap task name to select the row, then B08 Rename, B75 Move, B13 Date, B47 Delete. Completion circle, due column and linked-note actions remain independent. | **In code:** latest row interactions implemented; no task long-press requirement remains. |
 | T04 | Completing a task updates that native task and verifies completion; preserve stale/error safety. | **Device open:** update/read-back implemented; final real native/cloud synchronization remains unverified. |
-| T05 | **S01:** centered 54% usable width, .70 width/height, thin square outline, regular Google Sans Flex, stable six-row Monday-first calendar, no outside-month dates, filled selected circle and B28/B27 month/year controls. | **In code:** approved geometry implemented; actual Manta size, font and month/year interaction require verification. |
+| T05 | **S01:** centered 54% usable width, .70 width/height, thin square outline, Supernote default typography per G04, stable six-row Monday-first calendar, no outside-month dates, filled selected circle and B28/B27 month/year controls. | **Partial:** approved geometry implemented; native typography conversion and actual Manta size/month/year interaction remain open. Latest font correction replaces the former Google Sans Flex clause only. |
 | T06 | SE01 has Today/No due date in reserved space and equal outlined Cancel/OK. Dismiss handwriting keyboard; Cancel preserves original task/draft; OK alone applies the date. | **In code:** draft/cancel/direct-save paths exist; native keyboard restoration and all month lengths remain acceptance checks. |
 | T07 | **S02:** Add Task uses 70% width/content height, native title/rules/input/buttons, B56 clear and B13 date, handwriting autofocus and a friendly US month/day date label. ISO stays internal. | **In code:** approved design implemented; actual input and visual acceptance remain. |
 | T08 | Ordinary Add Task automatically uses native Inbox, including accounts with no custom lists; no destination selector. | **Device open:** source passes the Inbox/null destination and bypasses custom-list requirements; verify on the actual account/device. |
@@ -152,22 +160,22 @@ Sources: [Search design](SEARCH_DESIGN.md), [Search screen](../src/supersearch/S
 
 Sources: latest explicit metadata approval in [Search design](SEARCH_DESIGN.md); [metadata helper](../src/prettyMetadataSort.ts); [controls](../src/PrettyMetadataControls.tsx); [native directory metadata](../android/app/src/main/java/com/dashboard/DashboardNativeModule.java).
 
-All nine fields below are approved for applicable Search/Recent views. Their code paths exist, but the integrated metadata feature is **blocked by the failed build** and affected by the cache/freshness/applicability defects. Do not label these as a finished released feature.
+All nine fields below are approved for applicable Search/Recent views. Their code paths exist and the concrete row-type compilation defect is repaired. Integration is still affected by the cache/freshness/applicability and saved-default defects. Do not label these as a finished or physically verified feature.
 
 | ID | Current requirement | Status and remaining work |
 |---|---|---|
-| M01 | Name sorting/filtering. | **Blocked integration:** text comparison/filter path present. |
-| M02 | Last modified from actual file metadata. | **Blocked integration:** native mtime path present; must refresh after actual source changes. |
-| M03 | Notebook created from validated original FILE_ID only; unknown filesystem birth is not an original-creation substitute. | **Blocked integration:** native noteCreatedAt and strict helper path present. |
-| M04 | Page created from actual page metadata, only for applicable exact notebook-page results. | **Blocked integration:** exact-page guard and recorded page date path present. |
-| M05 | File size using actual bytes, with numeric bounds entered in KB. | **Blocked integration:** file sizes are retained and KB conversion exists. |
-| M06 | Number of pages for notebooks. | **Blocked integration:** page metadata count path present. |
-| M07 | Handwriting last updated from recorded recognition/writing metadata, not fabricated file activity. | **Blocked integration:** exact-page/notebook maximum recorded timestamp path present; absent metadata stays unknown. |
-| M08 | File type sorting/filtering, including folder identity where applicable. | **Blocked integration:** type/extension path present. |
-| M09 | Folder/path sorting/filtering. | **Blocked integration:** parent-path text path present. |
+| M01 | Name sorting/filtering. | **In code / integration open:** text comparison/filter path present. |
+| M02 | Last modified from actual file metadata. | **In code / integration open:** native mtime path present; must refresh after actual source changes. |
+| M03 | Notebook created from validated original FILE_ID only; unknown filesystem birth is not an original-creation substitute. | **In code / integration open:** native noteCreatedAt and strict helper path present. |
+| M04 | Page created from actual page metadata, only for applicable exact notebook-page results. | **In code / integration open:** exact-page guard and recorded page date path present. |
+| M05 | File size using actual bytes, with numeric bounds entered in KB. | **In code / integration open:** file sizes are retained and KB conversion exists. |
+| M06 | Number of pages for notebooks. | **In code / integration open:** page metadata count path present. |
+| M07 | Handwriting last updated from recorded recognition/writing metadata, not fabricated file activity. | **In code / integration open:** exact-page/notebook maximum recorded timestamp path present; absent metadata stays unknown. |
+| M08 | File type sorting/filtering, including folder identity where applicable. | **In code / integration open:** type/extension path present. |
+| M09 | Folder/path sorting/filtering. | **In code / integration open:** parent-path text path present. |
 | M10 | Ascending/descending; one additional metadata filter with appropriate text/numeric/date input; retain Search Best match/Newest first and existing scope/content/date filters. | **Partial:** controls and algorithm exist; mode applicability and “Newest first” labeling with reversed direction need reconciliation. |
-| M11 | Missing data stays unknown, sorts last in both directions and never satisfies an active value filter. | **In code:** algorithm and representative pure test cases exist; current full Jest gate did not run successfully. |
-| M12 | Preserve default ordering/exact page navigation; sort before preview pagination; Recent stays within its existing source/category; new metadata choices are local to the visit. | **Blocked integration:** helper loses required Recent row type information, causing compilation errors. Selecting another metadata sort also persists Search's older sort as Best match, potentially overwriting a saved Newest first preference. |
+| M11 | Missing data stays unknown, sorts last in both directions and never satisfies an active value filter. | **In code:** algorithm and representative pure test cases pass locally; required full CI gate remains separate. |
+| M12 | Preserve default ordering/exact page navigation; sort before preview pagination; Recent stays within its existing source/category; new metadata choices are local to the visit. | **Partial:** generic hook now preserves Recent's concrete row type and whole-project TypeScript passes. Selecting another metadata sort still persists Search's older sort as Best match, potentially overwriting a saved Newest first preference; that behavior is not repaired by the type fix. |
 | M13 | Use bounded on-demand native reads and existing index as read-only seed; no new persistent tracking store. Invalidate loaded metadata when source files/index change. | **Partial:** bounded reads/no added store exist; hook key omits source mtimes/index revisions, allowing stale metadata during a visit. |
 
 ## Y — symbols, handwritten tasks and digital conversion
@@ -216,7 +224,7 @@ Sources: [version script](../scripts/versioning.py), [01.14 ledger](01.14-device
 |---|---|---|
 | V01 | Preserve production rollback 00.11.137. Stay in 01.15.BBB until another physical review; BBB is the real immutable CI build number. | **Verified source rule:** version script returns 01.15.271 for build 271; production baseline remains the required rollback. No cycle increment for this audit. |
 | V02 | Embed actual version in plugin manifest/dashboard/package and `.snplg` filename; correct 257/258/259/260/262 to 01.14.BBB using original sources. Failed 261 has no package. Preserve original source/tag history. | **Verified release records:** corrected five release assets exist with the expected names; reconstruction workflow/ledger exists. No binary reinspection was performed in this audit. |
-| V03 | Pass TypeScript, meaningful regression suites, independent validation, native build and package/icon/license/privacy checks before supplying a complete device-test candidate. | **Blocked:** build 271 and validation 140 failed; package and subsequent gates were skipped. Latest successful 270 is behind the current requirements. |
+| V03 | Pass TypeScript, meaningful regression suites, independent validation, native build and package/icon/license/privacy checks before supplying a complete device-test candidate. | **Open release gate:** the two compilation failures from build 271/validation 140 are repaired; local TypeScript and 62 relevant regression tests pass. Required follow-up CI and package results remain to record. Latest successful 270 is behind the complete current requirements. |
 | V04 | Close real Manta checks for native navigation, previews, handwriting/recognition, task routing, persistent conversion, visual fit and performance before claiming accepted production functionality. | **Open:** previous physical symbol failures and latest UI/native checks remain. No new device test has been completed. |
 
 ## Accepted boundaries — not a renewed implementation backlog
@@ -232,10 +240,10 @@ These are current scope decisions, not replaced requests to revive:
 
 ## Prioritized closure from this audit
 
-1. Repair the confirmed TypeScript failures and native cache filename mismatches; rerun the required gates.
+1. Complete required validation of the TypeScript repairs; fix the still-open native cache filename mismatches.
 2. Complete Q01 singleton handling across choices, mutations and inherited saved pins.
 3. Fix metadata freshness/applicability and Recent's missing retry; preserve shared defaults and exact navigation.
-4. Complete the full native Search/shared-row review and consolidated screen/dialog/state visual package.
+4. Establish and apply native Supernote typography across the screen/window inventory; complete the full native Search/shared-row review and consolidated visual package.
 5. Resolve or qualify the optional enclosure claim and document preview/symbol-route/conversion capability limits without adding unrequested scope.
 6. Produce the correctly numbered verified package, then close the outstanding native/device acceptance and measurements.
 

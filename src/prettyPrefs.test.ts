@@ -1,25 +1,32 @@
 jest.mock('sn-plugin-lib',()=>({PluginManager:{}}));
-jest.mock('react-native',()=>({NativeModules:{DashboardNative:{}}}));
-import {DEFAULT_PRETTY,normalPretty,QUICK_ICONS} from './prettyPrefs';
+jest.mock('react-native',()=>({NativeModules:{DashboardNative:{readTextFile:jest.fn()}}}));
+import {NativeModules} from 'react-native';
+import {DEFAULT_PRETTY,loadPrettyPrefsStrict,normalPretty,QUICK_ICONS} from './prettyPrefs';
 
 describe('SmartyNote preference migration',()=>{
   it('defaults to only live settings',()=>{
     const result=normalPretty(null);
-    expect(result.size).toBe('normal');
-    expect(Object.keys(result).sort()).toEqual(['favorites','quick','size']);
+    expect(result).toEqual(DEFAULT_PRETTY);
+    expect(Object.keys(result).sort()).toEqual(['favorites','quick']);
   });
-  it('preserves saved links while dropping retired settings',()=>{
-    const p=normalPretty({shortcuts:['calendar','files','favorites','search','stars','last-note'],
-      size:'large',quick:[{kind:'note-last',path:'/storage/emulated/0/Note/Demo.note',label:'Demo'}],
-      bubbleSpot:'top-right',starPreview:'text',noteMode:'standard'});
-    expect(p.quick).toHaveLength(1);expect(p.size).toBe('large');
-    for(const key of ['shortcuts','starPreview','bubbleSpot','noteMode'])expect(p).not.toHaveProperty(key);
+  it('preserves saved links while dropping retired settings',async()=>{
+    const quick=[{kind:'note-last',path:'/storage/emulated/0/Note/Demo.note',label:'Demo',icon:'B15'},
+      {kind:'note-page',path:'/storage/emulated/0/Note/Reference.note',label:'Reference page',page:3,icon:'B26'}];
+    const favorites=[{kind:'folder',path:'/storage/emulated/0/Note/Project',label:'Project'}];
+    const saved={shortcuts:['calendar','files','favorites','search','stars','last-note'],
+      size:'large',quick,favorites,bubbleSpot:'top-right',starPreview:'text',noteMode:'standard'};
+    const p=normalPretty(saved);
+    expect(p).toEqual({quick,favorites});
+    for(const key of ['size','shortcuts','starPreview','bubbleSpot','noteMode'])expect(p).not.toHaveProperty(key);
+    NativeModules.DashboardNative.readTextFile.mockResolvedValueOnce(JSON.stringify(saved)).mockResolvedValueOnce(JSON.stringify(p));
+    await expect(loadPrettyPrefsStrict()).resolves.toEqual(p);
+    await expect(loadPrettyPrefsStrict()).resolves.toEqual(p);
   });
 });
 
 it('drops retired weather and work hours settings',()=>{
   const prefs=normalPretty({size:'large',weatherLocation:{name:'Custom',latitude:40,longitude:-75},workHours:{start:'08:30',end:'16:30'}});
-  expect(prefs.size).toBe('large');expect(prefs).not.toHaveProperty('weatherLocation');expect(prefs).not.toHaveProperty('workHours');
+  expect(prefs).not.toHaveProperty('size');expect(prefs).not.toHaveProperty('weatherLocation');expect(prefs).not.toHaveProperty('workHours');
 });
 it('persists the Stars shortcut as a separate destination',()=>{
   expect(normalPretty({quick:[{kind:'note-last',path:'app:stars',label:'Stars'}]}).quick).toEqual([{kind:'note-last',path:'app:stars',label:'Stars',icon:'B05'}]);

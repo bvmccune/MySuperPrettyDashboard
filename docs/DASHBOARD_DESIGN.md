@@ -4,6 +4,8 @@
 
 Preserve the established 2x2 layout and all existing proportions, typography, heading heights, expanded search box and adjacent New Note position. No scrolling.
 
+Current typography scope: Google Sans Flex and dashboard scale tokens apply to dashboard text only. Supernote-modeled windows opened from Home, and all secondary screens, use Supernote's default fonts and native sizes. The plugin text-size setting and saved scaling override are retired. This replaces earlier Google Sans Flex clauses for dialogs without changing their approved geometry or behavior; native typography implementation remains open in [G04](ACTIVE_REQUIREMENTS.md).
+
 | Quadrant | Whimsical header artwork | View all action | Other header action |
 |---|---|---|---|
 | Events | Coffee | B49 Calendar Events: open external read-only seven-day schedule | None |
@@ -40,7 +42,7 @@ Use B08 pencil for contextual Rename and B13 native calendar for Add Task and Ch
 The calendar sizing in the 263 refinement above is superseded as a target by the user's later objection that the box is too large. The next calendar design is a pending proposal in [NATIVE_UI_REVIEW.md](NATIVE_UI_REVIEW.md), not an approved or implemented sizing change. Preserve the other approved dashboard choices and do not perform broad redesigns. The same individual review gate applies to each task dialog.
 
 ## S01 ratification (2026-12-10)
-The task due-date picker uses 54% usable screen width and .70 width-to-height ratio, centered and fitted to the available window. Both Today and No due date are approved; keep them within the existing reserved space. Stable six-row region, no out-of-month dates, regular Google Sans Flex, B28/B27, thin square outline, equal outlined rounded buttons. This supersedes the earlier 62% width. See NATIVE_UI_REVIEW.md. Do not alter S02 or subsequent screens without their separate ratification.
+The task due-date picker uses 54% usable screen width and .70 width-to-height ratio, centered and fitted to the available window. Both Today and No due date are approved; keep them within the existing reserved space. Stable six-row region, no out-of-month dates, Supernote default typography, B28/B27, thin square outline, equal outlined rounded buttons. This supersedes the earlier 62% width and the earlier Google Sans Flex clause. See NATIVE_UI_REVIEW.md; the latest consolidated-review direction governs remaining visual review.
 
 ## S02 ratification (2026-12-10)
 Add Task design approved: 70% width, content-based height, native-style title/rules/input/buttons, B56/B13, optional friendly month/day label, automatic Inbox, no list picker, handwriting autofocus and verified single submission. Retain ISO date in data only. S03 remains under review.

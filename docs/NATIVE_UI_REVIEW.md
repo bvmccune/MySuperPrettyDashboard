@@ -4,6 +4,10 @@
 
 Status: active screen-by-screen review, beginning with the task due-date picker. No personal screenshots, notebook data or task details are stored here. All dimensions below are normalized proposals unless directly measured from a complete native screenshot. Ratification is separate from implementation and physical acceptance.
 
+## Current typography correction
+
+Google Sans Flex is limited to dashboard text. Every Supernote-modeled secondary screen and window must use Supernote's default fonts and corresponding native text sizes, including S01 and S02. This supersedes the older Google Sans Flex and estimated text-size clauses below, while retaining approved dialog geometry, controls and behavior. The historical point/reference-unit values document the previous implementation, not verified native metrics. Exact native font families and role sizes remain to establish and apply; the current code is not compliant yet. See the [reachable surface inventory](SCREEN_INVENTORY.md) and G04/H09 in [active requirements](ACTIVE_REQUIREMENTS.md). The plugin text-size control and old preference multiplier are removed independently of that migration.
+
 ## Official reference index (checked 2026-12-10)
 
 | Area | Official source | What is established / limitation |

@@ -2,10 +2,8 @@
  * Settings for SmartyNote, not the inherited widget-grid wizard.
  * Native Supernote To-do remains authoritative; this screen only connects it.
  */
-import React, {useEffect, useRef, useState} from 'react';
-import {NativeModules, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View} from 'react-native';
-import {DashboardConfig, loadConfig} from './config';
-import {loadPrettyPrefs, PrettyPrefs, savePrettyPrefs} from './prettyPrefs';
+import React, {useEffect, useState} from 'react';
+import {ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View} from 'react-native';
 import {
   disconnectSupernote, hasSupernoteLogin, readNativeSupernoteTasks,
   startSupernoteLogin, verifySupernoteLogin, LoginProgress,
@@ -16,7 +14,6 @@ import {openFile} from './open';
 import {PrettyScreenHeader, SCREEN_BODY} from './PrettyScreen';
 function SettingsSymbols({close}:{close:()=>void}){const {SymbolPanel}=require('./supersearch/SymbolPanel');const {SymbolBoundary}=require('./supersearch/SymbolBoundary');return <SymbolBoundary onClose={close}><SymbolPanel management openFile={openFile}/></SymbolBoundary>;}
 
-const {DashboardNative} = NativeModules;
 const FONT = 'GoogleSansFlex';
 function TextLine({children, big=false, faint=false, bold=false}: {children:React.ReactNode;big?:boolean;faint?:boolean;bold?:boolean}) {
   return <Text style={{fontFamily:FONT,fontSize:big?26:SCREEN_BODY,color:faint?'#555':'#111',fontWeight:bold?'600':'400',lineHeight:big?35:29}}>{children}</Text>;
@@ -37,8 +34,6 @@ function Group({title,children}: {title:string;children:React.ReactNode}) {
 }
 
 export function PrettySettings(): React.JSX.Element {
-  const [legacy,setLegacy] = useState<DashboardConfig|null>(null);
-  const [prefs,setPrefs] = useState<PrettyPrefs|null>(null);
   const [busy,setBusy] = useState(false);
   const [status,setStatus] = useState('');
   const [connected,setConnected] = useState(false);
@@ -52,17 +47,9 @@ export function PrettySettings(): React.JSX.Element {
   const [calendarTokenInput,setCalendarTokenInput]=useState('');
   const [calendarTokenConfigured,setCalendarTokenConfigured]=useState(false);
   const [calendarSourceInput,setCalendarSourceInput] = useState('');
-  // Serialize writes: rapid edits must never allow an older save to replace
-  // newer settings. Done waits for disk persistence and verifies the read-back.
-  const saveQueue = useRef<Promise<boolean>>(Promise.resolve(true));
-  const latestPrefs = useRef<PrettyPrefs|null>(null);
-
   useEffect(() => {
     let live=true;
     (async()=>{
-      const cfg=await loadConfig();
-      const next=await loadPrettyPrefs(cfg);
-      if(live){setLegacy(cfg);setPrefs(next);latestPrefs.current=next;}
       const ok=await hasSupernoteLogin().catch(()=>false);
       if(live)setConnected(ok);
       const cached=currentCalendar().snapshot?currentCalendar():await loadCalendarCache();
@@ -74,31 +61,9 @@ export function PrettySettings(): React.JSX.Element {
     })().catch(e=>{if(live)setStatus(String(e?.message??e));});
     return()=>{live=false;};
   },[]);
-  const save = (next:PrettyPrefs) => {
-    latestPrefs.current=next;
-    setPrefs(next);
-    saveQueue.current=saveQueue.current.catch(()=>false).then(async()=>{
-      const ok=await savePrettyPrefs(next);
-      if(!ok)setStatus('Could not save settings. Check file permissions.');
-      return ok;
-    });
-  };
-  const saveAndExit = async () => {
-    if(busy)return;
-    setBusy(true);setStatus('Saving and verifying settings…');
-    let stage='Settings save';
-    try{
-      const queued=await saveQueue.current;
-      const ok=queued&&!!latestPrefs.current&&await savePrettyPrefs(latestPrefs.current);
-      if(!ok)throw new Error('Saving failed. Settings have not been confirmed on disk.');
-      const check=await loadPrettyPrefs(legacy);
-      if(JSON.stringify(check)!==JSON.stringify(latestPrefs.current))
-        throw new Error('Saved settings differ from your selections. Please try again.');
-      stage='Opening dashboard';
-      setRoute('dashboard');
-    }catch(e:any){setStatus(stage+' failed: '+String(e?.message??e));}
-    finally{setBusy(false);}
-  };
+  // Connection actions persist independently; leaving Settings must not
+  // rewrite unrelated shortcut preferences from an older screen snapshot.
+  const close = () => {if(!busy)setRoute('dashboard');};
   const attempt = async(fn:()=>Promise<void>)=>{
     if(busy)return;setBusy(true);setStatus('');
     try {await fn();}
@@ -148,23 +113,15 @@ export function PrettySettings(): React.JSX.Element {
     setStatus('Disconnected. No To-do task copy is stored in this dashboard.');
   });
 
-  if(!prefs||!legacy)return <View style={styles.screen}>
-    <PrettyScreenHeader title="Settings"/>
-    <View style={styles.root}><TextLine>{status||'Loading SmartyNote settings…'}</TextLine></View>
-  </View>;
   if(symbolSettings)return <View style={styles.screen}><PrettyScreenHeader title="Symbol management" left={{label:'Back',onPress:()=>setSymbolSettings(false)}}/><ScrollView contentContainerStyle={{padding:22}} keyboardShouldPersistTaps="handled"><SettingsSymbols close={()=>setSymbolSettings(false)}/></ScrollView></View>;
   return (
     <View style={styles.screen}>
       <PrettyScreenHeader title="Settings"
-        left={{label:'Close',onPress:saveAndExit,disabled:busy}}
-        right={{label:'Done',onPress:saveAndExit,disabled:busy,accessibilityLabel:'Done · Save and return'}}/>
+        left={{label:'Close',onPress:close,disabled:busy}}
+        right={{label:'Done',onPress:close,disabled:busy,accessibilityLabel:'Done · Return to dashboard'}}/>
       <View style={styles.root}>
       <ScrollView style={{flex:1}} keyboardShouldPersistTaps="handled">
         <Group title="Symbols"><Action onPress={()=>setSymbolSettings(true)}>Symbol management</Action><TextLine faint>Teach symbols, manage recognition and task assignments, and scan existing notebooks.</TextLine></Group>
-        <Group title="Display">
-          <TextLine faint>Dashboard text size</TextLine>
-          <View style={{flexDirection:'row',flexWrap:'wrap',marginVertical:6}}>{(['normal','large','extra'] as const).map(sz=><Action key={sz} small filled={prefs.size===sz} onPress={()=>save({...prefs,size:sz})}>{sz==='normal'?'Standard':sz==='large'?'Large':'Extra large'}</Action>)}</View>
-        </Group>
         <Group title="Calendar">
           <TextLine faint>Uses a configured read-only calendar feed. No native Calendar records are created.</TextLine>
           <TextLine faint>Enter the HTTPS calendar feed URL. It is stored in encrypted device preferences.</TextLine>

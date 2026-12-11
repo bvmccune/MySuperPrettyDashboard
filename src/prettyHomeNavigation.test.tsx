@@ -65,7 +65,7 @@ import App from '../App';
 import {PrettyNoteCreate,defaultNoteName,templateLabel} from './PrettyNoteCreate';
 import {PluginFileAPI} from 'sn-plugin-lib';
 import {setRoute,getRoute} from './route';
-import {DEFAULT_PRETTY,loadPrettyPrefs,PrettyPrefs} from './prettyPrefs';
+import {DEFAULT_PRETTY,loadPrettyPrefs,savePrettyPrefs,PrettyPrefs} from './prettyPrefs';
 import {PrettyHome} from './PrettyHome';
 import {PrettySettings} from './PrettySettings';
 import {launchApp,openNativeSettings,openNativeFavorites,openFile,openFolder,openVerifiedTaskPage} from './open';
@@ -86,7 +86,7 @@ let pending:Array<(items:any[])=>void>;
 
 function doneButton(){
   return app!.root.findAllByType('TouchableOpacity' as any).find(node=>
-    node.props.accessibilityLabel==='Done · Save and return')!;
+    node.props.accessibilityLabel==='Done · Return to dashboard')!;
 }
 
 beforeEach(()=>{
@@ -106,9 +106,7 @@ afterEach(async()=>{
 
 it('returns from real Settings and does not repeat metadata reads while Home preferences are pending',async()=>{
   const delayed=new Promise<PrettyPrefs>(resolve=>{finishPrefs=resolve;});
-  load.mockResolvedValueOnce(DEFAULT_PRETTY) // Settings initial load
-    .mockResolvedValueOnce(DEFAULT_PRETTY) // Done read-back
-    .mockReturnValue(delayed); // Home initial load (including nonce refresh)
+  load.mockReturnValue(delayed); // Home initial load (including nonce refresh)
   await act(async()=>{app=create(<App/>);});
   expect(app!.root.findByType(PrettySettings)).toBeTruthy();
   await act(async()=>{await doneButton().props.onPress();});
@@ -132,14 +130,15 @@ it('returns from real Settings and does not repeat metadata reads while Home pre
   expect(app!.root.findByType(PrettySettings)).toBeTruthy();
 });
 
-it('keeps Settings open and displays an error when read-back fails verification',async()=>{
-  load.mockResolvedValueOnce(DEFAULT_PRETTY)
-    .mockResolvedValueOnce({...DEFAULT_PRETTY,size:'extra'});
+it('returns from Settings without rewriting independently saved shortcuts',async()=>{
+  load.mockResolvedValue(DEFAULT_PRETTY);
+  const save=savePrettyPrefs as jest.MockedFunction<typeof savePrettyPrefs>;
+  save.mockClear();
   await act(async()=>{app=create(<App/>);});
+  expect(load).not.toHaveBeenCalled();
   await act(async()=>{await doneButton().props.onPress();});
-  expect(getRoute()).toBe('config');
-  expect(app!.root.findAllByType('Text' as any).some(t=>
-    String(t.props.children).includes('Settings save failed: Saved settings differ'))).toBe(true);
+  expect(getRoute()).toBe('dashboard');
+  expect(save).not.toHaveBeenCalled();
 });
 
 it('waits for saved shortcuts before opening an editor that could replace them',async()=>{

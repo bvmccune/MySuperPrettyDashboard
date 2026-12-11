@@ -9,8 +9,6 @@ import {ShortcutItem, DashboardConfig} from './config';
 const {DashboardNative} = NativeModules;
 const PREFS = '/storage/emulated/0/MyStyle/Plugins/MySuperPrettyDashboard/pretty-prefs.json';
 
-export type PrettySize = 'normal' | 'large' | 'extra';
-
 export const LEGACY_QUICK_ICONS=['files','stars','stars-filled','keywords','recent','refresh','calendar-dot','auto-refresh','calendar','new-note','notebook','open-notebook'] as const;
 import {FunctionalIcon,FUNCTIONAL_ICONS} from './approvedIcons';
 export const QUICK_ICONS=[...LEGACY_QUICK_ICONS,...FUNCTIONAL_ICONS.map(i=>i.id)] as const;
@@ -30,12 +28,10 @@ function normalizeQuick(item:ShortcutItem):QuickPin{
 export interface PrettyPrefs {
   quick: QuickPin[];
   favorites: ShortcutItem[];
-  size: PrettySize;
 }
 export const DEFAULT_PRETTY: PrettyPrefs = {
   quick: [],
   favorites: [],
-  size: 'normal',
 };
 
 function validPin(raw: any): raw is ShortcutItem {
@@ -46,7 +42,6 @@ export function normalPretty(raw: any): PrettyPrefs {
   return {
     quick: (Array.isArray(raw?.quick) ? raw.quick.filter(validPin).map(normalizeQuick) : []).slice(0,30),
     favorites: (Array.isArray(raw?.favorites) ? raw.favorites.filter((p:any)=>validPin(p)&&p.path.startsWith('/storage/')) : []).slice(0,30),
-    size: ['normal','large','extra'].includes(raw?.size) ? raw.size : 'normal',
   };
 }
 export async function loadPrettyPrefs(legacy?: DashboardConfig | null): Promise<PrettyPrefs> {
@@ -64,7 +59,6 @@ export async function loadPrettyPrefsStrict(): Promise<PrettyPrefs> {
   const raw: string = await DashboardNative.readTextFile(PREFS);
   const parsed = JSON.parse(raw);
   if (!parsed || !Array.isArray(parsed.quick) || !Array.isArray(parsed.favorites) ||
-      !['normal','large','extra'].includes(parsed.size) ||
       parsed.quick.length > 30 || parsed.favorites.length > 30 ||
       !parsed.quick.every(validPin) || !parsed.favorites.every((pin:any)=>validPin(pin)&&pin.path.startsWith('/storage/'))) {
     throw new Error('Invalid saved Quick access preferences.');

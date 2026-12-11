@@ -90,7 +90,7 @@ export function chooseMetadataField(c:MetadataCriteria,field:SortField):Metadata
 export function chooseMetadataFilter(c:MetadataCriteria,filter:MetadataCriteria['filter']):MetadataCriteria{
  return {...c,filter,text:'',min:'',max:'',from:'',to:''};
 }
-export function useNativeResultMetadata(rows:readonly MetadataRow[],criteria:MetadataCriteria,index?:Index|null){
+export function useNativeResultMetadata<T extends MetadataRow>(rows:readonly T[],criteria:MetadataCriteria,index?:Index|null){
  const fields=[criteria.sort,metadataFilterActive(criteria)?criteria.filter:'none'];
  const needFile=fields.some(f=>f==='modified'||f==='created'||f==='size');
  const needNote=fields.some(f=>f==='pageCreated'||f==='pageCount'||f==='handwriting');

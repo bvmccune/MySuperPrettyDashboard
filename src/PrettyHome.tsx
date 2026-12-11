@@ -207,9 +207,10 @@ export function PrettyHome({config,nonce,onSettings}:{
   const {width,height}=useWindowDimensions();
   const s=Math.max(0.8,Math.min(width/760,height/950,1.27));
   const [prefs,setPrefs]=useState<PrettyPrefs|null>(null);
-  const fontBoost=prefs?.size==='extra'?1.15:prefs?.size==='large'?1.08:1;
+  // The retired plugin text-size preference must not keep scaling any view.
+  const fontBoost=1;
   const body=DESIGN.body*s*fontBoost;
-  // Native-reference proportions use screen width, independent of the dashboard density preference.
+  // Native-reference proportions use screen width independently of dashboard typography.
   const taskDialogScale=Math.min(width/760,1.5);
   const td=taskDialogScale;
   const dateDialog=taskDatePickerGeometry(width,height);
@@ -744,8 +745,8 @@ export function PrettyHome({config,nonce,onSettings}:{
                 return <View key={col} testID={'quick-tile-'+index} style={{flex:1,minWidth:0,margin:DESIGN.quickGap*s,borderWidth:1,borderRadius:7*s,borderColor:INK,backgroundColor:PAPER}}>
                   {/* The original row measures the same height in both states. */}
                   <TouchableOpacity accessibilityRole="button" accessibilityLabel={'Quick access: '+item.label}
-                    disabled={!prefs||quickBusy} accessibilityState={{disabled:!prefs||quickBusy,selected}}
-                    importantForAccessibility={selected?'no-hide-descendants':'auto'} accessible={!selected} pointerEvents={selected?'none':'auto'}
+                    disabled={!prefs||quickBusy||selected} accessibilityState={{disabled:!prefs||quickBusy||selected,selected}}
+                    importantForAccessibility={selected?'no-hide-descendants':'auto'} accessible={!selected}
                     onPress={select} delayLongPress={LONG_PRESS_MS} onLongPress={()=>{setQuickSelected(index);setQuickError('');}}
                     style={{minHeight:DESIGN.quickRow*s-2,flexDirection:'row',alignItems:'center',paddingHorizontal:DESIGN.quickPadX*s,paddingVertical:DESIGN.quickPadY*s,opacity:selected?0:1}}>
                       <Glyph name={quickIcon(item)} size={DESIGN.quickIcon*s}/>
