@@ -1,6 +1,7 @@
 import {NativeModules} from 'react-native';
 import {PluginFileAPI,PluginCommAPI,PluginManager,PluginNoteAPI} from 'sn-plugin-lib';
-import {noteStableFileId,pageIdAt} from '../notepage';
+import {noteStableFileId,pageIdAt,readSymbolPageRevs} from '../notepage';
+import {discoverSymbolNotes} from '../scanner';
 const {keywordId}=require('./symbol-keywords');
 const {register,safe,unwrap}=require('./keyword-prototype');
 const {reconcile}=require('./keyword-reconcile');
@@ -42,4 +43,26 @@ export function reconcileCurrentPage(library:any[],cancel:()=>boolean,expectedPa
  const deleted=await reconcile({path,page,owned:eligible,present:presentLabels,read:(p:string,ps:number[])=>PluginFileAPI.getKeyWords(p,ps),remove:async(p:string,pg:number,i:number)=>{const result=await PluginFileAPI.deleteKeyWord(p,pg,i);unwrap(result);expected=await DashboardNative.symbolFileStamp(path);if(!expected)throw Error('Page unreadable');return result;},guard});
  if(deleted.length)await store.change(fileId,pageId,[],deleted);
  return deleted;
+});}
+
+/** Resume the frozen pre-reset ownership cleanup. Never deletes by keyword prefix. */
+export function resumeRetiredKeywordCleanup(cancel:()=>boolean=()=>false,progress:(done:number,total:number)=>void=()=>{}){return serial(async()=>{
+ const {createRetiredCleanup}=require('./retired-keyword-cleanup');
+ return createRetiredCleanup({
+  store,permission:()=>PluginManager.hasPermission('plugin.permission.FILE:WRITE'),
+  discover:(stop:()=>boolean)=>discoverSymbolNotes(undefined,stop),
+  fileId:noteStableFileId,pageId:pageIdAt,revisions:readSymbolPageRevs,
+  isOpen:async(path:string)=>unwrap(await PluginCommAPI.getCurrentFilePath())===path,
+  rows:(path:string,pages:number[])=>PluginFileAPI.getKeyWords(path,pages),
+  remove:(path:string,page:number,index:number)=>PluginFileAPI.deleteKeyWord(path,page,index),
+  stamp:(path:string)=>DashboardNative.symbolFileStamp(path),
+  backup:(path:string,stamp:string)=>DashboardNative.backupSymbolNotebook(path,stamp),
+  markBackupVerified:(token:string)=>DashboardNative.markSymbolBackupVerified(token),
+ }).run(cancel,progress);
+});}
+export function retiredKeywordCleanupStatus(){return serial(async()=>{
+ const state=await store.snapshot(),reset=state.reset;
+ if(!reset)return {complete:true,removed:0,pending:0,blocked:0};
+ const operations=Object.values(reset.operations) as any[];
+ return {complete:reset.status==='complete',removed:reset.removed??0,pending:Object.keys(reset.pages).length-operations.filter(op=>op.status==='complete').length+(reset.audit?.complete===true?0:1),blocked:operations.reduce((n,op)=>n+(op.blocked?.length??0),0),unverified:reset.audit?.unverified??0};
 });}

@@ -1,5 +1,5 @@
 jest.mock('react-native',()=>{let saved:string|null=null;return {NativeModules:{DashboardNative:{symbolFileStamp:jest.fn(async()=> '1:100'),hashHex:jest.fn(async()=> 'synthetic-region'),loadSymbolTaskJournal:jest.fn(async()=>saved),saveSymbolTaskJournal:jest.fn(async(v:string)=>{saved=v;return true;})}}};});
-jest.mock('sn-plugin-lib',()=>({PluginFileAPI:{getPageSize:jest.fn(async()=>({width:1920,height:2560})),getElements:jest.fn()},PluginCommAPI:{getCurrentFilePath:jest.fn(async()=>'/storage/emulated/0/Note/Example.note'),getCurrentPageNum:jest.fn(async()=>0),recycleElement:jest.fn(async()=>true)},PluginNoteAPI:{saveCurrentNote:jest.fn(async()=>true)}}));
+jest.mock('sn-plugin-lib',()=>({PluginFileAPI:{getPageSize:jest.fn(async()=>({width:1920,height:2560})),getLayers:jest.fn(async()=>[{layerId:0,isVisible:true}]),getElements:jest.fn()},PluginCommAPI:{getCurrentFilePath:jest.fn(async()=>'/storage/emulated/0/Note/Example.note'),getCurrentPageNum:jest.fn(async()=>0),recycleElement:jest.fn(async()=>true)},PluginNoteAPI:{saveCurrentNote:jest.fn(async()=>true)}}));
 jest.mock('../starText',()=>({recognize:jest.fn(async()=> 'Synthetic multiline task')}));
 jest.mock('../notepage',()=>({noteStableFileId:jest.fn(async()=> 'fixture-file'),pageIdAt:jest.fn(async()=> 'fixture-page')}));
 jest.mock('../prettyCloud',()=>({createLinkedSymbolTask:jest.fn(async(_draft:unknown,_cancel:unknown,_guard:unknown,beforeDispatch:(check:()=>Promise<void>)=>Promise<void>)=>{await beforeDispatch(async()=>{});return 'fixture-task';}),verifyLinkedSymbolTask:jest.fn(async()=>true)}));
@@ -10,7 +10,11 @@ import {createLinkedSymbolTask,verifyLinkedSymbolTask} from '../prettyCloud';
 import {previewCurrentTask,submitConfirmedTask} from './task-preview';
 const path='/storage/emulated/0/Note/Example.note';
 const line=(x:number,y:number,w:number)=>[{x,y},{x:x+w/2,y},{x:x+w,y}];
-const element=(num:number,penType:number,points:{x:number;y:number}[])=>({type:0,layerNum:0,numInPage:num,uuid:String(num),stroke:{penType,points:{size:async()=>points.length,getRange:async(start:number,n:number)=>points.slice(start,start+n)}}});
+const element=(num:number,penType:number,points:{x:number;y:number}[])=>{
+ const left=Math.min(...points.map(point=>point.x)),right=Math.max(...points.map(point=>point.x)),top=Math.min(...points.map(point=>point.y))-8,bottom=Math.max(...points.map(point=>point.y))+8;
+ const contours=[[{x:left,y:top},{x:right,y:top},{x:right,y:bottom},{x:left,y:bottom}]];
+ return {type:0,layerNum:0,numInPage:num,uuid:String(num),contoursSrc:{size:async()=>1,getRange:async(start:number,n:number)=>contours.slice(start,start+n)},stroke:{penType,points:{size:async()=>points.length,getRange:async(start:number,n:number)=>points.slice(start,start+n)}}};
+};
 it('passes only highlighted multiline ink, including a pen dot, into OCR and verifies one linked task',async()=>{
  const box=[{x:10,y:10},{x:40,y:10},{x:40,y:40},{x:10,y:40},{x:10,y:10}];
  const x1=[{x:16,y:16},{x:34,y:34}],x2=[{x:34,y:16},{x:16,y:34}];

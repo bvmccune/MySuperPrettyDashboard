@@ -293,30 +293,42 @@ export async function updateNativeTodo(id:string, change:{complete?:true;title?:
     throw new Error('Supernote did not confirm the update. Refresh before retrying.');
 }
 
-/** Experimental linked-task transport. Only call via an explicit opt-in
- * transaction coordinator. Never retry a POST with an uncertain result.
- * The links payload requires on-device verification before automatic use. */
-export interface SymbolTaskDraft {title:string;due:string;listId:string;fileId:string;pageId:string;path:string;page:number}
+/** Linked native-task transport, called only by the opted-in coordinator.
+ * The durable transaction journal owns duplicate prevention. A null listId
+ * means native Inbox; a disabled symbol never produces a draft. */
+export interface SymbolTaskDraft {title:string;due:string;listId:string|null;fileId:string;pageId:string;path:string;page:number}
+const linkedTaskAccounts=new WeakMap<SymbolTaskDraft,string>();
 export async function readNativeTaskLists():Promise<{id:string;name:string}[]>{
  const token:string=await DashboardNative.secureLoadTodoToken();
  if(!token)throw Error('Reconnect Supernote Cloud in Settings.');
- const response=await cloudCall('/file/schedule/group/all',{maxResults:1000},token);
- if(!Array.isArray(response.scheduleTaskGroup)||response.nextPageToken)throw Error('Task list response incomplete.');
- return response.scheduleTaskGroup.filter((row:any)=>row?.taskListId&&String(row.isDeleted).toUpperCase()!=='Y').map((row:any)=>({id:String(row.taskListId),name:String(row.title??'').trim()||'Untitled list'}));
+ const lists=new Map<string,{id:string;name:string}>(),seen=new Set<string>();
+ let pageToken:string|undefined;
+ for(let page=0;page<20;page++){
+  const response=await cloudCall('/file/schedule/group/all',{maxResults:1000,...(pageToken?{pageToken}:{})},token);
+  if(await DashboardNative.secureLoadTodoToken()!==token)throw Error('Task account changed. Reopen task destinations.');
+  if(!Array.isArray(response.scheduleTaskGroup))throw Error('Task list response incomplete.');
+  for(const row of response.scheduleTaskGroup){if(row?.taskListId&&String(row.isDeleted).toUpperCase()!=='Y'){const id=String(row.taskListId);lists.set(id,{id,name:String(row.title??'').trim()||'Untitled list'});}}
+  const next=response.pageToken??response.nextPageToken;
+  if(next==null||next==='')return [...lists.values()];
+  if(typeof next!=='string'||seen.has(next))throw Error('Task list response incomplete.');
+  seen.add(next);pageToken=next;
+ }
+ throw Error('Task list response incomplete.');
 }
 export async function createLinkedSymbolTask(draft:SymbolTaskDraft,cancel:()=>boolean=()=>false,guard:()=>Promise<void>=async()=>{},beforeDispatch?:(finalCheck:()=>Promise<void>)=>Promise<void>):Promise<string>{
  const {payload}=require('./symbols/task-payload');
  const body=payload(draft);
  const token:string=await DashboardNative.secureLoadTodoToken();
  if(!token)throw Error('Reconnect Supernote Cloud in Settings.');
- const lists=await readNativeTaskLists();
+ if(draft.listId!==null&&!(await readNativeTaskLists()).some(list=>list.id===draft.listId))throw Error('Destination task list unavailable.');
+ await permission();
  await guard();
  if(await DashboardNative.secureLoadTodoToken()!==token||cancel())throw Error('Task context changed.');
- if(!lists.some(l=>l.id===draft.listId))throw Error('Destination task list unavailable.');
  if(!beforeDispatch)throw Error('Task dispatch journal required.');
  await beforeDispatch(async()=>{
   if(await DashboardNative.secureLoadTodoToken()!==token||cancel())throw Error('Task context changed.');
  });
+ linkedTaskAccounts.set(draft,token);
  invalidateTaskMemory();
  const response=await cloudRequest('/file/schedule/task',body,token,'POST');
  if(typeof response.taskId!=='string'||!response.taskId)throw Error('Task creation returned no ID; do not retry.');
@@ -326,9 +338,21 @@ export async function verifyLinkedSymbolTask(id:string,draft:SymbolTaskDraft):Pr
  const {verified}=require('./symbols/task-payload');
  const token:string=await DashboardNative.secureLoadTodoToken();
  if(!token)throw Error('Reconnect Supernote Cloud in Settings.');
- const response=await cloudCall('/file/schedule/task/all',{maxResults:1000},token);
- if(!Array.isArray(response.scheduleTask))return false;
- return verified(response.scheduleTask.find((r:any)=>String(r?.taskId)===id),draft,taskNoteLink,localDate);
+ const expected=linkedTaskAccounts.get(draft);
+ if(expected&&expected!==token)return false;
+ let nextPageTokens:string|undefined;
+ const seen=new Set<string>();
+ for(let page=0;page<20;page++){
+  const response=await cloudCall('/file/schedule/task/all',{maxResults:1000,...(nextPageTokens?{nextPageTokens}:{})},token);
+  if(await DashboardNative.secureLoadTodoToken()!==token||!Array.isArray(response.scheduleTask))return false;
+  const matches=response.scheduleTask.filter((row:any)=>String(row?.taskId)===id);
+  if(matches.length)return matches.length===1&&verified(matches[0],draft,taskNoteLink,localDate);
+  const next=response.nextPageToken;
+  if(next==null||next==='')return false;
+  if(typeof next!=='string'||seen.has(next))return false;
+  seen.add(next);nextPageTokens=next;
+ }
+ return false;
 }
 
 /** Create an ordinary native task without a notebook link. A durable

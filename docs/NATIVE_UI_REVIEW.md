@@ -43,7 +43,7 @@ Retain the approved 70% usable-width, content-height window: square outline, cen
 
 Create in real native Inbox even if there are no custom lists; no list selector. Disable blank/inflight/uncertain Add, preserve the draft across S01 Cancel/OK, commit once with read-back verification, and discard unsaved draft on Cancel. Existing 18/17/16 reference-unit text sizes are historical implementation estimates, not the governing native metrics. The typography correction applies here too. Layout and date-label behavior are implemented; physical input, verified task delivery and native typography remain open.
 
-## S03 — Rename Task — consolidated visual review still open
+## S03 — Rename Task — implemented; physical visual review open
 
 The official flow is select task, pencil, name, OK. The private Edit Task photo shows a square outline, centered regular title, two thin rules, prefilled field with clear circle, outlined Cancel, black OK and handwriting input. It is cropped; approximately 1.9 width/height is a reference estimate, not an exact native measurement.
 
@@ -55,19 +55,19 @@ The current explicit navigation direction keeps **five secondary page groups**: 
 
 | Surface | Current treatment and source status | Native/device review still needed |
 |---|---|---|
-| Plugin Settings | Full page with persistent left Calendar/To-do/Search/Symbols/About rail, dotted separators, selected state, solid vertical divider and right content pane | Compare against supplied native Settings reference; verify fonts/sizes, scrolling and category/keyboard behavior |
+| Plugin Settings | Full page with persistent left Calendar/To Do Sync/Search/Symbols/About rail, dotted separators, selected state, solid vertical divider and right content pane | Compare against supplied native Settings reference; verify fonts/sizes, scrolling and category/keyboard behavior |
 | Search preferences | Content pane in plugin Settings → Search, opened by ordinary Search gear; returns to mounted results | Query/scope/view preservation, preference propagation, maintenance cancellation and restart |
 | Global symbol preferences | Content pane in plugin Settings → Symbols, opened by Symbol search gear; recognition and automatic-task controls with library launcher | Master/per-symbol independence, persistence and accurate task state/counts |
 | Symbol library | Floating native-style management window from Search selector or Settings | Native spacing, parent context and failure recovery |
 | Symbol teaching/retraining | Dedicated floating drawing window over library/editor | Actual pen input, capture area, keyboard and busy/cancel behavior |
-| Individual Symbol settings | Floating editor with verified save/remove and retraining window | Options/routing independence, nested-window return, storage failure recovery |
+| Individual Symbol settings | Settings right pane with independent switches, clean output, direct Rename/Edit/Delete and child drawing/route windows | Options/routing independence, draft return, native storage recovery |
 | Search Filter / Sort | Shared Search/Recent `PrettyWindow` at .76 width/.8 height with Close/Done; folder scope remains a local pane and date selection a nested S01 window | Back order, no hidden constraints, results/context preservation and usable consent/error states |
 | Event details | Floating read-only window from Home or seven-day agenda | Native sizing, rich-field scrolling, agenda/date context and physical stacking |
 | Stars | Existing Search screen in Stars mode | Actual metadata-backed results after native allowlist repair |
-| Linked-task failure | Floating recovery information window; **derived safeguard**, not an explicit new page request | Return to task context without opening an unverified target |
+| Linked-task failure | Native information Prompt/OK as explicitly requested | Return to task context without opening an unverified target |
 | Dashboard load/render error | Exceptional root fallback with Settings access; **derived safeguard**, not a normal page group | Recovery remains possible even when Home cannot render |
 
-These states are implemented and packaged in 01.15.274; integrated validation and native packaging pass, while physical verification remains separate. Symbol-library/drawing/individual-editor windows do not establish that previously failing real handwriting/task flows now work.
+The current Settings/symbol/prompt changes are recorded in [release verification](RELEASE_VERIFICATION.md) and the [screen inventory](SCREEN_INVENTORY.md). The 01.15.274 evidence is historical. Native pen capture and SDK task/conversion fixes are implemented; physical success still requires the next Manta test.
 
 ## Review queue
 
@@ -77,7 +77,7 @@ The IDs are retained for continuity; retired pages are represented by their curr
 |---|---|
 | S01 Task due-date picker | Ratified geometry/interactions implemented; exact native typography and physical acceptance open |
 | S02 Add Task | Ratified geometry/interactions implemented; actual native input/delivery and typography open |
-| S03 Rename Task | Current compact window; remaining visual refinement in consolidated review |
+| S03 Rename Task | Current compact window; implementation complete; exact physical dimensions/keyboard fit open |
 | S04 Move to | Current-list reference and immediate move approved; window proportions/native behavior unverified |
 | S05 Delete Prompt | Current B81/native-style confirmation; physical layout/deletion verification open |
 | S06 To-do selected row | Contextual actions/no reordering retained; actual tap targets and selection review open |
@@ -88,7 +88,7 @@ The IDs are retained for continuity; retired pages are represented by their curr
 | S11 Quick Access contextual controls | Separate management page retired; review original-size selected tile and neighbor movement |
 | S12 Quick Access editor | Compact create/rename/link windows; inactive full-screen branches removed; keyboard/persistence review open |
 | S13 Quick Access icon picker | Icon-only keyboard with all 84 choices; no labeled/searchable catalog; physical targets open |
-| S14 Recent List/Page previews | Shared controls/gallery/Filter window and local New pages Retry implemented; exact row/sort parity and native retry/data acceptance open |
+| S14 Recent List/Page previews | Shared controls/gallery/Filter window and local New pages Retry implemented; shared rows/sort fixes implemented; native retry/data acceptance open |
 | S15 Search | Results page, Filter / Sort window and shared Settings pane; review each state and return path |
 | S16 Symbol search/library | Search mode plus library window, not extra full-screen management; physical recognition/search failures remain |
 | S17 Symbol teaching/retraining | Floating drawing window; pen input and persistence need real-device acceptance |

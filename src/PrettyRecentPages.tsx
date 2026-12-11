@@ -4,6 +4,7 @@ import {Image,ScrollView,Text,TouchableOpacity,View} from 'react-native';
 import {PluginManager} from 'sn-plugin-lib';
 import {PrettyScreenHeader,PrettyDateNav,PrettyResultViewControls,PrettyPagination,SCREEN_FONT} from './PrettyScreen';
 import {PrettyWindow} from './PrettyWindow';
+import {PrettyResultRow} from './PrettyResultRow';
 import {approvedIcon} from './approvedIcons';
 import {DESIGN} from './prettyDesign';
 import {DottedRule,HeavyRule} from './PrettyDivider';
@@ -91,10 +92,10 @@ export function PrettyRecentPages({day,onDay,onClose,onOpen,opened,created,recen
       {visible.length?<PageGallery rows={visible} scale={scale} visit={visit} onOpen={row=>onOpen(row.path,row.openPage)}/>:<View style={{flex:1,padding:gutter}}>{!(category==='pages'&&(progress||error))&&<Text style={rowText}>{empty}</Text>}</View>}
       <PrettyPagination page={shown} total={total} scale={scale} onChange={setPage}/>
     </>:<ScrollView style={{flex:1}} contentContainerStyle={{paddingHorizontal:gutter}}>
-      {rows.map(row=><TouchableOpacity key={row.path+':'+row.page} accessibilityRole="button" accessibilityLabel={'Open '+stem(row.path)+(row.exact?' page '+row.page:'')} onPress={()=>onOpen(row.path,row.openPage)} style={{position:'relative',minHeight:DESIGN.rowMin*scale,paddingVertical:DESIGN.rowPadY*scale,paddingHorizontal:4*scale,flexDirection:'row',alignItems:'center'}}>
-        <DottedRule scale={scale}/><Image source={category==='opened'&&!/\.note$/i.test(row.path)?approvedIcon('B70'):ICONS[category]} resizeMode="contain" style={{width:24*scale,height:24*scale}}/>
-        <View style={{flex:1,minWidth:0,marginHorizontal:DESIGN.iconGap*scale}}><Text style={rowText}>{stem(row.path)}</Text>{row.exact&&<Text style={rowMeta}>Page {row.page}</Text>}</View><Text style={rowMeta}>{timestamp(row.at)}</Text>
-      </TouchableOpacity>)}
+      {rows.map(row=><PrettyResultRow key={row.path+':'+row.page} name={stem(row.path)} scale={scale}
+        icon={category==='opened'&&!/\.note$/i.test(row.path)?'B70':category==='pages'?'B26':category==='notes'?'B83':'B15'}
+        page={row.exact?row.page:undefined} trailing={timestamp(row.at)} onPress={()=>onOpen(row.path,row.openPage)}/>)}
+
       {!count&&!(category==='pages'&&(progress||error))&&<Text style={{...rowText,paddingVertical:12*scale}}>{empty}</Text>}
     </ScrollView>}
   </View>;

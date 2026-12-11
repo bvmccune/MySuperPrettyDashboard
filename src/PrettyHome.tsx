@@ -42,6 +42,7 @@ import {approvedIcon,ApprovedIcon} from './approvedIcons';
 import {SearchMode,SearchModeSelector,loadSearchMode} from './supersearch/SearchMode';
 import {PrettyRecentPages} from './PrettyRecentPages';
 import {PrettyWindow} from './PrettyWindow';
+import {NativePrompt} from './PrettyNativeControls';
 import {PrettySettings,SettingsSection} from './PrettySettings';
 
 const {DashboardNative}=NativeModules;
@@ -99,12 +100,12 @@ function getCreatedNotes(force=false):Promise<CreatedNote[]>{
   while(queue.length&&seen.size<250){
    const dir=queue.shift()!;if(seen.has(dir))continue;seen.add(dir);
    try{
-    const list:Array<{path:string;name:string;isDir:boolean;createdAt?:number;mtime?:number}>=await DashboardNative.listDir(dir);
+    const list:Array<{path:string;name:string;isDir:boolean;noteCreatedAt?:number;mtime?:number}>=await DashboardNative.listDir(dir);
     if(!Array.isArray(list))throw Error('Invalid directory');
     for(const item of list){
      if(!item.path.startsWith(dir+'/')||item.path.slice(dir.length+1).includes('/')||item.path.split('/').some(p=>p==='..'||p==='.'))continue;
      if(item.isDir&&!item.name.startsWith('.'))queue.push(item.path);
-     else if(!item.isDir&&/\.note$/i.test(item.name)&&typeof item.createdAt==='number'&&Number.isFinite(item.createdAt)&&item.createdAt>0)notes.push({path:item.path,createdAt:item.createdAt,mtime:item.mtime});
+     else if(!item.isDir&&/\.note$/i.test(item.name)&&typeof item.noteCreatedAt==='number'&&Number.isFinite(item.noteCreatedAt)&&item.noteCreatedAt>0)notes.push({path:item.path,createdAt:item.noteCreatedAt,mtime:item.mtime});
     }
    }catch{incomplete=true;}
   }
@@ -856,9 +857,10 @@ export function PrettyHome({config,nonce,onSettings}:{
     {selectedEvent&&<PrettyWindow title="Event details" testID="event-details-window" widthFraction={.82} heightFraction={.72} onClose={()=>setSelectedEvent(null)}>
       <ScrollView contentContainerStyle={{padding:20}}>{eventDetails(selectedEvent)}</ScrollView>
     </PrettyWindow>}
-    {linkFailure&&<PrettyWindow title="Linked task" testID="linked-task-window" widthFraction={.72} heightFraction={.36} onClose={()=>{setLinkFailure(null);setMutationError('');}}>
-      <ScrollView contentContainerStyle={{padding:22,gap:12}}><Txt native bold>{linkFailure.title}</Txt><Txt native>Could not verify the linked notebook and page. The notebook was not opened.</Txt>{!!mutationError&&<Txt native>{mutationError}</Txt>}</ScrollView>
-    </PrettyWindow>}
+    {linkFailure&&<NativePrompt testID="linked-task-window" message="Unable to open the linked page."
+      onClose={()=>{setLinkFailure(null);setMutationError('');}}
+      actions={[{label:'OK',onPress:()=>{setLinkFailure(null);setMutationError('');}}]}/>}
+
     {settingsPane&&<Modal visible animationType="none" onRequestClose={()=>settingsBack.current?.()}>
       <PrettySettings initialSection={settingsPane} onClose={closeIntegratedSettings} onBackHandler={setSettingsBackHandler} onTaskConnectionChanged={()=>{settingsTaskConnectionChanged.current=true;}}/>
     </Modal>}

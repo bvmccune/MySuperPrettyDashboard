@@ -13,7 +13,7 @@
 import {NativeModules} from 'react-native';
 import {PluginCommAPI, PluginFileAPI} from 'sn-plugin-lib';
 
-import {DayKey, MONTH_NAMES, addDays, dateOf, findAllDates, headingDate, keyOf, nameDay, setMonthFirst, splitQuery, stampDay, stampTime} from './dates';
+import {DayKey, MONTH_NAMES, addDays, dateOf, findAllDates, headingDate, keyOf, nameDay, splitQuery, stampDay, stampTime} from './dates';
 
 const N = NativeModules.SuperSearchNative;
 const K: any = (typeof N?.getConstants === 'function' ? N.getConstants() : N) ?? {};
@@ -135,9 +135,9 @@ export interface Settings {
   added: boolean;
   /** Also find words that are close (a letter or two out), for misread handwriting. */
   fuzzy: boolean;
-  /** Read handwriting on PDFs and books with the tablet's recognition. null = not decided yet. */
+  /** Recognize handwritten PDF/book annotations only after explicit opt-in. Legacy null is off. */
   pdfInk: boolean | null;
-  /** Read 11/21 as 21 November. */
+  /** Legacy persisted field, normalized to true. Numeric dates always use en-US MM/DD. */
   monthFirst: boolean;
   sort: Sort;
   /** The last searches, newest first. */
@@ -163,14 +163,12 @@ async function readJson<T>(name: string): Promise<T | null> {
 const writeJson = async (name: string, v: unknown) => {const root=await dataDir();return N.writeText(`${root}/${name}`, JSON.stringify(v));};
 
 export async function loadSettings(): Promise<Settings> {
-  const s = {...DEFAULT_SETTINGS, ...((await readJson<Settings>('settings.json')) ?? {})};
-  setDateOrder(s.monthFirst);
+  const s = {...DEFAULT_SETTINGS, ...((await readJson<Settings>('settings.json')) ?? {}), monthFirst:true};
   return s;
 }
 let settingsWrite:Promise<unknown>=Promise.resolve();
 export function saveSettings(s: Settings): Promise<unknown> {
-  setDateOrder(s.monthFirst);
-  const snapshot=JSON.parse(JSON.stringify(s)) as Settings;
+  const snapshot=JSON.parse(JSON.stringify({...s,monthFirst:true})) as Settings;
   settingsWrite=settingsWrite.catch(()=>{}).then(()=>writeJson('settings.json',snapshot));
   return settingsWrite;
 }
@@ -210,8 +208,6 @@ export interface UpdateOptions {
   onProgress: Progress;
   /** A usable index while reading goes on: names first, then notebooks as they are read. */
   onReady?: (i: Index) => void;
-  /** Reading PDF handwriting the first time would take a while: ask whether to. */
-  decideInk?: (pages: number, msPerPage: number) => Promise<boolean>;
 }
 
 /** Bring the index up to date: list every file again, read new and changed notebooks and PDF notes,
@@ -344,9 +340,9 @@ async function updateIndexInternal(index: Index, s: Settings, o: UpdateOptions):
     }
   }
 
-  // Handwriting on PDFs: only pages not read yet. The first time, a sample is timed; a long job is
-  // asked about first.
-  if (!metadataOnly && s.pdfInk !== false && !o.isCancelled?.()) {
+  // Handwritten annotations are a single explicit preference in Settings.
+  // Disabling it preserves cached results and stops new recognition work.
+  if (!metadataOnly && s.pdfInk === true && !o.isCancelled?.()) {
     const todo: {path: string; p: number}[] = [];
     for (const [path, rec] of Object.entries(next.marks)) for (const pg of rec.pages) if (!pg.blank && pg.text === undefined && (pg.fails ?? 0) < 3) todo.push({path, p: pg.p});
     if (todo.length) {
@@ -363,26 +359,12 @@ async function updateIndexInternal(index: Index, s: Settings, o: UpdateOptions):
         else read++;
         dirty = true;
       };
-      let start = 0;
-      let go = s.pdfInk === true;
-      if (s.pdfInk === null) {
-        const sample = todo.slice(0, 3);
-        for (const t of sample) {
-          if(o.isCancelled?.())break;
-          progress('Timing your handwriting on PDFs', start, todo.length);
-          await one(t);
-        }
-        start = sample.length;
-        const per = (Date.now() - t0) / Math.max(1, sample.length);
-        go = per * (todo.length - start) <= 60000 || (o.decideInk ? await o.decideInk(todo.length, per) : false);
+      for (let i = 0; i < todo.length; i++) {
+        if(o.isCancelled?.())break;
+        progress('Reading your handwriting on PDFs', i, todo.length);
+        await one(todo[i]);
+        await checkpoint();
       }
-      if (go)
-        for (let i = start; i < todo.length; i++) {
-          if(o.isCancelled?.())break;
-          progress('Reading your handwriting on PDFs', i, todo.length);
-          await one(todo[i]);
-          await checkpoint();
-        }
       if (read || failed) next.ink = {pages: read, ms: Date.now() - t0, failed};
     }
   }
@@ -470,18 +452,9 @@ interface PagePrep extends Prep {
   mentions: DayKey[];
 }
 
-// Worked out once per page / name and kept while the record lives (records are replaced, never changed,
-// when a file is read again). Cleared when the date order changes.
-let pageCache = new WeakMap<object, PagePrep>();
-let nameCache = new WeakMap<FileRec, {name: Prep; path: Prep; day: DayKey | null}>();
-let monthFirst = false;
-export function setDateOrder(mf: boolean): void {
-  if (mf === monthFirst) return;
-  monthFirst = mf;
-  setMonthFirst(mf);
-  pageCache = new WeakMap();
-  nameCache = new WeakMap();
-}
+// Parsed once per immutable page/name record. Dates always use en-US MM/DD.
+const pageCache = new WeakMap<object, PagePrep>();
+const nameCache = new WeakMap<FileRec, {name: Prep; path: Prep; day: DayKey | null}>();
 
 function pagePrep(pg: {created: string; text?: string; boxes: string}, kw: string, mtime: number): PagePrep {
   let c = pageCache.get(pg);

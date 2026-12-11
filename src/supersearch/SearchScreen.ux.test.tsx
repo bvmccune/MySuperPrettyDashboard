@@ -1,4 +1,4 @@
-jest.mock('react-native',()=>({NativeModules:{},Image:'Image',Pressable:'Pressable',TouchableOpacity:'TouchableOpacity',ScrollView:'ScrollView',Text:'Text',TextInput:'TextInput',View:'View',Modal:'Modal',KeyboardAvoidingView:'KeyboardAvoidingView',StyleSheet:{create:(s:any)=>s},useWindowDimensions:()=>({width:760,height:950})}));
+jest.mock('react-native',()=>({NativeModules:{},requireNativeComponent:(name:string)=>name,Image:'Image',Pressable:'Pressable',TouchableOpacity:'TouchableOpacity',ScrollView:'ScrollView',Text:'Text',TextInput:'TextInput',Switch:'Switch',View:'View',Modal:'Modal',KeyboardAvoidingView:'KeyboardAvoidingView',StyleSheet:{create:(s:any)=>s},useWindowDimensions:()=>({width:760,height:950})}));
 jest.mock('sn-plugin-lib',()=>({PluginManager:{hasPermission:jest.fn(async()=>1),requestPermission:jest.fn(async()=>1)},PluginNoteAPI:{}}));
 jest.mock('../PrettyPageGallery',()=>({PageGallery:'PageGallery'}));
 jest.mock('../symbols/historical-search',()=>({cachedSymbolHits:jest.fn(async()=>[])}));
@@ -24,7 +24,7 @@ const closed=jest.fn(),openSettings=jest.fn();
 const find=(name:string)=>app.root.findAll(n=>typeof n.type==='string'&&n.props.accessibilityLabel===name)[0];
 const byId=(id:string)=>app.root.findAll(n=>typeof n.type==='string'&&n.props.testID===id)[0];
 const text=(name:string)=>app.root.findAllByType('Text' as any).some(n=>n.props.children===name);
-const press=async(name:string)=>{await act(async()=>find(name).props.onPress());};
+const press=async(name:string)=>{await act(async()=>{const node=find(name);if(node.props.onValueChange)node.props.onValueChange(!node.props.value);else node.props.onPress();});};
 const selectRadio=async(label:string)=>{const radio=app.root.findAllByType('Pressable' as any).find(n=>n.props.accessibilityRole==='radio'&&n.findAllByType('Text' as any).some(t=>t.props.children===label))!;await act(async()=>radio.props.onPress());};
 const render=async(props:Partial<SearchScreenProps>={})=>{await act(async()=>{app=create(<SearchScreen initialSubmit initialQuery="Fixture" initialMode="files" onBackHandler={h=>{back=h;}} onClose={closed} onOpenSettings={openSettings} openFile={jest.fn()} openFolder={jest.fn()} openDocument={jest.fn()} version="test" credit="test" {...props}/>);});};
 const renderSettings=async()=>{await act(async()=>{app=create(<SearchSettingsPane/>);});};
@@ -52,7 +52,7 @@ it('keeps Search mounted under its filter window and sends its retained state to
  await press('Filter / Sort');expect(byId('search-filter-window')).toBeTruthy();expect(find('Search query')).toBe(query);
  await selectRadio('Last week');await press('Done');expect(byId('search-filter-window')).toBeUndefined();expect(find('Remove filter Last week')).toBeTruthy();
  await press('Settings');expect(openSettings).toHaveBeenCalledWith('search');expect(find('Search query')).toBe(query);expect(find('Remove filter Last week')).toBeTruthy();expect(byId('search-settings-pane')).toBeUndefined();
- await act(async()=>{await persistSearchSettings({monthFirst:false});});expect(find('Search query').props.value).toBe('Fixture');expect(find('Remove filter Last week')).toBeTruthy();
+ await act(async()=>{await persistSearchSettings({added:false});});expect(find('Search query').props.value).toBe('Fixture');expect(find('Remove filter Last week')).toBeTruthy();
  await press('Remove filter Last week');expect(find('Remove filter Last week')).toBeUndefined();expect(updateIndex).toHaveBeenCalledTimes(1);
  await act(async()=>back?.());expect(closed).toHaveBeenCalledTimes(1);
 });
@@ -88,59 +88,59 @@ it('keeps Symbol search separate and opens management as a window over its curre
  await act(async()=>app.root.findAllByType('Modal' as any)[0].props.onRequestClose());expect(byId('search-symbol-window')).toBeUndefined();expect(find('Choose symbol')).toBeTruthy();expect(closed).not.toHaveBeenCalled();
 });
 
-it('shared Search settings merge stored preferences and recent queries, and preserve them on failed writes',async()=>{
- stored={...DEFAULT_SETTINGS,recent:['Saved query']};await renderSettings();expect(find('Month first (11/21)').props.accessibilityState.checked).toBe(true);
- await press('Day first (21/11)');expect(saveSettings).toHaveBeenLastCalledWith({...DEFAULT_SETTINGS,monthFirst:false,recent:['Saved query']});expect(find('Day first (21/11)').props.accessibilityState.checked).toBe(true);
- await press('Include newly added pages');expect(stored.added).toBe(false);expect(stored.monthFirst).toBe(false);expect(stored.recent).toEqual(['Saved query']);
- (saveSettings as jest.Mock).mockRejectedValueOnce(Error('storage unavailable'));await press('Month first (11/21)');expect(text('Search settings could not be saved. Please retry.')).toBe(true);expect(find('Day first (21/11)').props.accessibilityState.checked).toBe(true);expect(stored.monthFirst).toBe(false);
+it('keeps one annotation switch, fixed US dates and retained settings after a failed save',async()=>{
+ stored={...DEFAULT_SETTINGS,recent:['Saved query']};await renderSettings();
+ expect(find('Month first (11/21)')).toBeUndefined();expect(find('Day first (21/11)')).toBeUndefined();
+ const label='Recognize handwritten annotations in PDFs and books';
+ expect(find(label).props.accessibilityState.checked).toBe(false);
+ await press(label);expect(stored.pdfInk).toBe(true);expect(stored.monthFirst).toBe(true);
+ await press('Include newly added pages');expect(stored.added).toBe(false);expect(stored.recent).toEqual(['Saved query']);
+ (saveSettings as jest.Mock).mockRejectedValueOnce(Error('storage unavailable'));await press(label);
+ expect(text('Search settings could not be saved. Please retry.')).toBe(true);
+ expect(find(label).props.accessibilityState.checked).toBe(true);expect(stored.pdfInk).toBe(true);
 });
 
-it('opening shared Settings releases hidden Search consent without deciding the saved OCR preference',async()=>{
- let accepted:boolean|undefined;
- (updateIndex as jest.Mock).mockImplementationOnce(async(_index:Index,_settings:Settings,o:UpdateOptions)=>{accepted=await o.decideInk?.(80,2000);return annotations;});
- await render({initialMode:'all'});expect(text('Search handwritten PDF annotations?')).toBe(true);
- await press('Settings');expect(openSettings).toHaveBeenCalledWith('search');expect(accepted).toBe(false);expect(text('Search handwritten PDF annotations?')).toBe(false);expect(stored.pdfInk).toBeNull();expect(find('Search query').props.value).toBe('Fixture');
+it('an undecided legacy annotation setting cannot start an implicit recognition job or a second consent UI',async()=>{
+ (updateIndex as jest.Mock).mockResolvedValue(annotations);
+ await render({initialMode:'all'});
+ expect(text('Search handwritten PDF annotations?')).toBe(false);
+ const options=(updateIndex as jest.Mock).mock.calls[0][2];expect(options.decideInk).toBeUndefined();
+ expect(stored.pdfInk).toBeNull();await press('Settings');expect(openSettings).toHaveBeenCalledWith('search');
+ expect(find('Search query').props.value).toBe('Fixture');
 });
 
-it('closing Settings cancels pending index consent without changing the saved handwriting choice',async()=>{
- let options:UpdateOptions|undefined;
- (updateIndex as jest.Mock).mockImplementationOnce(async(_index:Index,_settings:Settings,o:UpdateOptions)=>{options=o;await o.decideInk?.(80,2000);return empty;});
- await renderSettings();await press('Index maintenance');await press('Refresh search index');expect(find('Read annotations')).toBeTruthy();expect(options?.isCancelled?.()).toBe(false);
- await act(async()=>app.unmount());expect(options?.isCancelled?.()).toBe(true);expect(saveSettings).not.toHaveBeenCalled();expect(stored.pdfInk).toBeNull();
+it('closing Settings cancels in-flight index work without changing the annotation preference',async()=>{
+ let options:UpdateOptions|undefined,finish:(()=>void)|undefined;
+ (updateIndex as jest.Mock).mockImplementationOnce(async(_index:Index,settings:Settings,o:UpdateOptions)=>{options=o;expect(settings.pdfInk).toBe(false);await new Promise<void>(resolve=>{finish=resolve;});return empty;});
+ await renderSettings();await press('Refresh search index');expect(options?.isCancelled?.()).toBe(false);
+ await act(async()=>app.unmount());expect(options?.isCancelled?.()).toBe(true);
+ await act(async()=>finish?.());expect(saveSettings).not.toHaveBeenCalled();expect(stored.pdfInk).toBeNull();
 });
 
-it('does not open a late Search consent under Settings or block its later index refresh',async()=>{
- let continueIndex:(()=>void)|undefined,accepted:boolean|undefined;
- (updateIndex as jest.Mock).mockImplementationOnce(async(_index:Index,_settings:Settings,o:UpdateOptions)=>{
-  await new Promise<void>(resolve=>{continueIndex=resolve;});accepted=await o.decideInk?.(80,2000);return annotations;
- });
- await renderWithSettings({initialMode:'all'});expect(text('Search handwritten PDF annotations?')).toBe(false);
- await press('Settings');expect(byId('search-settings-pane')).toBeTruthy();await act(async()=>continueIndex?.());
- expect(accepted).toBe(false);expect(text('Search handwritten PDF annotations?')).toBe(false);expect(stored.pdfInk).toBeNull();
- await press('Index maintenance');await press('Refresh search index');expect((updateIndex as jest.Mock).mock.calls.filter(call=>call[2].fresh)).toHaveLength(1);expect(text('Search index refreshed.')).toBe(true);
+it('refreshing from shared Settings keeps Search context and reports completion in the same pane',async()=>{
+ await renderWithSettings({initialMode:'all'});await press('Settings');
+ expect(byId('search-settings-pane')).toBeTruthy();await press('Refresh search index');
+ expect((updateIndex as jest.Mock).mock.calls.filter(call=>call[2].fresh)).toHaveLength(1);
+ expect(text('Search index refreshed.')).toBe(true);expect(text('Search handwritten PDF annotations?')).toBe(false);
  await press('Return from shared Settings');expect(find('Search query').props.value).toBe('Fixture');
 });
 
-it('closes visible filter surfaces before answering the inline consent behind them',async()=>{
- let accepted:boolean|undefined;
- (updateIndex as jest.Mock).mockImplementationOnce(async(_index:Index,_settings:Settings,o:UpdateOptions)=>{accepted=await o.decideInk?.(80,2000);return annotations;});
- await render({initialMode:'all'});await press('Filter / Sort');await press('Choose folder scope');
- await act(async()=>app.root.findAllByType('Modal' as any)[0].props.onRequestClose());expect(find('Cancel folder selection')).toBeUndefined();expect(byId('search-filter-window')).toBeTruthy();expect(accepted).toBeUndefined();
- await act(async()=>app.root.findAllByType('Modal' as any)[0].props.onRequestClose());expect(byId('search-filter-window')).toBeUndefined();expect(text('Search handwritten PDF annotations?')).toBe(true);expect(accepted).toBeUndefined();expect(stored.pdfInk).toBeNull();
- await act(async()=>back?.());expect(accepted).toBe(false);expect(stored.pdfInk).toBe(false);expect(closed).not.toHaveBeenCalled();
- await act(async()=>back?.());expect(closed).toHaveBeenCalledTimes(1);
+it('temporary metadata sorting does not overwrite the saved Newest first preference',async()=>{
+ stored={...DEFAULT_SETTINGS,sort:'newest'};await render();await press('Filter / Sort');
+ await press('File size');expect(stored.sort).toBe('newest');
+ await press('Done');expect(find('Remove filter File size ↓')).toBeTruthy();
 });
 
 it('preserves a pending settings save through return and merges every subsequently submitted query',async()=>{
  await renderWithSettings();await press('Settings');
  let finishSave:(()=>void)|undefined;
  (saveSettings as jest.Mock).mockClear().mockImplementationOnce((next:Settings)=>new Promise<boolean>(resolve=>{finishSave=()=>{stored={...next,recent:[...next.recent]};resolve(true);};}));
- await press('Day first (21/11)');expect(saveSettings).toHaveBeenCalledTimes(1);expect(stored.monthFirst).toBe(true);
+ await press('Include newly added pages');expect(saveSettings).toHaveBeenCalledTimes(1);expect(stored.added).toBe(true);
  await press('Return from shared Settings');
  await act(async()=>find('Search query').props.onChangeText('Second query'));await press('Search');
  await act(async()=>find('Search query').props.onChangeText('Latest query'));await press('Search');expect(saveSettings).toHaveBeenCalledTimes(1);
- await act(async()=>finishSave?.());expect(stored.monthFirst).toBe(false);expect(stored.recent).toEqual(['Latest query','Second query','Fixture']);expect(find('Search query').props.value).toBe('Latest query');
- await press('Settings');expect(find('Day first (21/11)').props.accessibilityState.checked).toBe(true);
+ await act(async()=>finishSave?.());expect(stored.added).toBe(false);expect(stored.monthFirst).toBe(true);expect(stored.recent).toEqual(['Latest query','Second query','Fixture']);expect(find('Search query').props.value).toBe('Latest query');
+ await press('Settings');expect(find('Include newly added pages').props.accessibilityState.checked).toBe(false);
 });
 
 it('reloads edited symbols on Settings return and clears a deleted selection without resetting filters',async()=>{

@@ -1,4 +1,4 @@
-jest.mock('react-native',()=>({NativeModules:{DashboardNative:{
+jest.mock('react-native',()=>({NativeModules:{NativePluginAPI:{opElementPointData:jest.fn(async()=>0)},DashboardNative:{
  symbolFileStamp:jest.fn(async()=> '1:100'),backupSymbolNotebook:jest.fn(async()=> 'fixture-backup'),
  verifySymbolBackupPages:jest.fn(async()=>true),markSymbolBackupVerified:jest.fn(async()=>true),
  prepareSymbolStage:jest.fn(),verifySymbolStagePages:jest.fn(async()=>true),commitSymbolStage:jest.fn(async()=>true),discardSymbolStage:jest.fn(async()=>true),
@@ -13,7 +13,7 @@ jest.mock('../notepage',()=>({noteStableFileId:jest.fn(async()=> 'fixture-file')
 import {NativeModules} from 'react-native';
 import {PluginCommAPI,PluginFileAPI,PluginNoteAPI} from 'sn-plugin-lib';
 import {convertSymbolPage} from './digital-convert';
-const {defaults}=require('./symbol-library'),{detect}=require('./historical-index');
+const defaults=[require('../../tests/symbol-fixtures.cjs').boxed],{detect}=require('./historical-index');
 const native=NativeModules.DashboardNative;
 const path='/storage/emulated/0/Note/Example.note',stage='/storage/emulated/0/Note/.smartynote-stage-fixture.note';
 const loc={path,page:0},def={...defaults[0],convert:true};
@@ -77,4 +77,11 @@ it('preserves an unresolved recovery copy after an uncertain live mutation',asyn
  expect(await convertSymbolPage(loc,[def],()=>false,hint)).toMatchObject({status:'recovery',count:0,backup:'fixture-backup'});
  expect(native.discardSymbolStage).not.toHaveBeenCalled();
  expect(native.markSymbolBackupVerified).not.toHaveBeenCalled();
+});
+
+it('converts with the actual SDK empty-array sentinel and preserves native thickness units',async()=>{
+ for(const stroke of original){stroke.thickness=2.5;stroke.angles={size:async()=>-1,getRange:async()=>{throw Error('Must not read an empty array');}};stroke.stroke.eraseLineTrailNums={size:async()=>-1,getRange:async()=>{throw Error('Must not read an empty array');}};}
+ expect(await convertSymbolPage(loc,[def],()=>false,hint)).toMatchObject({status:'converted',count:1});
+ expect(NativeModules.NativePluginAPI.opElementPointData).toHaveBeenCalledWith('stroke-1',0,0,[],[],[]);
+ expect(original.filter(s=>s.numInPage>=100).every(s=>s.thickness===2.5)).toBe(true);
 });

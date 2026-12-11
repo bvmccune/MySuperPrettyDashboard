@@ -4,10 +4,11 @@ const {selectRegion,createTransaction}=require('../src/symbols/task-transaction'
 const {payload,verified}=require('../src/symbols/task-payload');
 const {decode,refresh}=require('../src/symbols/index-cache');
 const {createStore}=require('../src/symbols/private-library');
+const {sample:fixtureSample,boxed:fixtureBox}=require('./symbol-fixtures.cjs');
 const draft={explicitEnclosure:true,title:'Synthetic task',listId:'1',fileId:'file',pageId:'page',path:'/storage/emulated/0/Note/Test.note',page:0,regionId:'region',symbolId:'boxed-x',due:'2026-01-01'};
-test('private task routing persists and removal clears routing',async()=>{let state=null;const io={read:async()=>state,write:async v=>{state=v}};let s=createStore(io);await s.init();await s.setRoute('boxed-x','1');s=createStore(io);await s.init();assert.equal(s.routes()['boxed-x'],'1');await s.remove('boxed-x');assert.equal(s.routes()['boxed-x'],undefined);});
+test('private task routing persists and removal clears routing',async()=>{let state=null;const io={read:async()=>state,write:async v=>{state=v}};let s=createStore(io);await s.init();await s.add(fixtureSample);const id=s.list()[0].id;await s.setRoute(id,'1');s=createStore(io);await s.init();assert.deepEqual(s.routes()[id],{kind:'list',id:'1'});await s.remove(id);assert.equal(s.routes()[id],undefined);});
 test('ambiguous creation cannot be retried after restart',async()=>{let state=null,writes=0;const io={read:async()=>state,write:async v=>{state=v}};const create=async()=>{writes++;throw Error('timeout')};await assert.rejects(createTransaction({journal:createJournal(io),create,verify:async()=>false})(draft));assert.equal((await createTransaction({journal:createJournal(io),create,verify:async()=>false})(draft)).status,'pending');assert.equal(writes,1);});
-test('linked task requires matching stable identity',()=>{const row=payload(draft);assert.equal(row.links[0].pageNo,1);assert.equal(verified(row,draft,r=>r.links[0],()=>draft.due),true);assert.equal(verified({...row,links:[{...row.links[0],pageId:'other'}]},draft,r=>r.links[0],()=>draft.due),false);});
+test('linked task requires exact decoded native identity and page',()=>{const row=payload(draft);const readLink=r=>{const link=JSON.parse(Buffer.from(r.links,'base64').toString('utf8'));return {...link,path:'/storage/emulated/0'+link.filePath};};assert.equal(typeof row.links,'string');assert.equal(readLink(row).page,1);assert.equal(verified(row,draft,readLink,()=>draft.due),true);assert.equal(verified({...row,links:Buffer.from(JSON.stringify({...readLink(row),pageId:'other'})).toString('base64')},draft,readLink,()=>draft.due),false);});
 test('historical cache invalidates changed files and library',async()=>{let reads=0,stamp='a';const opts={files:[{path:'synthetic',mtime:0}],signature:'v1',stamp:async()=>stamp,read:async()=>{reads++;return [{page:0,ids:['boxed-x']}];}};const a=await refresh(opts);const b=await refresh({...opts,previous:decode(a.state,'v1')});assert.equal(b.reused,1);stamp='b';await refresh({...opts,previous:decode(b.state,'v1')});assert.equal(reads,2);assert.deepEqual(decode(a.state,'v2'),{});});
 test('enclosure excludes the mark and outside handwriting',()=>{const loop=[{x:0,y:0},{x:50,y:0},{x:100,y:0},{x:100,y:50},{x:100,y:100},{x:50,y:100},{x:0,y:100},{x:0,y:50},{x:0,y:0}];const strokes=[10,20,30,150].map(x=>({points:[{x,y:10},{x:x+2,y:20}]}));const mark={id:'boxed-x',strokeIds:[0,1]};assert.deepEqual(selectRegion(loop,strokes,[mark],{'boxed-x':'1'}).textIndices,[2]);assert.equal(selectRegion(loop,strokes,[mark,mark],{'boxed-x':'1'}),null);});
 
@@ -48,7 +49,7 @@ test('page guard rejection prevents task creation',async()=>{
 
 test('recognizes real boxed X ink within a task enclosure for search and reconciliation',()=>{
  const {detect}=require('../src/symbols/historical-index');
- const {defaults}=require('../src/symbols/symbol-library');
+ const defaults=[fixtureBox];
  const rect=(l,t,r,b)=>({points:[{x:l,y:t},{x:(l+r)/2,y:t},{x:r,y:t},{x:r,y:(t+b)/2},{x:r,y:b},{x:(l+r)/2,y:b},{x:l,y:b},{x:l,y:(t+b)/2},{x:l,y:t}]});
  const strokes=[rect(10,10,50,50),{points:[{x:20,y:20},{x:40,y:40}]},{points:[{x:40,y:20},{x:20,y:40}]},{points:[{x:80,y:10},{x:82,y:30}]},rect(0,0,150,90)];
  const found=detect(strokes,defaults);
@@ -78,11 +79,11 @@ test('page refresh cancellation rejects partial cache',async()=>{
 test('retraining preserves stable symbol ID, keyword, task route and independent live setting',async()=>{
  const {createStore}=require('../src/symbols/private-library');let disk=null;
  const store=createStore({read:async()=>disk,write:async v=>{disk=v;}});
- await store.init();await store.setOptions('boxed-x',{name:'Synthetic',registerKeyword:false,searchable:true,live:false,route:'synthetic-list'});
+ await store.init();await store.add(fixtureSample);const id=store.list()[0].id;await store.setOptions(id,{name:'Synthetic',registerKeyword:false,searchable:true,live:false,route:'synthetic-list'});
  const example=[{points:[{x:0,y:0},{x:80,y:0},{x:80,y:80},{x:0,y:80},{x:0,y:0}]},{points:[{x:10,y:10},{x:70,y:70}]},{points:[{x:70,y:10},{x:10,y:70}]}];
- await store.retrain('boxed-x',example);
+ await store.retrain(id,example);
  const restored=createStore({read:async()=>disk,write:async()=>{}});await restored.init();
- const item=restored.list().find(s=>s.id==='boxed-x');assert.equal(item.keyword,'SS0001');assert.equal(item.name,'Synthetic');assert.equal(item.live,false);assert.equal(item.searchable,true);assert.equal(item.registerKeyword,false);assert.equal(restored.routes()['boxed-x'],'synthetic-list');assert.equal(item.example.length,3);
+ const item=restored.list().find(s=>s.id===id);assert.equal(item.keyword,'SS0004');assert.equal(item.name,'Synthetic');assert.equal(item.live,false);assert.equal(item.searchable,true);assert.equal(item.registerKeyword,false);assert.deepEqual(restored.routes()[id],{kind:'list',id:'synthetic-list'});assert.equal(item.example.length,3);
 });
 
 test('digital conversion verification rejects changed unrelated strokes and ambiguous inserted strokes',()=>{
@@ -94,19 +95,19 @@ test('digital conversion verification rejects changed unrelated strokes and ambi
  assert.equal(exactUnchanged([source,other],[{...other,pressure:[1000,999]},replacement],[1],[replacement.points]),false);
  assert.equal(exactUnchanged([source,other],[other,replacement,{...replacement,elementIndex:4}],[1],[replacement.points]),false);
 });
-test('conversion opt-in is independent and defaults off for migrated libraries',async()=>{
+test('conversion opt-in is independent and defaults off for taught definitions',async()=>{
  const {createStore}=require('../src/symbols/private-library');let raw=null;
  const store=createStore({read:async()=>raw,write:async s=>{raw=s;}});await store.init();
- assert.equal(store.list().find(x=>x.id==='boxed-x').convert,false);
- await store.setOptions('boxed-x',{convert:true,registerKeyword:false,searchable:false,route:'example'});
- const saved=store.list().find(x=>x.id==='boxed-x');assert.equal(saved.convert,true);assert.equal(saved.registerKeyword,false);assert.equal(saved.searchable,false);assert.equal(store.routes()['boxed-x'],'example');
+ await store.add(fixtureSample);const id=store.list()[0].id;assert.equal(store.list()[0].convert,false);
+ await store.setOptions(id,{digitalKind:'boxed-x',convert:true,registerKeyword:false,searchable:false,route:'example'});
+ const saved=store.list().find(x=>x.id===id);assert.equal(saved.convert,true);assert.equal(saved.registerKeyword,false);assert.equal(saved.searchable,false);assert.deepEqual(store.routes()[id],{kind:'list',id:'example'});
 });
 
 test('saved page elements use page pixels without applying the pen-up EMR transform again',async()=>{
  const {readPage}=require('../src/symbols/page-reader');
  const points=[{x:440,y:800},{x:480,y:840}];let recycled=0;
  const sdk={PluginFileAPI:{getPageSize:async()=>({width:1920,height:2560}),getElements:async()=>[{type:0,layerNum:0,uuid:'synthetic',stroke:{penType:10,points:{size:async()=>points.length,getRange:async()=>points}}}]},PluginCommAPI:{recycleElement:async()=>{recycled++;}}};
- assert.deepEqual(await readPage(sdk,'/storage/emulated/0/Note/Example.note',0),[{points}]);assert.equal(recycled,1);
+ assert.deepEqual(await readPage(sdk,'/storage/emulated/0/Note/Example.note',0),[{layer:0,points}]);assert.equal(recycled,1);
 });
 
 test('human-readable symbol keywords retain stable lookup through a rename',()=>{
@@ -138,9 +139,9 @@ test('rapid sequential marker and box-X pen events are retained and create one v
  const {createHighlightSession}=require('../src/symbols/highlight-session');
  const session=createHighlightSession(),found=[],recycled=[];
  const path='/storage/emulated/0/Note/Synthetic.note';
- const sdk={PluginManager:{},PluginCommAPI:{getCurrentFilePath:async()=>path,getCurrentPageNum:async()=>0,getPageDisplaySize:async()=>({width:1920,height:2560}),recycleElement:async id=>{recycled.push(id)}},PluginFileAPI:{}};
- const worker=createEngine(sdk,undefined,()=>undefined,undefined,(loc,points,meta)=>session.stroke(loc,points,meta),()=>{},(loc,id,strokes)=>{found.push(session.match(loc,id,strokes));},()=>session.clear());
- const element=(id,penType,points)=>({uuid:String(id),type:0,layerNum:0,pageNum:0,numInPage:id,thickness:2000,stroke:{penType,points:{size:async()=>points.length,getRange:async()=>points.map(p=>({x:p.y*21632/2559,y:(1-p.x/1919)*16224}))}}});
+ const sdk={PluginManager:{},PluginCommAPI:{getCurrentFilePath:async()=>path,getCurrentPageNum:async()=>0,getPageDisplaySize:async()=>({width:1920,height:2560}),recycleElement:async id=>{recycled.push(id)}},PluginFileAPI:{getPageSize:async()=>({width:1920,height:2560})}};
+ const worker=createEngine(sdk,ss=>({hits:require('../src/symbols/historical-index').detect(ss,[fixtureBox])}),()=>undefined,undefined,(loc,points,meta)=>session.stroke(loc,points,meta),()=>{},(loc,id,strokes)=>{found.push(session.match(loc,id,strokes));},()=>session.clear());
+ const element=(id,penType,points)=>({uuid:String(id),type:0,layerNum:0,pageNum:0,numInPage:id,thickness:2000,stroke:{penType,points:{size:async()=>points.length,getRange:async()=>points}}});
  const box=[{x:20,y:20},{x:40,y:20},{x:60,y:20},{x:60,y:40},{x:60,y:60},{x:40,y:60},{x:20,y:60},{x:20,y:40},{x:20,y:20}];
  worker.enable(true);
  await Promise.all([
@@ -158,12 +159,12 @@ test('historical symbol reader tolerates one-point ink and still releases every 
  const point={x:100,y:100},points=[{x:200,y:300},{x:220,y:320}];const released=[];
  const el=(uuid,ps)=>({type:0,layerNum:0,uuid,stroke:{penType:10,points:{size:async()=>ps.length,getRange:async()=>ps}}});
  const sdk={PluginFileAPI:{getPageSize:async()=>({width:1920,height:2560}),getElements:async()=>[el('dot',[point]),el('line',points)]},PluginCommAPI:{recycleElement:async id=>{released.push(id)}}};
- assert.deepEqual(await readPage(sdk,'/storage/emulated/0/Note/Example.note',0),[{points}]);assert.deepEqual(released,['dot','line']);
+ assert.deepEqual(await readPage(sdk,'/storage/emulated/0/Note/Example.note',0),[{layer:0,points:[point]},{layer:0,points}]);assert.deepEqual(released,['dot','line']);
 });
 
 test('library refuses to report saved task routing when private storage write is not durable',async()=>{
- const store=createStore({read:async()=>null,write:async()=>true});
- await store.init();await assert.rejects(store.setRoute('boxed-x','fixture-list'),/not saved/);assert.equal(store.routes()['boxed-x'],undefined);
+ let disk=null,refuse=false;const store=createStore({read:async()=>disk,write:async v=>{if(!refuse)disk=v;return true;}});
+ await store.init();await store.add(fixtureSample);const id=store.list()[0].id;refuse=true;await assert.rejects(store.setRoute(id,'fixture-list'),/not saved/);assert.equal(store.routes()[id],undefined);
 });
 test('task journal must be durably stored before any network creation',async()=>{
  const {createTransaction}=require('../src/symbols/task-transaction');const {createJournal}=require('../src/symbols/task-journal');
@@ -175,7 +176,7 @@ test('task journal must be durably stored before any network creation',async()=>
 test('native keyword write failure does not reset the already recognized symbol selection',async()=>{
  const {createEngine}=require('../src/symbols/event-engine');
  let resets=0,matches=0;const path='/storage/emulated/0/Note/Example.note';
- const sdk={PluginManager:{hasPermission:async()=>0},PluginCommAPI:{getCurrentFilePath:async()=>path,getCurrentPageNum:async()=>0,getPageDisplaySize:async()=>({width:1920,height:2560}),recycleElement:async()=>true},PluginFileAPI:{}};
+ const sdk={PluginManager:{hasPermission:async()=>0},PluginCommAPI:{getCurrentFilePath:async()=>path,getCurrentPageNum:async()=>0,getPageDisplaySize:async()=>({width:1920,height:2560}),recycleElement:async()=>true},PluginFileAPI:{getPageSize:async()=>({width:1920,height:2560})}};
  const worker=createEngine(sdk,ss=>({hits:ss.length===2?[{id:'boxed-x',strokeIds:[0,1]}]:[]}),()=> 'SS0001',undefined,()=>{},()=>{},()=>{matches++;},()=>{resets++;});
  const e=num=>({uuid:String(num),type:0,layerNum:0,pageNum:0,numInPage:num,thickness:200,stroke:{penType:10,points:{size:async()=>2,getRange:async()=>[{x:200,y:300},{x:400,y:500}]}}});
  worker.enable(true);await worker.handle([e(1)]);const before=resets;await worker.handle([e(2)]);
@@ -214,7 +215,7 @@ test('journal reloads after a write that persisted but threw',async()=>{
 test('batched pen events only automate a symbol at the final stroke',async()=>{
  const {createEngine}=require('../src/symbols/event-engine');
  let matches=0;
- const sdk={PluginManager:{},PluginCommAPI:{getCurrentFilePath:async()=>'/storage/emulated/0/Note/Example.note',getCurrentPageNum:async()=>0,getPageDisplaySize:async()=>({width:1920,height:2560}),recycleElement:async()=>true},PluginFileAPI:{}};
+ const sdk={PluginManager:{},PluginCommAPI:{getCurrentFilePath:async()=>'/storage/emulated/0/Note/Example.note',getCurrentPageNum:async()=>0,getPageDisplaySize:async()=>({width:1920,height:2560}),recycleElement:async()=>true},PluginFileAPI:{getPageSize:async()=>({width:1920,height:2560})}};
  const worker=createEngine(sdk,ss=>({hits:ss.length===2?[{id:'boxed-x',strokeIds:[0,1]}]:[]}),()=>undefined,undefined,()=>{},()=>{},()=>{matches++;});
  const e=num=>({uuid:String(num),type:0,layerNum:0,pageNum:0,numInPage:num,thickness:200,stroke:{penType:10,points:{size:async()=>2,getRange:async()=>[{x:200,y:300},{x:400,y:500}]}}});
  worker.enable(true);await worker.handle([e(1),e(2),e(3)]);assert.equal(matches,0);
@@ -226,16 +227,17 @@ test('recognition preserves original input indices across one-point ink',()=>{
  const dot={points:[{x:120,y:120}]};
  const box={points:[{x:20,y:20},{x:40,y:20},{x:60,y:20},{x:60,y:40},{x:60,y:60},{x:40,y:60},{x:20,y:60},{x:20,y:40},{x:20,y:20}]};
  const x1={points:[{x:28,y:28},{x:52,y:52}]},x2={points:[{x:52,y:28},{x:28,y:52}]};
- const hit=scan([dot,box,x1,x2]).hits.find(h=>h.id==='boxed-x');
+ const hit=scan([dot,box,x1,x2],[fixtureBox]).hits.find(h=>h.id==='boxed-x');
  assert.deepEqual(hit.strokeIds,[1,2,3]);
 });
-test('five-stroke search heuristic cannot authorize deletion of uncertain extra ink',()=>{
+test('unrecognized additional ink cannot authorize symbol conversion',()=>{
  const {scan}=require('../src/symbols/three-symbols');
  const {planDigitalSymbol}=require('../src/symbols/digital-symbol-plan');
- const {defaults}=require('../src/symbols/symbol-library');
+ const defaults=[fixtureBox];
  const paths=[[{x:20,y:20},{x:40,y:20},{x:60,y:20},{x:60,y:40},{x:60,y:60}],[{x:60,y:60},{x:40,y:60},{x:20,y:60},{x:20,y:40},{x:20,y:20}],[{x:28,y:28},{x:52,y:52}],[{x:52,y:28},{x:28,y:52}],[{x:38,y:38},{x:40,y:39}]];
  const strokes=paths.map((points,elementIndex)=>({points,layer:0,elementIndex}));
- const hit=scan(strokes).hits.find(h=>h.id==='boxed-x');assert.ok(hit);assert.equal(hit.ambiguous,true);
+ assert.deepEqual(scan(strokes,[fixtureBox]).hits,[]);
+ const hit={id:'boxed-x',strokeIds:[0,1,2,3],ambiguous:true};
  assert.equal(planDigitalSymbol({hit,definition:defaults[0],strokes,pageWidth:1920,pageHeight:2560}),null);
 });
 
@@ -253,18 +255,18 @@ test('search previews collapse duplicate exact destinations but retain folder an
 });
 
 test('uncertain library writes fail closed and cannot overwrite a persisted update with stale state',async()=>{
- let disk=null,failReadback=false,reads=0,writes=0;
- const store=createStore({read:async()=>{reads++;if(failReadback){failReadback=false;throw Error('Interrupted');}return disk;},write:async v=>{writes++;disk=v;if(writes===1)failReadback=true;}});
- await store.init();
- await assert.rejects(store.setRoute('boxed-x','fixture-list'),/not saved/);
+ let disk=null,failReadback=false,armed=false,writes=0;
+ const store=createStore({read:async()=>{if(failReadback){failReadback=false;throw Error('Interrupted');}return disk;},write:async v=>{writes++;disk=v;if(armed){armed=false;failReadback=true;}}});
+ await store.init();await store.add(fixtureSample);const id=store.list()[0].id;armed=true;
+ await assert.rejects(store.setRoute(id,'fixture-list'),/not saved/);const failedWrites=writes;
  assert.equal(store.isReady(),false);assert.deepEqual(store.routes(),{});assert.deepEqual(store.list(),[]);
- await assert.rejects(store.setRoute('boxed-check','other-list'),/unavailable/);assert.equal(writes,1);
- await store.init();assert.equal(store.routes()['boxed-x'],'fixture-list');
- await store.setRoute('boxed-check','other-list');assert.deepEqual(store.routes(),{'boxed-x':'fixture-list','boxed-check':'other-list'});
+ await assert.rejects(store.setRoute(id,'other-list'),/unavailable/);assert.equal(writes,failedWrites);
+ await store.init();assert.deepEqual(store.routes()[id],{kind:'list',id:'fixture-list'});
+ await store.setRoute(id,{kind:'inbox'});assert.deepEqual(store.routes(),{[id]:{kind:'inbox'}});
 });
 test('failed native pen-listener registration remains retryable',async()=>{
  const {createEngine}=require('../src/symbols/event-engine');let attempts=0;
- const sdk={PluginManager:{registerEventListener:async()=>{if(++attempts===1)throw Error('Unavailable');return true;}},PluginCommAPI:{},PluginFileAPI:{}};
+ const sdk={PluginManager:{registerEventListener:async()=>{if(++attempts===1)throw Error('Unavailable');return true;}},PluginCommAPI:{},PluginFileAPI:{getPageSize:async()=>({width:1920,height:2560})}};
  const engine=createEngine(sdk);
  await assert.rejects(engine.start(),/Unavailable/);
  await engine.start();await engine.start();assert.equal(attempts,2);

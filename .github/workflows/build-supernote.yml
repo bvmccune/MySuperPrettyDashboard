@@ -111,19 +111,17 @@ jobs:
           set -euo pipefail
           ./node_modules/.bin/tsc --noEmit --pretty false
 
-      - name: Test calendar, preferences, Quick access, task links and navigation
+      - name: Test complete application and symbol integration
         shell: bash
         run: |
           set -euo pipefail
-          npm test -- --runInBand src/prettyCalendar.test.ts src/prettyPrefs.test.ts src/PrettySettings.test.tsx src/PrettyRecentPages.test.tsx src/prettyQuickEditor.test.tsx src/prettyHomeNavigation.test.tsx src/prettyCloud.test.ts src/prettyCloud.manualTask.test.ts src/prettyCloud.noteLinks.test.ts src/prettyTaskLink.test.ts src/notepage.task.test.ts src/open.test.ts src/recentPageActivity.test.ts src/recent.test.ts src/prettyPagePreview.test.ts src/prettyMetadataSort.test.ts
-
-      - name: Test symbol integration helpers and task automation
-        run: |
-          node --test tests/symbol-integration.node.cjs
-          npm test -- --runInBand src/symbols/task-automation.test.js src/symbols/highlight-region.test.js src/supersearch/searchScopeDates.test.ts src/supersearch/SearchFolderScope.test.tsx src/supersearch/SearchScreen.ux.test.tsx src/supersearch/search-presentation.test.js src/supersearch/SymbolPanel.test.tsx src/symbols/task-preview.test.ts src/symbols/task-pipeline.test.ts src/symbols/digital-convert.test.ts src/symbols/historical-search.test.ts
+          npm test -- --runInBand
+          node --test tests/*.node.cjs
 
       - name: Test native Calendar selection and session cleanup
-        run: bash scripts/test-calendar-navigation.sh
+        run: |
+          bash scripts/test-calendar-navigation.sh
+          bash scripts/test-ink-input.sh
 
       - name: Test calendar authentication and Worker runtime
         working-directory: cloudflare/calendar
@@ -219,6 +217,9 @@ jobs:
                   all_names = files | set(native.namelist())
                   unwanted = sorted(n for n in all_names if any(token in n.lower() for token in retired))
                   assert not unwanted, "Retired packaged assets: " + repr(unwanted)
+                  dex = b"".join(native.read(n) for n in native.namelist() if n.endswith(".dex"))
+                  for class_name in (b"Lcom/dashboard/DashboardPackage;", b"Lcom/dashboard/SmartyNoteInkView;", b"Lcom/dashboard/SmartyNoteInkViewManager;", b"Lcom/dashboard/InkStrokeBuffer;"):
+                      assert class_name in dex, "Native pen component missing from package: " + repr(class_name)
               for name in files:
                   if name.endswith(".bundle"):
                       payload=package.read(name)

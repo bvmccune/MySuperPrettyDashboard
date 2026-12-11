@@ -1,10 +1,8 @@
 /** Search preferences embedded in the plugin's Settings pane. */
 import React,{useEffect,useRef,useState} from 'react';
-import {Image,Pressable,Text,View} from 'react-native';
+import {Text,View} from 'react-native';
 import {PluginManager} from 'sn-plugin-lib';
-import {approvedIcon,ApprovedIcon} from '../approvedIcons';
-import {DottedRule} from '../PrettyDivider';
-import {BUILD_LABEL} from '../prettyBuild';
+import {NativeButton,NativeToggle,NATIVE_SMALL,NATIVE_TEXT} from '../PrettyNativeControls';
 import {currentFile,DEFAULT_SETTINGS,Index,indexStats,inkCounts,loadIndex,loadSettings,saveSettings,Settings,updateIndex} from './engine';
 
 // A Settings window can sit over a live Search visit. Notify that visit without
@@ -29,7 +27,7 @@ export function persistSearchSettings(update:SearchSettingsUpdate):Promise<Setti
  const applyUpdate=typeof update==='function'?update:()=>({...update,...(update.recent?{recent:[...update.recent]}:{})});
  const next=settingsWrites.catch(()=>{}).then(async()=>{
   const current=await loadSettings();
-  const settings={...current,...applyUpdate(current)};
+  const settings={...current,...applyUpdate(current),monthFirst:true};
   await saveSettings(settings);
   for(const listener of settingsListeners)listener(settings);
   return settings;
@@ -38,18 +36,14 @@ export function persistSearchSettings(update:SearchSettingsUpdate):Promise<Setti
  return next;
 }
 
-const text={fontSize:18,color:'#000',includeFontPadding:false} as const;
-const small={fontSize:15,color:'#555',lineHeight:22,includeFontPadding:false} as const;
-const plural=(n:number,word:string)=>`${n.toLocaleString()} ${word}${n===1?'':'s'}`;
+const plural=(n:number,word:string)=>`${n.toLocaleString('en-US')} ${word}${n===1?'':'s'}`;
 
-export function SearchSettingsPane({onManageSymbols}:{onManageSymbols?:()=>void}){
+/** Content only. The parent owns the Settings rail and scroll surface. */
+export function SearchSettingsPane(){
  const [settings,setSettings]=useState<Settings>(DEFAULT_SETTINGS);
  const [loaded,setLoaded]=useState(false),[saving,setSaving]=useState(false),[refreshing,setRefreshing]=useState(false);
- const [index,setIndex]=useState<Index|null>(null),[help,setHelp]=useState(false),[maintenance,setMaintenance]=useState(false);
- const [status,setStatus]=useState(''),[progress,setProgress]=useState(''),[loadVisit,setLoadVisit]=useState(0);
- const [inkAsk,setInkAsk]=useState<{pages:number;per:number}|null>(null);
+ const [index,setIndex]=useState<Index|null>(null),[status,setStatus]=useState(''),[progress,setProgress]=useState(''),[loadVisit,setLoadVisit]=useState(0);
  const live=useRef(true),writeLock=useRef(false),refreshLock=useRef(false),cancel=useRef(false);
- const inkAnswer=useRef<((answer:boolean)=>void)|null>(null);
  const apply=(value:Settings)=>{if(live.current)setSettings(value);};
  useEffect(()=>{
   live.current=true;setLoaded(false);setStatus('');
@@ -57,20 +51,15 @@ export function SearchSettingsPane({onManageSymbols}:{onManageSymbols?:()=>void}
   void readSearchSettings().then(value=>{if(current&&live.current){if(!receivedUpdate)apply(value);setLoaded(true);}}).catch(()=>{if(current&&live.current)setStatus('Search settings could not be read. Retry.');});
   void loadIndex().then(value=>{if(current&&live.current)setIndex(value);}).catch(()=>{});
   const stop=observeSearchSettings(value=>{if(current&&live.current){receivedUpdate=true;apply(value);}});
-  return()=>{current=false;live.current=false;cancel.current=true;inkAnswer.current?.(false);inkAnswer.current=null;stop();};
+  return()=>{current=false;live.current=false;cancel.current=true;stop();};
  },[loadVisit]);
-
  async function change(patch:Partial<Settings>){
   if(!loaded||writeLock.current||refreshLock.current)return;
   writeLock.current=true;setSaving(true);setStatus('');
-  try{
-   // The merge waits inside the queue, so a rapid return to Search cannot
-   // overwrite this preference with an earlier complete settings snapshot.
-   const next=await persistSearchSettings(patch);apply(next);
-  }catch{if(live.current)setStatus('Search settings could not be saved. Please retry.');}
+  try{apply(await persistSearchSettings(patch));}
+  catch{if(live.current)setStatus('Search settings could not be saved. Please retry.');}
   finally{writeLock.current=false;if(live.current)setSaving(false);}
  }
-
  async function refreshIndex(){
   if(!loaded||writeLock.current||refreshLock.current)return;
   refreshLock.current=true;cancel.current=false;setRefreshing(true);setStatus('');setProgress('Checking file access…');
@@ -83,58 +72,36 @@ export function SearchSettingsPane({onManageSymbols}:{onManageSymbols?:()=>void}
    }
    if(!live.current||cancel.current)return;
    const preferences=await readSearchSettings();apply(preferences);
-   const before=await loadIndex();
-   const open=await currentFile();
-   let chosenInk:boolean|undefined;
-   const next=await updateIndex(before,preferences,{
-    fresh:true,openFile:open,
-    isCancelled:()=>!live.current||cancel.current,
+   const before=await loadIndex(),open=await currentFile();
+   if(!live.current||cancel.current)return;
+   // The one explicit switch supplies consent. An undecided legacy value is
+   // off; never start OCR or present a second annotation preference here.
+   const next=await updateIndex(before,{...preferences,pdfInk:preferences.pdfInk===true},{
+    fresh:true,openFile:open,isCancelled:()=>!live.current||cancel.current,
     onProgress:(what,done,total)=>{if(live.current)setProgress(total?`${what} ${done} / ${total}`:what);},
     onReady:value=>{if(live.current)setIndex(value);},
-    decideInk:(pages,per)=>new Promise<boolean>(resolve=>{
-     if(!live.current||cancel.current){resolve(false);return;}
-     inkAnswer.current=answer=>{chosenInk=answer;resolve(answer);};setInkAsk({pages,per});
-    }),
    });
-   if(!cancel.current&&chosenInk!==undefined){
-    const latest=await persistSearchSettings({pdfInk:chosenInk});apply(latest);
-   }else if(!cancel.current&&preferences.pdfInk===null&&inkCounts(next).total){
-    const latest=await persistSearchSettings({pdfInk:true});apply(latest);
-   }
    if(live.current){setIndex(next);setStatus(cancel.current?'Refresh cancelled. Completed results were retained.':'Search index refreshed.');}
    if(!cancel.current)for(const listener of indexListeners)listener();
   }catch(e:any){if(live.current)setStatus(e?.message==='File access is required. Allow access and retry.'?e.message:'Search index could not be refreshed. Completed results were retained; retry when ready.');}
-  finally{refreshLock.current=false;inkAnswer.current=null;if(live.current){setRefreshing(false);setProgress('');setInkAsk(null);}}
+  finally{refreshLock.current=false;if(live.current){setRefreshing(false);setProgress('');}}
  }
-
  const blocked=!loaded||saving||refreshing;
  const info=index?indexStats(index):null,counts=index?inkCounts(index):null;
- const section=(label:string)=><Text style={{...text,marginTop:20,marginBottom:8}}>{label}</Text>;
- const row=(label:string,icon:ApprovedIcon,onPress:()=>void,disabled=blocked)=><View style={{position:'relative'}}><Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress} style={{flexDirection:'row',alignItems:'center',minHeight:52,gap:12,opacity:disabled?.4:1}}><Image source={approvedIcon(icon)} style={{width:25,height:25}}/><Text style={{...text,flex:1}}>{label}</Text><Image source={approvedIcon('B22')} style={{width:18,height:18}}/></Pressable><DottedRule/></View>;
- const option=(label:string,description:string,on:boolean,onPress:()=>void)=><View style={{position:'relative',paddingVertical:10}}><Pressable accessibilityRole="checkbox" accessibilityLabel={label} accessibilityState={{checked:on,disabled:blocked}} disabled={blocked} onPress={onPress} style={{flexDirection:'row',alignItems:'center',gap:12,minHeight:44,opacity:blocked?.4:1}}><View style={{flex:1}}><Text style={text}>{label}</Text><Text style={small}>{description}</Text></View><Image source={approvedIcon(on?'B61':'B60')} style={{width:25,height:25}}/></Pressable><DottedRule/></View>;
- const answer=(value:boolean)=>{const resolve=inkAnswer.current;inkAnswer.current=null;setInkAsk(null);resolve?.(value);};
- const stopRefresh=()=>{cancel.current=true;answer(false);};
  return <View testID="search-settings-pane">
-  {!loaded&&!status&&<Text style={small}>Reading search settings…</Text>}
-  {!!status&&<Text accessibilityRole="alert" style={{...small,color:'#000',marginBottom:10}}>{status}</Text>}
-  {!loaded&&!!status&&row('Retry search settings','B06',()=>setLoadVisit(v=>v+1),false)}
-  {option('Recognize handwriting on PDFs and books',counts?`${plural(counts.total,'page')} with handwriting; ${counts.left} remaining.`:'Read handwritten annotations with native recognition.',settings.pdfInk!==false,()=>void change({pdfInk:settings.pdfInk===false}))}
-  {option('Include newly added pages','Include added pages when a selected date range has no recorded writing date.',settings.added,()=>void change({added:!settings.added}))}
-  {section('Numeric dates')}
-  {[{monthFirst:true,label:'Month first (11/21)'},{monthFirst:false,label:'Day first (21/11)'}].map(value=><View key={value.label} style={{position:'relative'}}><Pressable accessibilityRole="radio" accessibilityLabel={value.label} accessibilityState={{checked:settings.monthFirst===value.monthFirst,disabled:blocked}} disabled={blocked} onPress={()=>void change({monthFirst:value.monthFirst})} style={{flexDirection:'row',alignItems:'center',minHeight:50,gap:12,opacity:blocked?.4:1}}><Image source={approvedIcon(settings.monthFirst===value.monthFirst?'B59':'B58')} style={{width:25,height:25}}/><Text style={text}>{value.label}</Text></Pressable><DottedRule/></View>)}
-  {onManageSymbols&&<>{section('Symbols')}{row('Symbol management','A01',onManageSymbols,refreshing)}</>}
-  {section('Advanced')}
-  {row(maintenance?'Hide index maintenance':'Index maintenance',maintenance?'B28':'B27',()=>setMaintenance(value=>!value),false)}
-  {maintenance&&<>
-   {row('Refresh search index','B06',()=>void refreshIndex())}
-   {row('Clear recent searches','B47',()=>void change({recent:[]}))}
-   {info&&<Text style={{...small,marginTop:10}}>{plural(info.notebooks,'notebook')} · {plural(info.pages,'page')} · {plural(info.files,'file or folder')}</Text>}
-  </>}
-  {refreshing&&<View style={{paddingVertical:12}}><Text style={small}>{progress||'Refreshing search index…'}</Text><Pressable accessibilityRole="button" accessibilityLabel="Cancel search index refresh" onPress={stopRefresh} style={{minHeight:44,justifyContent:'center'}}><Text style={text}>Cancel refresh</Text></Pressable></View>}
-  {inkAsk&&<View style={{borderWidth:1,borderColor:'#999',padding:12,gap:8}}><Text style={text}>Read handwritten PDF annotations?</Text><Text style={small}>{plural(inkAsk.pages,'page')} · about {Math.max(1,Math.round(inkAsk.pages*inkAsk.per/60000))} minutes. Other indexed results are retained.</Text><View style={{flexDirection:'row',gap:18}}>{[true,false].map(value=><Pressable key={String(value)} accessibilityRole="button" accessibilityLabel={value?'Read annotations':'Not now'} onPress={()=>answer(value)} style={{minHeight:44,justifyContent:'center'}}><Text style={text}>{value?'Read annotations':'Not now'}</Text></Pressable>)}</View></View>}
-  {section('About')}
-  {row(help?'Hide search help':'Search help',help?'B28':'B27',()=>setHelp(value=>!value),false)}
-  {help&&<Text style={{...small,paddingVertical:12}}>Search file names, recognized notebook handwriting, typed text, keywords, headings, stars, symbols and dates. Standard notebooks do not store recognized handwriting or writing timestamps. PDFs and books support annotation search, not their printed text. Dates mentioned in content are distinct from recorded page dates. Search indexes stay on the device.</Text>}
-  <Text style={{...small,marginTop:18}}>SmartyNote {BUILD_LABEL} · Based on SuperSearch by weedwhitesandwine · MIT license</Text>
+  {!loaded&&!status&&<Text style={NATIVE_SMALL}>Reading search settings…</Text>}
+  {!!status&&<Text accessibilityRole="alert" style={{...NATIVE_SMALL,color:'#000',marginBottom:12}}>{status}</Text>}
+  {!loaded&&!!status&&<NativeButton label="Retry search settings" icon="B06" onPress={()=>setLoadVisit(v=>v+1)}/>}
+  <NativeToggle label="Recognize handwritten annotations in PDFs and books" value={settings.pdfInk===true} onChange={value=>void change({pdfInk:value})} disabled={blocked}
+   description={counts?`${plural(counts.total,'page')} with handwriting; ${counts.left} remaining.`:undefined}
+   help="Make handwritten PDF and book annotations searchable. Printed document text is not recognized. Initial recognition can take time; progress and Cancel stay here. Turning this off stops further recognition; unchanged indexed annotations remain searchable. This is one preference, not a separate annotation-consent option."/>
+  <NativeToggle label="Include newly added pages" value={settings.added} onChange={value=>void change({added:value})} disabled={blocked}
+   help="Use newly added-page evidence for a selected date range when no recorded writing date is available. This does not control whether a file is added to the index and is independent of PDF annotation recognition."/>
+  <View style={{flexDirection:'row',flexWrap:'wrap',gap:14,marginTop:24}}>
+   <NativeButton label="Refresh search index" icon="B06" onPress={()=>void refreshIndex()} disabled={blocked}/>
+   <NativeButton label="Clear recent searches" icon="B47" onPress={()=>void change({recent:[]})} disabled={blocked}/>
+  </View>
+  {refreshing&&<View style={{paddingVertical:20}}><Text accessibilityRole="progressbar" accessibilityLabel={progress||'Refreshing search index'} style={NATIVE_TEXT}>{progress||'Refreshing search index…'}</Text><View style={{alignSelf:'flex-start',marginTop:12}}><NativeButton label="Cancel search index refresh" onPress={()=>{cancel.current=true;}}/></View></View>}
+  {info&&<Text style={{...NATIVE_SMALL,marginTop:18}}>{plural(info.notebooks,'notebook')} · {plural(info.pages,'page')} · {plural(info.files,'file or folder')}</Text>}
  </View>;
 }

@@ -47,11 +47,6 @@ export const stampDay = (s: string | undefined): DayKey | null => {
 };
 
 // ------------------------------------------------------------------ reading dates in text
-/** Read 11/21 as 21 November (day first, the default) or as 21 November with the month first. */
-let monthFirst = true;
-export function setMonthFirst(on: boolean): void {
-  monthFirst = on;
-}
 
 function key(y: number, m: number, d: number): DayKey | null {
   if (m < 1 || m > 12 || d < 1 || d > 31 || y < 1990 || y > 2100) return null;
@@ -81,8 +76,8 @@ const year2 = (s: string) => (s.length === 2 ? 2000 + Number(s) : Number(s));
 const MON = `(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?(?![a-z])`;
 const ORD = `(?:st|nd|rd|th)?`;
 const monthOf = (s: string) => ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'].indexOf(s.slice(0, 3).toLowerCase()) + 1;
-/** Two numbers in the order the reader set: [month, day]. */
-const md = (a: string, b: string): [number, number] => (monthFirst ? [Number(a), Number(b)] : [Number(b), Number(a)]);
+/** Numeric dates always use en-US: [month, day]. */
+const md = (a: string, b: string): [number, number] => [Number(a), Number(b)];
 
 type Read = (m: RegExpExecArray) => [number | null, number, number];
 const PATTERNS: {re: RegExp; read: Read}[] = [

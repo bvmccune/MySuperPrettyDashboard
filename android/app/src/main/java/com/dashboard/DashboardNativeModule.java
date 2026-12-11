@@ -70,7 +70,10 @@ public class DashboardNativeModule extends ReactContextBaseJavaModule {
     @ReactMethod
     public void saveSymbolLibrary(String value, Promise promise) {
         try {
-            if (value == null || value.length() > 524288) { promise.reject("SYMBOL_STORAGE", "Invalid library size"); return; }
+            if (value == null) { promise.reject("SYMBOL_STORAGE", "Invalid symbol library"); return; }
+            // Retain the user's complete teaching samples. Storage failures are
+            // reported and read back by the caller; no arbitrary byte/stroke cap.
+            new org.json.JSONObject(value);
             boolean ok = getReactApplicationContext().getSharedPreferences("symbol_library_v1", Context.MODE_PRIVATE).edit().putString("state", value).commit();
             if (ok) promise.resolve(true); else promise.reject("SYMBOL_STORAGE", "Cannot save symbol library");
         } catch (Exception e) { promise.reject("SYMBOL_STORAGE", "Cannot save symbol library"); }
@@ -709,6 +712,10 @@ public class DashboardNativeModule extends ReactContextBaseJavaModule {
         try {
             File dir = new File(dirPath);
             File[] children = dir.listFiles();
+            if (children == null) {
+                promise.reject("LISTDIR_FAILED", "Directory could not be read");
+                return;
+            }
             WritableArray out = Arguments.createArray();
             if (children != null) {
                 for (File c : children) {

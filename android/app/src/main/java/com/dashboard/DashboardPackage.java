@@ -16,6 +16,6 @@ public class DashboardPackage implements ReactPackage {
 
     @Override
     public List<ViewManager> createViewManagers(ReactApplicationContext context) {
-        return Collections.emptyList();
+        return Collections.singletonList(new SmartyNoteInkViewManager());
     }
 }

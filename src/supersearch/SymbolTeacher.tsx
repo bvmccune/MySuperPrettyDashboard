@@ -1,78 +1,71 @@
-import React,{useEffect,useRef,useState} from 'react';
-import {View,Text,Pressable,ScrollView,GestureResponderEvent} from 'react-native';
+import React,{useEffect,useMemo,useRef,useState} from 'react';
+import {View,Text,Keyboard,LayoutChangeEvent} from 'react-native';
 import {PrettyWindow} from '../PrettyWindow';
+import {PrettyInkPad} from '../PrettyInkPad';
+import {NativeButton,NATIVE_SMALL} from '../PrettyNativeControls';
 
 export type Point={x:number,y:number};
 export type InkStroke={points:Point[]};
-export type SymbolDefinition={id:string,keyword:string,icon:number[][][],name?:string,registerKeyword?:boolean,searchable?:boolean;live?:boolean;convert?:boolean};
-const SIZE=260;
-
-function InkLines({paths,size,inverted=false}:{paths:Point[][],size:number,inverted?:boolean}){
- return <View pointerEvents="none" style={{position:'absolute',top:0,left:0,width:size,height:size}}>{paths.flatMap((p,i)=>p.slice(1).map((b,j)=>{const a=p[j],dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);return <View key={i+':'+j} style={{position:'absolute',width:Math.max(1,len),height:2,left:(a.x+b.x-len)/2,top:(a.y+b.y)/2-1,backgroundColor:inverted?'#fff':'#000',transform:[{rotate:(Math.atan2(dy,dx)*180/Math.PI)+'deg'}]}}/>;}))}</View>;
+export type SymbolDefinition={id:string;keyword:string;icon:number[][][];example?:number[][][];digitalIcon?:number[][][]|null;digitalKind?:string|null;name?:string;registerKeyword?:boolean;searchable?:boolean;live?:boolean;convert?:boolean};
+function bounds(paths:number[][][]){
+ let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
+ for(const stroke of paths)for(const p of stroke){left=Math.min(left,p[0]);top=Math.min(top,p[1]);right=Math.max(right,p[0]);bottom=Math.max(bottom,p[1]);}
+ return {left,top,right,bottom};
+}
+/** The native canvas also renders previews without thousands of React segment
+ * views. Pointer events are disabled so the containing result row owns taps. */
+export function SymbolIcon({symbol,selected=false,size=48,paths}:{symbol:SymbolDefinition;selected?:boolean;size?:number;paths?:number[][][]|null}){
+ const ink=paths===undefined?symbol.icon:paths;
+ const strokes=useMemo<InkStroke[]|null>(()=>{
+  if(!Array.isArray(ink)||!ink.length||!ink.every(s=>Array.isArray(s)&&s.length>0&&s.every(p=>Array.isArray(p)&&p.length===2&&p.every(n=>typeof n==='number'&&Number.isFinite(n)))))return null;
+  const area=bounds(ink),w=area.right-area.left,h=area.bottom-area.top,inset=size*5/48,inner=size-2*inset,scale=inner/Math.max(w,h,.01);
+  return ink.map(s=>({points:s.map(p=>({x:inset+(inner-w*scale)/2+(p[0]-area.left)*scale,y:inset+(inner-h*scale)/2+(p[1]-area.top)*scale}))}));
+ },[ink,size]);
+ if(!strokes)return <View style={{width:size,height:size,alignItems:'center',justifyContent:'center'}}><Text style={{color:selected?'#fff':'#555',fontSize:14,textAlign:'center'}}>No output selected</Text></View>;
+ return <View pointerEvents="none" style={{width:size,height:size}}><PrettyInkPad accessible={false} importantForAccessibility="no-hide-descendants" pointerEvents="none" enabled={false} initialStrokes={strokes} inkColor={selected?'#ffffff':'#000000'} style={{width:size,height:size}}/></View>;
 }
 
-export function SymbolIcon({symbol,selected=false,size=48}:{symbol:SymbolDefinition,selected?:boolean;size?:number}){
- const valid=Array.isArray(symbol?.icon)&&symbol.icon.length>0&&symbol.icon.every(s=>Array.isArray(s)&&s.length>=2&&s.length<=256&&s.every(p=>Array.isArray(p)&&p.length===2&&p.every(n=>typeof n==='number'&&Number.isFinite(n))));
- if(!valid)return <View style={{width:size,height:size,alignItems:'center',justifyContent:'center'}}><Text style={{color:selected?'#fff':'#000',fontSize:12}}>No preview</Text></View>;
- const all=symbol.icon.flat();const l=Math.min(...all.map(p=>p[0])),t=Math.min(...all.map(p=>p[1])),w=Math.max(...all.map(p=>p[0]))-l,h=Math.max(...all.map(p=>p[1]))-t;const inset=size*5/48,inner=size-2*inset,scale=inner/Math.max(w,h,.01);
- return <View style={{width:size,height:size}}><InkLines size={size} inverted={selected} paths={symbol.icon.map(s=>s.map(p=>({x:inset+(inner-w*scale)/2+(p[0]-l)*scale,y:inset+(inner-h*scale)/2+(p[1]-t)*scale})))}/></View>;
-}
-
-/** Drawing owns the responder until the pen lifts; the surrounding window can scroll between strokes. */
-export function SymbolTeacher({close,save,title='Add symbol'}:{close:()=>void,save:(strokes:InkStroke[])=>Promise<void>,title?:string}){
- const ink=useRef<InkStroke[]>([]),current=useRef<Point[]|null>(null),lock=useRef(false),alive=useRef(true);
- const [paths,setPaths]=useState<Point[][]>([]),[busy,setBusy]=useState(false),[drawing,setDrawing]=useState(false),[error,setError]=useState('');
- useEffect(()=>{alive.current=true;return()=>{alive.current=false;current.current=null;};},[]);
- const redraw=()=>setPaths([...ink.current.map(s=>s.points.slice()),...(current.current?[current.current.slice()]:[])]);
- const point=(e:GestureResponderEvent)=>({x:Math.max(0,Math.min(SIZE,e.nativeEvent.locationX)),y:Math.max(0,Math.min(SIZE,e.nativeEvent.locationY))});
- const begin=(e:GestureResponderEvent)=>{
-  if(lock.current||current.current||ink.current.length>=5)return;
-  current.current=[point(e)];setDrawing(true);setError('');redraw();
+/** A real native drawing view owns pen input. No scroll parent or JS responder
+ * canvas can intercept the pad. A dot is a complete drawing; there is no cap. */
+export function SymbolTeacher({close,save,title='Teach a new symbol',initial}:{close:()=>void;save:(strokes:InkStroke[])=>Promise<void>;title?:string;initial?:number[][][]}){
+ const ink=useRef<InkStroke[]>([]),lock=useRef(false),alive=useRef(true),initialized=useRef(false),penDown=useRef(false);
+ const [busy,setBusy]=useState(false),[drawing,setDrawing]=useState(false),[hasInk,setHasInk]=useState(false),[error,setError]=useState(''),[clearToken,setClearToken]=useState(0),[initialStrokes,setInitialStrokes]=useState<InkStroke[]>([]);
+ useEffect(()=>{alive.current=true;Keyboard.dismiss();return()=>{alive.current=false;};},[]);
+ const initialize=(e:LayoutChangeEvent)=>{
+  if(initialized.current)return;
+  const {width,height}=e.nativeEvent.layout;
+  if(width<=0||height<=0)return;initialized.current=true;
+  if(!initial?.length)return;
+  if(!initial.some(stroke=>stroke.length))return;
+  const area=bounds(initial),minX=area.left,maxX=area.right,minY=area.top,maxY=area.bottom;
+  const scale=Math.min(width-48,height-48)/Math.max(maxX-minX,maxY-minY,.01);
+  const strokes=initial.map(s=>({points:s.map(p=>({x:width/2+(p[0]-(minX+maxX)/2)*scale,y:height/2+(p[1]-(minY+maxY)/2)*scale}))}));
+  ink.current=strokes;setInitialStrokes(strokes);setHasInk(true);
  };
- const move=(e:GestureResponderEvent)=>{
-  const p=current.current;if(!p||lock.current)return;
-  const q=point(e),a=p[p.length-1];
-  if(p.length<256&&Math.hypot(q.x-a.x,q.y-a.y)>=2){p.push(q);redraw();}
- };
- const end=()=>{
-  const p=current.current;current.current=null;
-  if(p&&p.length>=2)ink.current.push({points:p});
-  setDrawing(false);redraw();
- };
- const terminate=()=>{current.current=null;setDrawing(false);redraw();};
- const clear=()=>{if(lock.current||current.current)return;ink.current=[];setError('');redraw();};
- const cancel=()=>{if(!lock.current&&!current.current)close();};
+ const cancel=()=>{if(!lock.current&&!penDown.current)close();};
+ const clear=()=>{if(lock.current||penDown.current)return;ink.current=[];setHasInk(false);setError('');setClearToken(v=>v+1);};
  async function submit(){
-  if(lock.current||ink.current.length<2||current.current)return;
+  if(lock.current||penDown.current||!ink.current.some(s=>s.points.length))return;
   lock.current=true;setBusy(true);setError('');
-  try{
-   await save(ink.current.map(s=>({points:s.points.map(p=>({...p}))})));
-   if(alive.current)close();
-  }catch{if(alive.current)setError('Unable to teach this symbol. Try a distinct shape with 2–5 strokes.');}
+  try{await save(ink.current.map(s=>({points:s.points.map(p=>({...p}))})));if(alive.current)close();}
+  catch(e:any){if(alive.current)setError(e?.message||'Unable to save this symbol. Your drawing is retained; retry when ready.');}
   finally{lock.current=false;if(alive.current)setBusy(false);}
  }
  return <PrettyWindow title={title} onClose={cancel} closeLabel="Cancel" closeDisabled={busy||drawing}
-  rightAction={{label:'Save',accessibilityLabel:'Save drawing',onPress:()=>void submit(),disabled:busy||drawing||ink.current.length<2}}
-  testID="symbol-teacher-window">
-  <ScrollView scrollEnabled={!drawing} keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:24}}>
-   <Text style={{color:'#000',fontSize:21}}>Draw one symbol using 2–5 strokes.</Text>
-   <View testID="symbol-drawing-pad" collapsable={false}
-    style={{width:SIZE,height:SIZE,borderWidth:1,marginVertical:20,alignSelf:'center'}}
-    onStartShouldSetResponderCapture={()=>!lock.current&&ink.current.length<5}
-    onStartShouldSetResponder={()=>!lock.current&&ink.current.length<5}
-    onMoveShouldSetResponder={()=>!lock.current&&ink.current.length<5}
-    onResponderGrant={begin} onResponderMove={move} onResponderRelease={end}
-    onResponderTerminationRequest={()=>false} onResponderTerminate={terminate}>
-    <InkLines size={SIZE} paths={paths}/>
+  rightAction={{label:'Save',accessibilityLabel:'Save drawing',onPress:()=>void submit(),disabled:busy||drawing||!hasInk}}
+  widthFraction={.84} heightFraction={.82} testID="symbol-teacher-window">
+  <View style={{flex:1,padding:24,minHeight:0}}>
+   <View style={{alignSelf:'flex-end',marginBottom:14}}><NativeButton label="Clear drawing" disabled={busy||drawing} onPress={clear}/></View>
+   <View testID="symbol-drawing-pad" onLayout={initialize} style={{flex:1,minHeight:120,borderWidth:1,borderColor:'#000'}}>
+    <PrettyInkPad style={{flex:1,backgroundColor:'#fff'}} enabled={!busy} initialStrokes={initialStrokes} clearToken={clearToken}
+     onStrokesChange={({nativeEvent})=>{
+      if(lock.current)return;
+      ink.current=nativeEvent.strokes.filter(s=>s.points.length>0).map(s=>({points:s.points.map(p=>({...p}))}));
+      penDown.current=nativeEvent.isDrawing;setDrawing(nativeEvent.isDrawing);setHasInk(ink.current.length>0);setError('');
+     }}/>
    </View>
-   <Text style={{fontSize:18,color:'#000',textAlign:'center'}}>{ink.current.length} / 5 strokes</Text>
-   {!!error&&<Text accessibilityRole="alert" style={{color:'#000',marginTop:12}}>{error}</Text>}
-   <View style={{flexDirection:'row',justifyContent:'center',marginTop:24}}>
-    <Pressable accessibilityRole="button" accessibilityLabel="Clear drawing" disabled={busy||drawing} onPress={clear}
-     style={{borderWidth:1,minHeight:48,padding:12,justifyContent:'center',opacity:busy||drawing ? .4:1}}>
-     <Text style={{fontSize:18,color:'#000'}}>Clear drawing</Text>
-    </Pressable>
-   </View>
-  </ScrollView>
+   <Text style={{...NATIVE_SMALL,textAlign:'center',marginTop:14}}>Draw your symbol</Text>
+   {!!error&&<Text accessibilityRole="alert" style={{...NATIVE_SMALL,color:'#000',marginTop:12}}>{error}</Text>}
+  </View>
  </PrettyWindow>;
 }

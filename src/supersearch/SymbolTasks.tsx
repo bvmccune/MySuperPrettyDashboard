@@ -1,39 +1,32 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {View,Text,Pressable,Image,Alert} from 'react-native';
-import {approvedIcon} from '../approvedIcons';
+import {View,Text} from 'react-native';
+import {NativeToggle,NATIVE_SMALL} from '../PrettyNativeControls';
 import {SymbolDefinition} from './SymbolTeacher';
 const runtime=require('../symbols/runtime');
 
-/** Global task automation belongs in the Symbols pane of Plugin Settings. */
 export function SymbolTasks({symbols,recognitionEnabled,disabled=false}:{symbols:SymbolDefinition[];recognitionEnabled:boolean;disabled?:boolean}){
- const [automatic,setAutomatic]=useState<boolean>(runtime.snapshot().autoTasks);
- const [busy,setBusy]=useState(false),[assigned,setAssigned]=useState(0),[status,setStatus]=useState('');
+ const [snapshot,setSnapshot]=useState(()=>runtime.snapshot()),[busy,setBusy]=useState(false),[assigned,setAssigned]=useState(0),[status,setStatus]=useState('');
  const lock=useRef(false),alive=useRef(true);
- const snapshot=runtime.snapshot();
- useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
+ useEffect(()=>{alive.current=true;const stop=typeof runtime.subscribe==='function'?runtime.subscribe((value:any)=>{if(alive.current)setSnapshot(value);}):undefined;return()=>{alive.current=false;stop?.();};},[]);
  useEffect(()=>{
   let active=true;
-  void runtime.routes().then((r:Record<string,string>)=>{if(active)setAssigned(symbols.filter(s=>!!r[s.id]).length);})
-   .catch(()=>{if(active)setStatus('Task assignments could not be read.');});
+  void runtime.routes().then((routes:Record<string,any>)=>{if(active){setAssigned(symbols.filter(s=>{const route=routes[s.id];return typeof route==='string'?!!route:route?.kind==='inbox'||route?.kind==='list';}).length);setStatus('');}})
+   .catch(()=>{if(active)setStatus('Task assignments could not be read. Existing assignments are retained.');});
   return()=>{active=false;};
  },[symbols]);
- async function change(v:boolean){
+ async function change(value:boolean){
   if(lock.current||disabled||!alive.current)return;
   lock.current=true;setBusy(true);
-  try{await runtime.setAutoTasks(v);if(alive.current){setAutomatic(runtime.snapshot().autoTasks);setStatus('');}}
-  catch{if(alive.current){setAutomatic(runtime.snapshot().autoTasks);setStatus('Unable to save task automation setting.');}}
+  try{await runtime.setAutoTasks(value);if(alive.current){setSnapshot(runtime.snapshot());setStatus('');}}
+  catch{if(alive.current){setSnapshot(runtime.snapshot());setStatus('Unable to save task automation setting.');}}
   finally{lock.current=false;if(alive.current)setBusy(false);}
  }
- return <View style={{paddingVertical:16}}>
-  <Pressable disabled={busy||disabled} accessibilityRole="checkbox" accessibilityLabel="Automatic task creation" accessibilityState={{checked:automatic,disabled:busy||disabled}}
-   onPress={()=>automatic?void change(false):Alert.alert('Enable automatic task creation?','Highlighted handwriting followed by an assigned symbol creates a task in your connected Supernote account. Enable symbol recognition and choose a task list in each symbol’s settings.',[{text:'Cancel'},{text:'Enable',onPress:()=>void change(true)}])}
-   style={{flexDirection:'row',alignItems:'center',gap:12,paddingVertical:12,opacity:busy||disabled ? .4:1}}>
-   <Image source={approvedIcon(automatic?'B61':'B60')} resizeMode="contain" style={{width:26,height:26}}/>
-   <Text style={{fontSize:20,color:'#000',flex:1}}>Automatic task creation</Text>
-  </Pressable>
-  <Text style={{fontSize:17,color:'#555',lineHeight:24}}>Highlight each line of the task, switch to your writing pen, then draw the assigned symbol. No lasso or enclosure is needed. Tasks are due today and linked to the notebook page. {assigned} assigned symbols.</Text>
-  {automatic&&(!recognitionEnabled||!assigned)&&<Text style={{fontWeight:'600',fontSize:17,color:'#000',marginTop:8}}>{!recognitionEnabled?'Automatic recognition is off. Enable it above.':'No symbols have a task list. Open Manage symbols to assign one.'}</Text>}
-  {!!status&&<Text accessibilityRole="alert" style={{color:'#000',marginTop:8}}>{status}</Text>}
-  {automatic&&<Text style={{fontSize:17,color:'#000',marginTop:8}}>Last task attempt: {snapshot.taskStatus||'No attempt recorded in this session'}</Text>}
+ return <View>
+  <NativeToggle label="Automatic task creation" value={snapshot.autoTasks===true} onChange={value=>void change(value)} disabled={busy||disabled}
+   help="Highlight each line of the associated task text, switch to your writing pen, then draw the assigned symbol last. No lasso or enclosure is required. The task is due today and linked to its exact notebook page. Each symbol can use No task creation, Inbox or an existing native list; recognition and this master switch must be enabled."/>
+  <Text style={{...NATIVE_SMALL,marginTop:12}}>{assigned} assigned {assigned===1?'symbol':'symbols'}</Text>
+  {snapshot.autoTasks&&(!recognitionEnabled||!assigned)&&<Text style={{...NATIVE_SMALL,color:'#000',marginTop:8}}>{!recognitionEnabled?'Automatic recognition is off. Enable it above.':'Choose a task destination in an individual symbol’s options.'}</Text>}
+  {!!status&&<Text accessibilityRole="alert" style={{...NATIVE_SMALL,color:'#000',marginTop:8}}>{status}</Text>}
+  {snapshot.autoTasks&&<Text accessibilityLiveRegion="polite" style={{...NATIVE_SMALL,marginTop:8}}>Last task attempt: {snapshot.taskStatus||'No attempt recorded in this session'}</Text>}
  </View>;
 }

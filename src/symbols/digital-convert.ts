@@ -1,43 +1,41 @@
-import {NativeModules} from 'react-native';
-import {PluginCommAPI,PluginFileAPI,PluginNoteAPI,PluginManager} from 'sn-plugin-lib';
+import {NativeModules,TurboModuleRegistry} from 'react-native';
+import {PluginCommAPI,PluginFileAPI,PluginNoteAPI,PluginManager,ElementPointDataType} from 'sn-plugin-lib';
 import {noteStableFileId,pageIdAt,readSymbolPageRevs} from '../notepage';
 const {safe,unwrap}=require('./keyword-prototype');
 const {detect}=require('./historical-index');
 const {planDigitalSymbol}=require('./digital-symbol-plan');
 const {samePath,matchingPaths,exactUnchanged,strokeSignature}=require('./conversion-guard');
 const {DashboardNative}=NativeModules;
+const {elementValues}=require('./element-values');
+const nativePointData=()=>TurboModuleRegistry?.get?.('NativePluginAPI')??NativeModules.NativePluginAPI;
 type Point={x:number;y:number};
-type Definition={id:string;icon:number[][][];convert?:boolean;live?:boolean};
+type Definition={id:string;icon:number[][][];example?:number[][][];digitalKind?:string|null;digitalIcon?:number[][][]|null;convert?:boolean;live?:boolean};
 type Hint={id:string;strokes:{num:number;points:Point[]}[]};
 type Stroke={element:any;elementIndex:number;layer:number;points:Point[];raw:Point[];penType:number;color:number;thickness:number;pressure:any[];flags:any[];angles:any[];contours:any[];recogn:any[];erase:any[];markerDirection:any[];userData:string};
 type Location={path:string;page:number};
 type Outcome={status:'converted'|'skipped'|'recovery';count:number;backup?:string};
 let locked=false;
-const WIDTH=1920,HEIGHT=2560;
+type Geometry={width:number;height:number};
 const px=(p:Point):Point=>({x:p.x,y:p.y});
 async function context():Promise<Location>{return {path:unwrap(await PluginCommAPI.getCurrentFilePath()),page:unwrap(await PluginCommAPI.getCurrentPageNum())};}
 const same=(a:Location,b:Location)=>a.path===b.path&&a.page===b.page;
 async function release(elements:any[]){for(const e of elements){try{if(typeof e.recycle==='function')await e.recycle();else if(e.uuid)await PluginCommAPI.recycleElement(e.uuid);}catch{}}}
-async function values(a:any,required=false,cancel:()=>boolean=()=>false):Promise<any[]>{
- if(cancel())throw Error('Conversion cancelled');
- if(!a){if(required)throw Error('Missing stroke data');return [];}
- const n=unwrap(await a.size());if(!Number.isInteger(n)||n<0||n>20000)throw Error('Unsupported stroke data');
- const out=[];for(let i=0;i<n;i+=500){if(cancel())throw Error('Conversion cancelled');const take=Math.min(500,n-i),v=unwrap(await a.getRange(i,take));if(!Array.isArray(v)||v.length!==take)throw Error('Incomplete stroke data');out.push(...v);}return out;
-}
 async function snapshot(loc:Location,cancel:()=>boolean=()=>false){
+ const size=unwrap(await PluginFileAPI.getPageSize(loc.path,loc.page));if(!Number.isFinite(size?.width)||!Number.isFinite(size?.height)||size.width<=0||size.height<=0)throw Error('Unsupported geometry');
  const elements=unwrap(await PluginFileAPI.getElements(loc.page,loc.path));if(!Array.isArray(elements))throw Error('Unreadable page');
  try{
   // Initial supported scope is ink-only main-layer pages. Never risk replacing a native link, title, image or custom layer.
-  if(elements.length>3000||elements.some(e=>e.type!==0||e.layerNum!==0||!e.stroke||!Number.isInteger(e.numInPage)||e.numInPage<0))throw Error('Unsupported mixed-element page');
+  if(elements.some(e=>e.type!==0||e.layerNum!==0||!e.stroke||!Number.isInteger(e.numInPage)||e.numInPage<1))throw Error('Unsupported mixed-element page');
   if(new Set(elements.map(e=>e.numInPage)).size!==elements.length)throw Error('Unstable stroke identity');
   const strokes:Stroke[]=[];
   for(const e of elements){
    if(cancel())throw Error('Conversion cancelled');
-   const raw=await values(e.stroke.points,true,cancel) as Point[];
-   if(raw.length<1||raw.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y)||p.x<0||p.x>1920||p.y<0||p.y>2560))throw Error('Unsupported stroke coordinates');
-   strokes.push({element:e,elementIndex:e.numInPage,layer:0,points:raw.map(px),raw,penType:e.stroke.penType,color:e.stroke.penColor,thickness:e.thickness,pressure:await values(e.stroke.pressures,false,cancel),flags:await values(e.stroke.flagDraw,false,cancel),angles:await values(e.angles,false,cancel),contours:await values(e.contoursSrc,false,cancel),recogn:await values(e.stroke.recognPoints,false,cancel),erase:await values(e.stroke.eraseLineTrailNums,false,cancel),markerDirection:await values(e.stroke.markPenDirection,false,cancel),userData:e.userData??''});
+   const read=(accessor:any,type:number,required=false)=>elementValues(accessor,{required,cancel,native:nativePointData(),uuid:e.uuid,type});
+   const raw=await read(e.stroke.points,ElementPointDataType?.STROKE_SAMPLE_POINT??2,true) as Point[];
+   if(raw.length<1||raw.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y)||p.x<0||p.x>size.width||p.y<0||p.y>size.height))throw Error('Unsupported stroke coordinates');
+   strokes.push({element:e,elementIndex:e.numInPage,layer:0,points:raw.map(px),raw,penType:e.stroke.penType,color:e.stroke.penColor,thickness:e.thickness,pressure:await read(e.stroke.pressures,ElementPointDataType?.STROKE_PRESSURE_POINT??3),flags:await read(e.stroke.flagDraw,ElementPointDataType?.WRITE_FLAG??5),angles:await read(e.angles,ElementPointDataType?.ANGLE_POINT??0),contours:await read(e.contoursSrc,ElementPointDataType?.CONTOUR_POINT??1),recogn:await read(e.stroke.recognPoints,ElementPointDataType?.RECOGNITION_DATA_POINT??7),erase:await read(e.stroke.eraseLineTrailNums,ElementPointDataType?.ERASE_LINE_DATA??4),markerDirection:await read(e.stroke.markPenDirection,ElementPointDataType?.MARK_PEN_DIRECTION??6),userData:e.userData??''});
   }
-  return {elements,strokes};
+  return {elements,strokes,size};
  }catch(e){await release(elements);throw e;}
 }
 async function makeStroke(points:Point[],page:number,thickness:number,handles:any[]){
@@ -46,9 +44,9 @@ async function makeStroke(points:Point[],page:number,thickness:number,handles:an
  for(let i=0;i<points.length;i++){const p=points[i],q={x:Math.round(p.x),y:Math.round(p.y)};if(!await e.stroke.points.add(i,q)||!await e.stroke.pressures.add(i,2000)||!await e.stroke.flagDraw.add(i,true))throw Error('Stroke construction failed');}
  return e;
 }
-function candidates(strokes:Stroke[],library:Definition[],hint?:Hint){
- // Keep one-point ink in the verification snapshot, but never treat it as a symbol stroke.
- const eligible=strokes.filter(s=>s.penType!==11&&s.points.length>=2),hits=detect(eligible,library);
+function candidates(strokes:Stroke[],library:Definition[],size:Geometry,hint?:Hint){
+ // One-point ink is eligible only when a deliberately taught definition matches.
+ const eligible=strokes.filter(s=>s.penType!==11&&s.points.length>=1),hits=detect(eligible,library);
  const result:{sourceIndices:number[];paths:Point[][];thickness:number}[]=[];
  for(const hit of hits){
   if(hit.ambiguous)continue; // Search-only heuristic: never delete uncertain source ink.
@@ -56,13 +54,15 @@ function candidates(strokes:Stroke[],library:Definition[],hint?:Hint){
   const selected=hit.strokeIds.map((i:number)=>eligible[i]);if(selected.some((s:Stroke)=>!s||s.penType===11||s.color!==0||s.erase.length||s.userData))continue;
   if(hint&&(selected.length!==hint.strokes.length||!hint.strokes.every(h=>selected.some((s:Stroke)=>s.elementIndex===h.num&&samePath(s.points,h.points,1.5)))))continue;
   const remapped={...hit,strokeIds:selected.map((s:Stroke)=>strokes.indexOf(s))};
-  const plan=planDigitalSymbol({hit:remapped,definition,strokes,pageWidth:WIDTH,pageHeight:HEIGHT});
+  const plan=planDigitalSymbol({hit:remapped,definition,strokes,pageWidth:size.width,pageHeight:size.height});
   if(!plan||matchingPaths(selected.map((s:Stroke)=>s.points),plan.paths,2.5))continue;
-  const thickness=Math.round(selected.reduce((sum:number,s:Stroke)=>sum+s.thickness,0)/selected.length);
-  if(!Number.isFinite(thickness)||thickness<100||thickness>1200)continue;
+  // Preserve native thickness units. The SDK does not document a 100–1200
+  // conversion range, so an invented range must not reject valid native pens.
+  const thickness=selected[0].thickness;
+  if(!Number.isFinite(thickness)||thickness<=0)continue;
   // Never overlap another proposed replacement.
   if(result.some(p=>p.sourceIndices.some(i=>plan.sourceIndices.includes(i))))continue;
-  result.push({...plan,thickness});if(hint||result.length>=12)break;
+  result.push({...plan,thickness});if(hint)break;
  }
  return result;
 }
@@ -77,14 +77,13 @@ export async function convertSymbolPage(loc:Location,library:Definition[],cancel
   // An open editor may be saved concurrently; live mutations require an exact
   // pen-event hint and the caller's observed motion/cancellation guard.
   if((hint&&!active)||(!hint&&active))return {status:'skipped',count:0};
-  if(active){const display=unwrap(await PluginCommAPI.getPageDisplaySize());if(display?.width!==WIDTH||display?.height!==HEIGHT)return {status:'skipped',count:0};}
   if(active&&unwrap(await PluginNoteAPI.saveCurrentNote())!==true)throw Error('Save refused');
   if(cancel())return {status:'skipped',count:0};
-  const size=unwrap(await PluginFileAPI.getPageSize(loc.path,loc.page));if(size?.width!==WIDTH||size?.height!==HEIGHT)return {status:'skipped',count:0};
+  const size=unwrap(await PluginFileAPI.getPageSize(loc.path,loc.page));if(!Number.isFinite(size?.width)||!Number.isFinite(size?.height)||size.width<=0||size.height<=0)return {status:'skipped',count:0};
   const permission=await PluginManager.hasPermission('plugin.permission.FILE:WRITE');if(permission!==1&&permission!==2)return {status:'skipped',count:0};
   const stamp=await DashboardNative.symbolFileStamp(loc.path),fileId=await noteStableFileId(loc.path),pageId=await pageIdAt(loc.path,loc.page);
   if(!stamp||!fileId||!pageId)return {status:'skipped',count:0};
-  before=await snapshot(loc,cancel);const plans=candidates(before.strokes,library,hint);if(!plans.length||cancel())return {status:'skipped',count:0};
+  before=await snapshot(loc,cancel);const plans=candidates(before.strokes,library,before.size,hint);if(!plans.length||cancel())return {status:'skipped',count:0};
   // Closed-file writes use an isolated staging copy. The SDK is never allowed to mutate the original closed note directly.
   const removed=plans.flatMap(p=>p.sourceIndices),paths=plans.flatMap(p=>p.paths);
   if(!active){

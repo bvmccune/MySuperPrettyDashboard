@@ -19,7 +19,7 @@ jest.mock('react-native',()=>{
       },
       emit:(event:string,value:any)=>listeners.get(event)?.forEach(fn=>fn(value)),
     },
-    View:'View',Text:'Text',TouchableOpacity:'TouchableOpacity',ScrollView:'ScrollView',
+    requireNativeComponent:(name:string)=>name,View:'View',Text:'Text',Pressable:'Pressable',Switch:'Switch',TouchableOpacity:'TouchableOpacity',ScrollView:'ScrollView',
     Image:'Image',Modal:'Modal',TextInput:'TextInput',KeyboardAvoidingView:'KeyboardAvoidingView',
     StyleSheet:{create:(styles:any)=>styles},
     useColorScheme:()=> 'light',
@@ -72,6 +72,7 @@ import {DEFAULT_PRETTY,loadPrettyPrefs,savePrettyPrefs,PrettyPrefs} from './pret
 import {PrettyHome} from './PrettyHome';
 import {PrettySettings} from './PrettySettings';
 import {PrettyWindow} from './PrettyWindow';
+import {NativePrompt} from './PrettyNativeControls';
 import {launchApp,openNativeSettings,openNativeFavorites,openFile,openFolder,openVerifiedTaskPage} from './open';
 import * as taskLinkResolution from './prettyTaskLink';
 import {dueBucket} from './relay';
@@ -90,7 +91,7 @@ let pending:Array<(items:any[])=>void>;
 
 function doneButton(){
   return app!.root.findAllByType('TouchableOpacity' as any).find(node=>
-    node.props.accessibilityLabel==='Done · Return to dashboard')!;
+    node.props.accessibilityLabel==='Close Settings')!;
 }
 
 beforeEach(()=>{
@@ -516,8 +517,8 @@ it('does not redirect a task with an unresolved notebook link to native To-do',a
   (launchApp as jest.Mock).mockClear();
   await act(async()=>{await touch('Open linked note for Linked fixture').props.onPress();});
   expect(launchApp).not.toHaveBeenCalled();
-  expect(app!.root.findAllByType('Text' as any).some(n=>n.props.children==='Could not verify the linked notebook and page. The notebook was not opened.')).toBe(true);
-  const warning=app!.root.findByType(PrettyWindow);expect(warning.props.testID).toBe('linked-task-window');
+  expect(app!.root.findAllByType('Text' as any).some(n=>n.props.children==='Unable to open the linked page.')).toBe(true);
+  const warning=app!.root.findByType(NativePrompt);expect(warning.props.testID).toBe('linked-task-window');
   await act(async()=>warning.props.onClose());
   expect(app!.root.findAllByType(PrettyWindow)).toHaveLength(0);
   expect(touch('Edit task Linked fixture')).toBeTruthy();

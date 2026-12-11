@@ -90,12 +90,33 @@ export function chooseMetadataField(c:MetadataCriteria,field:SortField):Metadata
 export function chooseMetadataFilter(c:MetadataCriteria,filter:MetadataCriteria['filter']):MetadataCriteria{
  return {...c,filter,text:'',min:'',max:'',from:'',to:''};
 }
+/** A hidden, inapplicable filter must never silently exclude every result. */
+export function applicableMetadata(c:MetadataCriteria,fields:readonly {key:MetadataField}[]):MetadataCriteria{
+ const allowed=new Set<string>(fields.map(f=>f.key));
+ const sort=c.sort==='default'||c.sort==='activity'||allowed.has(c.sort)?c.sort:'default';
+ const filter=c.filter==='none'||allowed.has(c.filter)?c.filter:'none';
+ if(sort===c.sort&&filter===c.filter)return c;
+ return {...c,sort,...(sort===c.sort?{}:{descending:false}),filter,
+  ...(filter===c.filter?{}:{text:'',min:'',max:'',from:'',to:''})};
+}
+/** Includes source revisions, so a refresh of the same paths invalidates reads. */
+export function metadataRequestKey(rows:readonly MetadataRow[],needFile:boolean,needNote:boolean,index?:Index|null):string{
+ if(!needFile&&!needNote)return '[]';
+ const byPath=new Map<string,number>();
+ for(const row of rows)if(row.path.startsWith('/storage/')&&!row.path.split('/').includes('..')){
+  byPath.set(row.path,Math.max(byPath.get(row.path)??0,row.fileMtime??0,row.mtime??0));
+ }
+ return JSON.stringify([needFile,needNote,index?.v,index?.filesSig,[...byPath].sort(([a],[b])=>a.localeCompare(b)).map(([path,mtime])=>{
+  const file=index?.files.find(f=>f.path===path),note=index?.notes[path];
+  return [path,mtime,file?.mtime,file?.size,note?.mtime,needNote?note?.pages.map(p=>[p.p,p.created,p.first,p.last]):null];
+ })]);
+}
 export function useNativeResultMetadata<T extends MetadataRow>(rows:readonly T[],criteria:MetadataCriteria,index?:Index|null){
  const fields=[criteria.sort,metadataFilterActive(criteria)?criteria.filter:'none'];
  const needFile=fields.some(f=>f==='modified'||f==='created'||f==='size');
  const needNote=fields.some(f=>f==='pageCreated'||f==='pageCount'||f==='handwriting');
  const pathKey=(needFile||needNote)?JSON.stringify([...new Set(rows.map(r=>r.path).filter(p=>p.startsWith('/storage/')&&!p.split('/').includes('..')))].sort()):'[]';
- const requestKey=pathKey+':'+needFile+':'+needNote;
+ const requestKey=metadataRequestKey(rows,needFile,needNote,index);
  const [loaded,setLoaded]=useState<{key:string;data:MetadataSnapshot}>({key:'',data:empty});
  useEffect(()=>{
   const paths:string[]=JSON.parse(pathKey);
@@ -103,7 +124,8 @@ export function useNativeResultMetadata<T extends MetadataRow>(rows:readonly T[]
   let live=true;
   (async()=>{
    const files:Record<string,FileMeta>={},notes:Record<string,NoteMeta>={};
-   const dirs=needFile?[...new Set(paths.map(parent))]:[];
+   // Page metadata also needs fresh file mtimes to reject a stale index seed.
+   const dirs=[...new Set(paths.map(parent))];
    // Bounded concurrency; read each parent once, never create another on-disk index.
    for(let i=0;i<dirs.length&&live;i+=8){
     await Promise.all(dirs.slice(i,i+8).map(async dir=>{
@@ -113,7 +135,7 @@ export function useNativeResultMetadata<T extends MetadataRow>(rows:readonly T[]
    const wanted=needNote?paths.filter(isNote):[];
    for(let i=0;i<wanted.length&&live;i+=4){
     await Promise.all(wanted.slice(i,i+4).map(async path=>{
-     const existing=index?.notes[path];if(existing?.pages.length&&(!files[path]?.mtime||existing.mtime===files[path].mtime)){notes[path]=existing;return;}
+     const existing=index?.notes[path];if(existing?.pages.length&&files[path]?.mtime&&existing.mtime===files[path].mtime){notes[path]=existing;return;}
      try{const value=await NativeModules.SuperSearchNative.scanNoteMetadata(path);if(Array.isArray(value?.pages)&&value.pages.length)notes[path]={pages:value.pages,mtime:files[path]?.mtime};}catch{}
     }));
    }

@@ -5,7 +5,7 @@ jest.mock('sn-plugin-lib',()=>({PluginCommAPI:{getCurrentFilePath:jest.fn(async(
 jest.mock('../scanner',()=>({discoverSymbolNotes:jest.fn(async()=>({files:[],truncated:false})),flushCurrentNote:jest.fn(async()=>null)}));
 jest.mock('../notepage',()=>({readSymbolPageRevs:jest.fn(async()=>[{page:0,rev:'p:one'}])}));
 jest.mock('./page-reader',()=>({readPage:jest.fn()}));
-jest.mock('./runtime',()=>({list:jest.fn(async()=>[{...require('./symbol-library').defaults[0],registerKeyword:false,searchable:true}])}));
+jest.mock('./runtime',()=>({list:jest.fn(async()=>[{...require('../../tests/symbol-fixtures.cjs').boxed,registerKeyword:false,searchable:true}])}));
 import {NativeModules} from 'react-native';
 import {cachedSymbolHits,refreshConvertedSymbolPage,historicalSearch} from './historical-search';
 import {discoverSymbolNotes} from '../scanner';

@@ -11,7 +11,7 @@ const runtime=require('./runtime');
 const {DashboardNative}=NativeModules;
 const ROOTS=['/storage/emulated/0/Note','/storage/emulated/0/Document'];
 let running=false;
-const signatureOf=(library:any[])=>JSON.stringify(['recognizer-v3',library.map(s=>[s.id,s.keyword,s.example??null])]);
+const signatureOf=(library:any[])=>JSON.stringify(['recognizer-v4-taught-only',library.map(s=>[s.id,s.keyword,s.example??null,s.digitalKind??null,s.digitalIcon??null])]);
 export async function historicalSearch(cancel:()=>boolean,progress:(done:number,total:number)=>void,scope?:string):Promise<{hits:KeywordHit[],failed:number,complete:boolean}>{
  if(running)throw Error('Scan already running');
  running=true;
