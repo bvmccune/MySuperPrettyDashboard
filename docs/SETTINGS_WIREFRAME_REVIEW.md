@@ -1,81 +1,113 @@
-# Settings wireframe review after 01.15.274
+# Settings wireframe review - Revision 2
 
-This is a design review, not a new application release. Application source remains [fe74e71](https://github.com/bvmccune/MySuperPrettyDashboard/commit/fe74e71e6c7bf8287812256ce66d99e246c3b174), packaged as [01.15.274](https://github.com/bvmccune/MySuperPrettyDashboard/releases/tag/v01.15.274). [ACTIVE_REQUIREMENTS.md](ACTIVE_REQUIREMENTS.md) remains the authoritative current register. The review uses generic sample symbols, notebook names and task lists; private reference photographs are not included in the repository.
+Updated December 11, 2026 from the maintainer's latest corrections and native reference photographs. This is one revised design for review. It replaces the earlier two-layout proposal, Quick Access Search expansion, capped-stroke proposals, and inline linked-task Retry recommendation.
 
-## New required ownership
+Application source remains [fe74e71](https://github.com/bvmccune/MySuperPrettyDashboard/commit/fe74e71e6c7bf8287812256ce66d99e246c3b174), packaged as [01.15.274](https://github.com/bvmccune/MySuperPrettyDashboard/releases/tag/v01.15.274). New interface requirements below are not shipped or device-accepted by this documentation update. [ACTIVE_REQUIREMENTS.md](ACTIVE_REQUIREMENTS.md) is the current requirement/status register; [SCREEN_INVENTORY.md](SCREEN_INVENTORY.md) separates released surfaces from the required design.
 
-Individual symbol configuration belongs to **plugin Settings**. Global recognition and automatic-task switches remain in Settings > Symbols. Per-symbol recognition, native keyword registration, inclusion in symbol search, digital conversion and task destination stay independent. The current library-owned individual floating editor has not yet been moved.
+Only generic synthetic symbols, notebook names and task lists appear in the review. Private reference photographs, calendar addresses/tokens, account details and real handwriting remain outside the public repository.
 
-## Layout alternatives
+## Decided requirements
 
-### In-pane editing (recommended)
+| Area | Current direction |
+|---|---|
+| Quick Access | Keep Stars as the only Search shortcut. Do not add general Search, category, saved-query, heading, keyword or specific-symbol shortcuts. Preserve existing non-Search destinations and at most one Stars and one Calendar. |
+| Settings ownership | Keep Calendar / To-do / Search / Symbols / About in the rail. Individual symbol options belong to Settings. Remove the duplicate Symbols-management row from Search settings. |
+| Native presentation | Black full-page header, Close X and Settings at the left, current pane title over the right content area, outline category icons, dotted rail boundaries, narrow active marker at the rail's right edge and solid content dividers. |
+| Binary settings | Use native-style ON/OFF toggles for Yes/No preferences, rather than checkboxes. Mutually exclusive choices use a right-aligned selected mark, following the supplied native selection pane. |
+| Help | Use the supplied circled question-mark pattern beside the relevant setting. Open a focused help window instead of another help pane or Settings-within-Settings. |
+| Dates and fonts | Fixed en-US MM/DD for numeric date parsing/display; no date-order or text-size preference. Google Sans Flex is dashboard-only. Secondary UI uses native Supernote typography. Exact family/role sizes remain a device-comparison gate; PDF measurements are provisional. |
+| Symbol actions | Approved Rename B08, Edit B04 and Delete B47 controls replace redundant action rows/panes. Rename edits in place; Edit opens drawing; Delete opens a confirmation prompt. |
+| Digital preview | Show Saved sample and Digital symbol at the top of individual options. The output depicts the stored conversion template, not a newly invented clean geometric shape. |
+| Task destination | Use the Move task visual vocabulary: Inbox B79, other lists B80, selection B63 at the right. No task creation, Inbox and a named list are distinct meanings. |
+| Teaching | Remove all symbol stroke-count limits, including the minimum. A dot or single line is allowed. Do not add a replacement cap, Undo requirement or previous limit/boundary states. The drawing-scroll failure remains open. |
+| Failed links | Use the supplied native contextual prompt family. An error-only prompt is sufficient without a visible search phase. Do not create a separate error page or replace verified-target checks. |
 
-- Keep the persistent Calendar / To-do / Search / Symbols / About rail.
-- The Symbols pane shows global controls and named symbol rows with the actual taught sample. A row opens that symbol's options in the same right-hand pane. Symbols stays selected in the rail.
-- A parent Back arrow returns to Symbols. It preserves the local option draft; Save commits it and Cancel restores the last saved options.
-- Task destination opens a focused chooser. No task creation, actual available native lists and an unavailable current assignment remain supported. The proposal adds no new destination type.
-- Teaching/retraining stays in a floating window with a fixed drawing region. Supplementary content must not make the drawing surface scroll.
-- Library-wide scanning, keyword maintenance, conversion and recovery use the Symbol management window. Their child views replace the current window body, with Back returning one level.
+The photographed switch is cropped. The review establishes its ON/OFF role and placement, not exact native geometry. The circled question mark is authorized by the reference; it is not claimed as a new shipped SVG or assigned a fictitious registry ID.
 
-This gives individual configuration the most space and avoids placing the long option form in a second stacked window.
+## Review order
 
-### Window navigation (alternative)
+The revised PDF uses one continuous physical page sequence, one index and matching bookmarks. There is no separate screen counter to confuse with page numbering. Each window follows its owning settings flow; the final linked-page prompt is explicitly outside Settings.
 
-- The same Settings rail and global Symbols pane remain behind a single Settings-owned window.
-- Manage symbols opens a Symbol library body. Selecting a symbol replaces that body with Symbol settings; Back returns to the library.
-- Task destination, drawing, scan/maintenance and recovery replace the appropriate window body. They do not stack several floating editors on top of one another.
-- Use distinct titles: Symbol library, Symbol settings, Scan and maintenance, Advanced maintenance and Recovery copies.
-
-This more closely follows the supplied native window's forward-row navigation, while giving long forms less space. The reference visibly shows a forward chevron; the child Back state is a proposed corresponding navigation state, not a measured recreation of a visible back arrow in the photo.
-
-## Shared behavior and review boundaries
-
-Back navigates within Settings; Close returns to the originating Home/Search context. Search mode, query, results, scope and view must survive the visit. Forward/Back never silently commit options. A child chooser may update the unsaved parent draft; its Cancel restores the choice on entry. Escape/hardware Back follows the same hierarchy as visible Back.
-
-The current application saves a new or retrained drawing before returning to the options editor. The wireframe keeps that boundary: saving a drawing is separate from saving name/behavior/task options. Canceling those options does not undo an already saved drawing. The options draft survives retraining. Proposed Undo-last-stroke is additional UI, not an existing released control.
-
-Search index maintenance retains progress, Cancel, and annotation consent inside the Search pane. Recovery shows a retained original and its Export/Verify action, not only an empty state. Task automation shows the missing recognition/list prerequisite in its owning pane. User-entered configuration values and status stay local to the interactive mockup; it does not connect accounts, refresh the real index or write notebooks.
-
-The wireframes use approximate native-style typography. They are not authoritative font measurements. Google Sans Flex remains dashboard-only, and there is no text-size setting in either proposal. Final native family, role sizes, touch geometry, keyboard behavior and pen delivery still require physical comparison.
-
-## Search Quick Access feasibility
-
-This is exploration, not a shipped feature. [SearchMode](../src/supersearch/SearchMode.tsx) defines All, Files and folders, Keywords, Stars, Handwriting, Typed text, Headings, Symbols and Dates.
-
-Three different targets should be distinguished:
-
-| Target | Example | Expected meaning |
+| PDF page | View | Purpose |
 |---|---|---|
-| Search category | Headings | Open that mode ready for a query. A blank heading/keyword mode does not currently browse every heading/keyword. |
-| Saved query/criteria | Headings containing a saved phrase, optionally in a folder | Restore mode, query and supported criteria and run that search. Persistence and launch parameters must be added explicitly. |
-| Specific symbol | A taught question mark | Resolve a stable symbol ID and run Symbols search for that definition. An icon or name alone is not the identity. |
+| 1 | Review map | Scope, sequence and design-versus-release status. |
+| 2 | Calendar | Feed address/token, connection and direct refresh. |
+| 3 | To-do | Connection and direct Test/Disconnect. |
+| 4 | Search | Two independent preferences, direct maintenance and help. |
+| 5 | Search help | Explains annotation recognition without a second consent preference. |
+| 6 | Symbols | Global switches, saved symbol rows, Teach and management. |
+| 7 | Individual symbol settings | Saved/output previews, icon actions, preferences and destination. |
+| 8 | Task destination | No task creation, Inbox and named lists with native icons/selection. |
+| 9 | Teach/redraw | Fixed drawing area; one line is valid in the required behavior. |
+| 10 | Digital conversion help | Stored template, future recognition and explicit historical conversion. |
+| 11 | Delete symbol prompt | Removes the definition, retaining existing handwriting/native keywords. |
+| 12 | Symbol management | Scope, scan, keyword actions, conversion and recovery in one window. |
+| 13 | About | Version and attribution. |
+| 14 | Linked-page failure prompt | Native contextual error outside Settings navigation. |
 
-Stars already has a shortcut into the existing Search screen; blank Stars searches can produce results. Dates opens the date/range interaction. Shapes correspond to custom Symbols, not a separate general geometric search engine. Other categories require their appropriate text/criteria. The existing shortcut normalization and Home dispatch do not yet support generalized search targets or a specific symbol ID.
+The delivered Revision 2 pack contains 14 pages, 14 matching bookmarks, 13 index links and 13 distinct product frames. Page order, numbering, text boundaries and each rendered page were checked.
 
-Keep at most one Stars and one Calendar destination. Distinct saved queries/symbols could perform distinct actions; duplicate detection should compare the canonical search target, not its user-chosen label/artwork. Deleted or unavailable symbol targets must not silently resolve to a different symbol. These are design recommendations, not additional implemented requirements.
+The drawing window appears once, rather than as empty, failed-save and stroke-boundary duplicates. Save failures must still retain the drawing; that requirement does not need another full duplicate wireframe.
 
-## Linked-task presenter audit
+## One Settings hierarchy
 
-The old Settings note-link diagnostic control was removed in [383b84a](https://github.com/bvmccune/MySuperPrettyDashboard/commit/383b84afec8c4e643ab308219066332b548a95c0). The native-style task editing work in [5fe9ca0](https://github.com/bvmccune/MySuperPrettyDashboard/commit/5fe9ca0a631128f677bf5e6c024664d9fb4d8ecd) still had a separate task-link failure path. [Current Home](../src/PrettyHome.tsx) opens the Linked task window only when the notebook action cannot resolve or open the verified target. Editing a task's name/date does not replace its link identity check.
+Selecting a category changes the right pane. Selecting a symbol opens its options there while Symbols remains selected. The native Back arrow returns to the Symbols overview. Direct actions and contextual help do not create extra full pages.
 
-Recommendation: remove the separate failure presenter and show a concise failure plus Retry in the existing To-do context. Retain [exact target verification](../src/prettyTaskLink.ts) and the [verified page opener](../src/open.ts). Do not substitute a stale page number or an ambiguous notebook. This presentation change is a proposal; it is not included in 01.15.274.
+Saved symbols appear directly in the Symbols overview, without an intervening library pane. Global recognition and automatic-task switches remain there. Per-symbol recognition, native keyword registration, search inclusion, digital conversion and task assignment stay independent.
 
-## Teaching failure and stroke limit
+Symbol management is one focused window containing scan scope, explicit maintenance actions and a recovery-copy section. The former Advanced maintenance and Recovery copies child pages are removed from this proposal. Retained originals can be exported directly; a long recovery list must remain usable without stacking another settings hierarchy.
 
-**Teach/Add/Retrain has not passed the user's device test.** The reported surface scrolls when attempting to draw. Current synthetic tests directly invoke responder callbacks and do not prove actual Manta stylus delivery or parent-interception behavior.
+Back navigates, without silently saving. A chooser's Done updates the option draft; Cancel restores its entry value. Save commits the option draft; Cancel restores saved options. Leaving a dirty option draft requires an explicit save/discard decision rather than silent loss. Close returns to the originating Dashboard/Search context with query, mode, results, scope and view preserved.
 
-[SymbolTeacher](../src/supersearch/SymbolTeacher.tsx) still nests the pad in a ScrollView. Its grant callback returns no value; React Native's [Android responder guidance](https://reactnative.dev/docs/0.79/view#onrespondergrant) specifies returning true to prevent other native components taking the responder. The pad also stops requesting ownership after five completed strokes. These are concrete source gaps and plausible contributors, not proof of the cause in the last physically tested build.
+Saving a taught/retrained drawing remains separate from saving options, as in the current application. The option draft survives the drawing visit; canceling options does not undo a separately saved drawing. The interactive review keeps its operations local and does not write notebooks, update the real index or connect accounts.
 
-The 2-5 range appeared in the engine migration [3328e11](https://github.com/bvmccune/MySuperPrettyDashboard/commit/3328e1168d0f17c1da6ac6eaee7c446ed18de425), before the teaching UI [1bd8049](https://github.com/bvmccune/MySuperPrettyDashboard/commit/1bd8049393a2e247cdaa2c1c2ed88791a4858ab9). The repository does not document a native Supernote requirement or measured justification for five. Native Stars uses different metadata; the history does not establish that this custom limit was copied from Stars.
+## One handwritten annotation control
 
-The restriction is currently enforced by teaching/retraining, saved-example validation, the custom matcher, live stroke grouping, historical grouping, highlight-to-task association and digital-conversion checks. The custom template matcher requires the same number of strokes as the taught example, although order/direction can vary. Its current correspondence search explores permutations; simply raising the maximum would expand work and leave other layers inconsistent. A one-stroke minimum is also an implementation choice, not a demonstrated platform restriction.
+[SearchSettingsPane](../src/supersearch/SearchSettingsPane.tsx) and [the Search engine](../src/supersearch/engine.ts) use one `pdfInk` preference for both the old Recognize handwriting toggle and Include handwritten annotations consent. These are not independent features.
 
-Recommended engineering order:
+Revision 2 labels the setting **Recognize handwritten annotations in PDFs and books**. Its help window explains that it makes annotations searchable, excludes printed document text and may take time initially. Turning it off stops further recognition; previously indexed annotations remain searchable. The old consent is not presented as another option. Explicitly enabling the toggle supplies that choice; progress and Cancel remain inside Search.
 
-1. Use a fixed drawing region and correct native ownership/cancellation handling; append the final event position and preserve completed strokes after an interruption.
-2. Keep contact inside that region captured at the limit, with a visible message rather than scroll fallthrough. Add/retrain save failures retain ink.
-3. Verify the actual pen path, pointer/tool handling and coordinate frame on the Manta. If native input is needed, register a real drawing View; an unexported SDK declaration is not a working canvas.
-4. Separately decide and benchmark the supported custom-symbol range. Update validation, live/history grouping, task association and conversion together; retain old definitions. Optimize stroke assignment before increasing the cap substantially.
-5. Close acceptance only after real drawing, save/reopen, retraining and later recognition tests. Search, task creation and opt-in conversion are separate downstream checks.
+**Include newly added pages** stays separate: it concerns page/date evidence when a writing date is unavailable, not annotation recognition. A symbol's **Recognize new handwriting** is also different: it detects its configured shape in pen strokes rather than recognizing text in document annotations.
 
-The drawing wireframe continues to show the current 2-5 range so it does not promise unimplemented capacity. It illustrates the intended fixed-canvas/retained-ink behavior, not a passed native test.
+Removing the duplicate Symbols-management row from Search settings does not remove Symbols as a Search result mode. Finding occurrences belongs in Search; teaching definitions and configuring their behavior belong in Settings > Symbols.
+
+## Inbox is a required new symbol destination
+
+[Manual Move task](../src/PrettyHome.tsx) already uses B79 for Inbox and B80 for other lists. Its Inbox request maps to `taskListId: null` in [prettyCloud](../src/prettyCloud.ts).
+
+Current [SymbolSettings](../src/supersearch/SymbolSettings.tsx), [private symbol storage](../src/symbols/private-library.js), [task preview](../src/symbols/task-preview.ts) and [task payload](../src/symbols/task-payload.js) do not support that route: empty/null means No task creation, while an enabled route expects a nonempty custom-list ID. Adding an Inbox row alone would be incorrect. Preserve an unavailable current assignment and a failed list-read state; do not silently reset either to Inbox or No task creation.
+
+Implementation must preserve distinct disabled, Inbox and named-list assignments through persistence, validation, preview, transaction, payload and verification. The wireframe shows the newly required Inbox state. Choosing it updates the symbol draft; it does not immediately move an existing task as the manual Move window does.
+
+## The digital preview shows the actual output template
+
+[Digital symbol planning](../src/symbols/digital-symbol-plan.js) renders `definition.icon`. Untouched built-ins use a preset template; custom/retrained symbols use normalized/resampled taught paths. The code fits and centers them; it does not straighten edges, idealize circles, square corners or otherwise beautify a shape. [Native conversion](../src/symbols/digital-convert.ts) writes the planned strokes.
+
+Revision 2 places two labeled previews above the options:
+
+- **Saved sample:** the persisted recognition example, without claiming to recover raw original teaching ink.
+- **Digital symbol:** the stored output template fitted into a comparable preview box.
+
+For a taught/retrained definition these may look almost identical, which is truthful. The review uses the same slightly irregular synthetic boxed-X paths in both. A stock built-in instead shows its preset output; Circle with cross has a vertical/horizontal cross, not a diagonal X.
+
+The store does not retain untouched raw teaching capture. A historical before/after comparison must not be promised without adding that storage. Conversion stays independent and does not immediately rewrite existing pages when enabled. Historical conversion remains an explicit management action with existing verification/recovery safeguards.
+
+## Unrestricted teaching is the approved target
+
+There is **no minimum or maximum stroke count** in the requested behavior. A dot or single line is a legitimate user-chosen sample. The new window omits counters, range guidance, limit states and the previous Undo proposal. Only a wholly empty canvas has no drawing to save.
+
+Release 01.15.274 still limits capture, stored-example validation, live/history matching and conversion across [SymbolTeacher](../src/supersearch/SymbolTeacher.tsx), [symbol-library](../src/symbols/symbol-library.js), [private-library](../src/symbols/private-library.js), [event-engine](../src/symbols/event-engine.js), [historical-index](../src/symbols/historical-index.js) and conversion checks. Single points and zero-width/height examples encounter additional normalization/path checks. Removing the visible counter alone cannot meet the requirement.
+
+Application changes remain open. The prior capped-range recommendations are superseded. Real-device testing must still establish pen delivery, saving/reopening the sample and later recognition. Local prototype drawing or synthetic callback tests cannot close the reported Manta scrolling failure.
+
+## Failed links and task editing
+
+Task editing changes task content/date/list; it does not replace notebook-page resolution. Retired Settings diagnostics are distinct from the active failure path in [Home](../src/PrettyHome.tsx). [Task-link verification](../src/prettyTaskLink.ts) and [the page opener](../src/open.ts) remain necessary.
+
+Revision 2 uses a native Prompt with an information icon, **Unable to open the linked page.**, and one lower-right **OK** button. This is the error-only option allowed by the maintainer. It stays over the originating task context and adds no plugin page. If lookup takes long enough to need feedback, the supplied Searching/Cancel prompt is the appropriate progress state; no artificial wait is added.
+
+The reference's target-does-not-exist/Delete-the-link message must not be used for every open failure. An unverified or temporarily inaccessible target is not proven missing. This review does not introduce automatic unlinking or Delete task. Any later delete-link option must remove only the link after a verified missing-target result.
+
+## Implementation and acceptance
+
+The wireframes record the current decisions and revised layout. They do not replace the application package or certify native typography, pen delivery, Inbox routing or unrestricted-stroke recognition. The requirement register keeps those implementation/device checks open. No application code, SVG asset, release number or build changes in this review.
