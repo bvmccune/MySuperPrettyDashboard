@@ -1,6 +1,7 @@
 import React,{useEffect,useState} from 'react';
 import {Image,ScrollView,Text,TouchableOpacity,View,useWindowDimensions} from 'react-native';
-import {dashboardFont,DESIGN} from './prettyDesign';
+import {DESIGN} from './prettyDesign';
+import {SCREEN_FONT} from './PrettyScreen';
 import {stem} from './supersearch/engine';
 import type {RecentItem} from './recentPageActivity';
 import {Preview,renderPagePreview} from './prettyPagePreview';
@@ -13,7 +14,7 @@ export function Tile({row,onOpen,width,previewWidth,scale,visit}:{row:RecentItem
     renderPagePreview(row,()=>live).then(p=>{if(live){setPreview(p);setMessage(p?'':'Preview unavailable');}}).catch(e=>{if(live)setMessage(e instanceof Error?e.message:'Preview unavailable');});
     return()=>{live=false;};
   },[row.path,row.page,row.mtime,visit]);
-  const meta={fontFamily:dashboardFont(500),fontSize:DESIGN.secondary*scale,color:'#000',textAlign:'center' as const};
+  const meta={fontFamily:SCREEN_FONT,fontSize:DESIGN.secondary*scale,color:'#000',textAlign:'center' as const};
   return <TouchableOpacity accessibilityRole="button" accessibilityLabel={'Open '+stem(row.path)+(row.exact?' page '+row.page:'')} onPress={onOpen} style={{width,alignItems:'center',marginBottom:10*scale}}>
     <View style={{width:previewWidth,aspectRatio:3/4,borderWidth:.8,borderColor:'#777',backgroundColor:'#fff',justifyContent:'center',alignItems:'center'}}>
       {preview?.template&&<Image source={{uri:preview.template}} resizeMode="contain" style={{position:'absolute',width:'100%',height:'100%'}}/>}

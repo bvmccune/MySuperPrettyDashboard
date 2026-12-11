@@ -7,11 +7,11 @@ import React,{useEffect,useRef,useState} from 'react';
 import {NativeModules,ScrollView,Text,TextInput,TouchableOpacity,View,Image} from 'react-native';
 import {PluginCommAPI,PluginFileAPI} from 'sn-plugin-lib';
 import {openFile} from './open';
-import {PrettyScreenHeader, SCREEN_BODY} from './PrettyScreen';
+import {PrettyScreenHeader, SCREEN_BODY, SCREEN_FONT} from './PrettyScreen';
 import {approvedIcon} from './approvedIcons';
 const {DashboardNative}=NativeModules;
 const BASE='/storage/emulated/0/Note';
-const FONT='GoogleSansFlex';
+const FONT=SCREEN_FONT;
 interface Template {name:string;vUri:string}
 const LABELS:Record<string,string>={
   white:'White','8mm_ruled_line':'8 mm ruled line','9mm_ruled_line':'9 mm ruled line',

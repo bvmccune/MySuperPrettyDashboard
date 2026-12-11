@@ -1,24 +1,23 @@
 /** Recent notes: three distinct sources and native Pages-style gallery. */
 import React,{useEffect,useMemo,useRef,useState} from 'react';
-import {Image,Modal,ScrollView,Text,TouchableOpacity,View,useWindowDimensions} from 'react-native';
+import {Image,ScrollView,Text,TouchableOpacity,View} from 'react-native';
 import {PluginManager} from 'sn-plugin-lib';
-import {PrettyScreenHeader,PrettyDateNav,PrettyNavArrow,PrettyResultViewControls} from './PrettyScreen';
+import {PrettyScreenHeader,PrettyDateNav,PrettyResultViewControls,PrettyPagination,SCREEN_FONT} from './PrettyScreen';
+import {PrettyWindow} from './PrettyWindow';
 import {approvedIcon} from './approvedIcons';
-import {dashboardFont,DESIGN} from './prettyDesign';
+import {DESIGN} from './prettyDesign';
 import {DottedRule,HeavyRule} from './PrettyDivider';
 import {addDays,longDay,keyOf} from './supersearch/dates';
 import {loadIndex,loadSettings,updateIndex,stem,Index,requireSearchBridge} from './supersearch/engine';
-import {RecentItem,RecentCategory,RecentFile,RecentCreated,recentItems,newPagesOnDay} from './recentPageActivity';
+import {RecentCategory,RecentFile,RecentCreated,recentItems,newPagesOnDay} from './recentPageActivity';
 import {PageGallery} from './PrettyPageGallery';
-import {PrettyPagination} from './PrettyScreen';
 import {PrettyDatePickerWindow} from './PrettyTaskDatePicker';
 import {PrettyMetadataControls} from './PrettyMetadataControls';
 import {DEFAULT_METADATA,MetadataCriteria,relevantMetadata,useNativeResultMetadata,metadataLabel,metadataFilterActive} from './prettyMetadataSort';
 type ViewMode='list'|'grid';
 type Category=RecentCategory;
 const ICONS={opened:approvedIcon('B15'),notes:approvedIcon('B83'),pages:approvedIcon('B26')};
-export function PrettyRecentPages({day,onDay,onClose,onOpen,opened,created,recentMode,bodySize,secondarySize,scale,onRefresh}:{day:string;onDay:(day:string)=>void;onClose:()=>void;onOpen:(path:string,page:number)=>void;opened:RecentFile[];created:RecentCreated[];recentMode:'opened'|'modified';bodySize:number;secondarySize:number;scale:number;onRefresh:()=>void}){
-  const {width,height}=useWindowDimensions();
+export function PrettyRecentPages({day,onDay,onClose,onOpen,opened,created,recentMode,bodySize,secondarySize,scale}:{day:string;onDay:(day:string)=>void;onClose:()=>void;onOpen:(path:string,page:number)=>void;opened:RecentFile[];created:RecentCreated[];recentMode:'opened'|'modified';bodySize:number;secondarySize:number;scale:number}){
   const [index,setIndex]=useState<Index|null>(null);
   const [category,setCategory]=useState<Category>('opened');
   const [mode,setMode]=useState<ViewMode>('list');
@@ -30,8 +29,8 @@ export function PrettyRecentPages({day,onDay,onClose,onOpen,opened,created,recen
   const [error,setError]=useState('');
   const [visit,setVisit]=useState(0);
   const lastMetadataRead=useRef(0);
-  const rowText={fontFamily:dashboardFont(500),fontSize:bodySize,color:'#000',includeFontPadding:false} as const;
-  const rowMeta={fontFamily:dashboardFont(500),fontSize:secondarySize,color:'#000',includeFontPadding:false} as const;
+  const rowText={fontFamily:SCREEN_FONT,fontSize:bodySize,color:'#000',includeFontPadding:false} as const;
+  const rowMeta={fontFamily:SCREEN_FONT,fontSize:secondarySize,color:'#000',includeFontPadding:false} as const;
   useEffect(()=>{if(category!=='pages'||(index&&Date.now()-lastMetadataRead.current<60000))return;let live=true;setError('');setProgress('Reading notebook pages…');(async()=>{
     try{
       requireSearchBridge();
@@ -47,8 +46,9 @@ export function PrettyRecentPages({day,onDay,onClose,onOpen,opened,created,recen
       // A recent-notes visit must not start PDF handwriting recognition.
       const result=await updateIndex(old,{...settings,pdfInk:false},{metadataOnly:true,isCancelled:()=>!live,onReady:i=>{if(live)setIndex(i);},onProgress:(what,done,total)=>{if(live)setProgress(total?what+' '+done+'/'+total:'');}});
       if(live){lastMetadataRead.current=Date.now();setIndex(result);setProgress('');}
-    }catch(e:any){if(live){setError(e?.message==='Search engine unavailable in this build.'?e.message:'Could not index notebook activity. Refresh to retry.');setProgress('');}}
+    }catch(e:any){if(live){setError(e?.message==='Search engine unavailable in this build.'?e.message:'Could not index notebook activity.');setProgress('');}}
   })();return()=>{live=false;};},[visit,category]);
+  const retryActivity=()=>{lastMetadataRead.current=0;setVisit(value=>value+1);};
 
   const pages=useMemo(()=>newPagesOnDay(index,day),[index,day]);
   const baseRows=useMemo(()=>recentItems(category,opened,created,pages).map(row=>({...row,fileMtime:row.mtime})),[category,opened,created,pages]);
@@ -82,10 +82,10 @@ export function PrettyRecentPages({day,onDay,onClose,onOpen,opened,created,recen
       {(metadata.sort!=='default'||metadataFilterActive(metadata))&&<Text style={{...rowMeta,marginBottom:6*scale}}>{metadata.sort!=='default'?'Sort: '+metadataLabel(metadata.sort)+(metadata.descending?' ↓':' ↑'):''}{metadataFilterActive(metadata)?'  Filter: '+metadataLabel(metadata.filter):''}</Text>}
       {metadataLoading&&<Text style={rowMeta}>Reading saved file metadata…</Text>}{!metadataLoading&&metadataUnknown>0&&<Text style={rowMeta}>{metadataUnknown} results without the selected metadata.</Text>}
       {category==='opened'&&recentMode==='modified'&&<Text style={{...rowMeta,marginBottom:6*scale}}>Open history unavailable; showing recently modified files.</Text>}
-      {category==='pages'&&!!progress&&<Text style={rowMeta}>{progress}</Text>}{category==='pages'&&!!error&&<Text style={rowMeta}>{error}</Text>}
+      {category==='pages'&&!!progress&&<Text style={rowMeta}>{progress}</Text>}{category==='pages'&&!!error&&<View><Text accessibilityRole="alert" style={rowMeta}>{error}</Text><TouchableOpacity accessibilityRole="button" accessibilityLabel="Retry notebook activity" onPress={retryActivity} style={{alignSelf:'flex-start',minHeight:44*scale,justifyContent:'center',paddingHorizontal:12*scale,marginVertical:8*scale,borderWidth:1,borderColor:'#111'}}><Text style={rowText}>Retry</Text></TouchableOpacity></View>}
       <HeavyRule scale={scale}/>
     </View>
-    {filterOpen&&<Modal visible transparent animationType="none" onRequestClose={()=>setFilterOpen(false)}><View style={{flex:1,backgroundColor:'rgba(0,0,0,0.12)',alignItems:'center',justifyContent:'center'}}><View style={{width:width*.76,height:height*.8,borderWidth:1,borderColor:'#111',backgroundColor:'#fff'}}><View style={{borderBottomWidth:1,borderColor:'#777',padding:16*scale}}><Text style={{...rowText,textAlign:'center'}}>Filter / Sort</Text></View><ScrollView style={{flex:1}} keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:18*scale}}><PrettyMetadataControls value={metadata} onChange={changeMetadata} fields={metadataFields} scale={scale}/></ScrollView><TouchableOpacity accessibilityRole="button" accessibilityLabel="Done" onPress={()=>setFilterOpen(false)} style={{alignSelf:'flex-end',margin:14*scale,borderWidth:1,borderColor:'#111',padding:12*scale,minWidth:92*scale,alignItems:'center'}}><Text style={rowText}>Done</Text></TouchableOpacity></View></View></Modal>}
+    {filterOpen&&<PrettyWindow title="Filter / Sort" testID="recent-filter-window" widthFraction={.76} heightFraction={.8} onClose={()=>setFilterOpen(false)} rightAction={{label:'Done',onPress:()=>setFilterOpen(false)}}><ScrollView style={{flex:1}} keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:18*scale}}><PrettyMetadataControls value={metadata} onChange={changeMetadata} fields={metadataFields} scale={scale}/></ScrollView></PrettyWindow>}
     {dateOpen&&<PrettyDatePickerWindow value={day} onCancel={()=>setDateOpen(false)} onSave={value=>{setDateOpen(false);onDay(value);setPage(0);}}/>}
     {mode==='grid'?<>
       {visible.length?<PageGallery rows={visible} scale={scale} visit={visit} onOpen={row=>onOpen(row.path,row.openPage)}/>:<View style={{flex:1,padding:gutter}}>{!(category==='pages'&&(progress||error))&&<Text style={rowText}>{empty}</Text>}</View>}

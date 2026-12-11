@@ -20,7 +20,7 @@ jest.mock('react-native',()=>{
       emit:(event:string,value:any)=>listeners.get(event)?.forEach(fn=>fn(value)),
     },
     View:'View',Text:'Text',TouchableOpacity:'TouchableOpacity',ScrollView:'ScrollView',
-    Image:'Image',Modal:'Modal',TextInput:'TextInput',
+    Image:'Image',Modal:'Modal',TextInput:'TextInput',KeyboardAvoidingView:'KeyboardAvoidingView',
     StyleSheet:{create:(styles:any)=>styles},
     useColorScheme:()=> 'light',
     useWindowDimensions:()=>({width:760,height:950}),
@@ -36,7 +36,6 @@ jest.mock('./config',()=>({loadConfig:jest.fn(async()=>({zones:[]}))}));
 jest.mock('./perf',()=>({markOpen:jest.fn(),ready:jest.fn()}));
 jest.mock('./bubble',()=>({leavePlugin:jest.fn()}));
 jest.mock('./open',()=>({openFile:jest.fn(),openVerifiedTaskPage:jest.fn(async()=>true),openFolder:jest.fn(),launchApp:jest.fn(),openNativeSettings:jest.fn(),openNativeFavorites:jest.fn()}));
-jest.mock('./scanner',()=>({scanKeywords:jest.fn(),scanStars:jest.fn(async()=>({notes:[{file:'/storage/emulated/0/Note/Example.note',mtime:1,pages:[{page:3,count:2}]}],truncated:false,total:1}))}));
 jest.mock('./relay',()=>({dayKey:jest.fn(),dueBucket:jest.fn(()=> 'none')}));
 jest.mock('./recent',()=>({readRecentDetailed:jest.fn(async()=>({
   paths:['/storage/emulated/0/Note/Project/Example.note'],mode:'opened',
@@ -44,6 +43,8 @@ jest.mock('./recent',()=>({readRecentDetailed:jest.fn(async()=>({
 jest.mock('./prettyCloud',()=>({
   hasSupernoteLogin:jest.fn(async()=>false),
   readCachedNativeSupernoteTasks:jest.fn(async()=>null),
+  currentNativeTaskSnapshot:jest.fn(()=>null),
+  nativeTaskSnapshotFresh:jest.fn(()=>false),
   readNativeSupernoteTasks:jest.fn(async()=>({tasks:[],truncated:false})),
   updateNativeTodo:jest.fn(async()=>{}),
   readNativeTaskLists:jest.fn(async()=>[{id:'test-list',name:'Example list'}]),
@@ -58,6 +59,8 @@ jest.mock('./prettyPrefs',()=>({
 
 jest.mock('./supersearch/SearchScreen',()=>({SearchScreen:'SearchScreen'}));
 jest.mock('./PrettyRecentPages',()=>({PrettyRecentPages:'PrettyRecentPages'}));
+jest.mock('./supersearch/SearchSettingsPane',()=>({SearchSettingsPane:'SearchSettingsPane'}));
+jest.mock('./supersearch/SymbolPanel',()=>({SymbolPreferencesPane:'SymbolPreferencesPane',SymbolPanel:'SymbolPanel'}));
 import React from 'react';
 import {act,create,ReactTestRenderer} from 'react-test-renderer';
 import {NativeModules} from 'react-native';
@@ -68,10 +71,11 @@ import {setRoute,getRoute} from './route';
 import {DEFAULT_PRETTY,loadPrettyPrefs,savePrettyPrefs,PrettyPrefs} from './prettyPrefs';
 import {PrettyHome} from './PrettyHome';
 import {PrettySettings} from './PrettySettings';
+import {PrettyWindow} from './PrettyWindow';
 import {launchApp,openNativeSettings,openNativeFavorites,openFile,openFolder,openVerifiedTaskPage} from './open';
 import * as taskLinkResolution from './prettyTaskLink';
 import {dueBucket} from './relay';
-import {readNativeSupernoteTasks,updateNativeTodo,createNativeTodo} from './prettyCloud';
+import {readNativeSupernoteTasks,updateNativeTodo,createNativeTodo,currentNativeTaskSnapshot,nativeTaskSnapshotFresh} from './prettyCloud';
 import {AgendaRow,HomeAgendaList,scheduleBounds} from './PrettyAgenda';
 import {PrettyFitList} from './PrettyFitList';
 import {agendaFromFeed,normalizeFeed,dateKey,dayLabel,addCalendarDays,loadCalendarCache} from './prettyCalendar';
@@ -93,6 +97,8 @@ beforeEach(()=>{
   (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
   setRoute('config');
   load.mockReset();
+  (currentNativeTaskSnapshot as jest.Mock).mockReturnValue(null);
+  (nativeTaskSnapshotFresh as jest.Mock).mockReturnValue(false);
   list.mockReset();
   pending=[];
   list.mockImplementation((dir:string)=>dir===project
@@ -235,12 +241,16 @@ it('calendar shortcut opens native calendar; dashboard agenda remains separate',
   const event=app!.root.findAllByType('TouchableOpacity' as any).find(n=>String(n.props.accessibilityLabel).includes('Calendar acceptance fixture')&&String(n.props.accessibilityLabel).includes('Select for event details'))!;
   expect(event).toBeTruthy();
   await act(async()=>{event.props.onPress();});
-  expect(touch('Close event details')).toBeTruthy();
+  const detailWindow=app!.root.findByType(PrettyWindow);
+  expect(detailWindow.props.testID).toBe('event-details-window');
+  expect(detailWindow.props.title).toBe('Event details');
+  expect(showsRange(todayKey)).toBe(true);
   expect(app!.root.findAllByType('Text' as any).some(n=>n.props.children==='Seven-day agenda')).toBe(true);
   expect(app!.root.findAllByType('Text' as any).some(n=>(Array.isArray(n.props.children)?n.props.children.join(''):n.props.children)===selectedHeading)).toBe(true);
   expect(app!.root.findAllByType('Text' as any).some(n=>n.props.children===selectedEventHeading)).toBe(true);
-  await act(async()=>{touch('Close event details').props.onPress();});
-  expect(touch('Close event details')).toBeUndefined();
+  await act(async()=>{detailWindow.props.onClose();});
+  expect(app!.root.findAllByType(PrettyWindow)).toHaveLength(0);
+  expect(showsRange(todayKey)).toBe(true);
   expect(app!.root.findAllByType('Text' as any).some(n=>n.props.children==='Seven-day agenda')).toBe(true);
 });
 
@@ -300,15 +310,21 @@ it('routes completion and tap editing to the real-task write bridge',async()=>{
   read.mockResolvedValue({tasks:[],truncated:false});
 });
 
-it('opens real Stars results from a pinned Stars destination',async()=>{
+it('launches Search in blank-query Stars mode and keeps exact-page opening',async()=>{
   load.mockResolvedValue({...DEFAULT_PRETTY,quick:[{kind:'note-last',path:'app:stars',label:'Stars',icon:'stars'}]});
   await act(async()=>{app=create(<PrettyHome config={null} nonce={0} onSettings={()=>{}}/>);});
+  const input=app!.root.findAllByType('TextInput' as any).find(n=>n.props.accessibilityLabel==='Search query')!;
+  await act(async()=>{input.props.onChangeText('old dashboard query');});
   const pin=app!.root.findAllByType('TouchableOpacity' as any).find(n=>n.props.accessibilityLabel==='Quick access: Stars')!;
   await act(async()=>{pin.props.onPress();});
-  const result=app!.root.findAllByType('TouchableOpacity' as any).find(n=>String(n.props.accessibilityLabel).includes('Open Example page 3'))!;
-  expect(result).toBeTruthy();
-  await act(async()=>{result.props.onPress();});
+  const result=app!.root.findByType('SearchScreen' as any);
+  expect(result.props.initialMode).toBe('stars');
+  expect(result.props.initialQuery).toBe('');
+  expect(result.props.initialSubmit).toBe(true);
+  expect(input.props.value).toBe('');
+  await act(async()=>{result.props.openFile('/storage/emulated/0/Note/Example.note',3);});
   expect(openFile).toHaveBeenCalledWith('/storage/emulated/0/Note/Example.note',3);
+  expect(app!.root.findAllByType('SearchScreen' as any)).toHaveLength(0);
 });
 
 it('puts the black OVERDUE badge above the due date in each task row',async()=>{
@@ -501,6 +517,10 @@ it('does not redirect a task with an unresolved notebook link to native To-do',a
   await act(async()=>{await touch('Open linked note for Linked fixture').props.onPress();});
   expect(launchApp).not.toHaveBeenCalled();
   expect(app!.root.findAllByType('Text' as any).some(n=>n.props.children==='Could not verify the linked notebook and page. The notebook was not opened.')).toBe(true);
+  const warning=app!.root.findByType(PrettyWindow);expect(warning.props.testID).toBe('linked-task-window');
+  await act(async()=>warning.props.onClose());
+  expect(app!.root.findAllByType(PrettyWindow)).toHaveLength(0);
+  expect(touch('Edit task Linked fixture')).toBeTruthy();
   read.mockResolvedValue({tasks:[],truncated:false});
 });
 
@@ -665,4 +685,77 @@ it('moves shortcuts by grid neighbors without wrapping or losing pins',()=>{
  expect(quickMoveTarget(3,'up',5)).toBe(1);expect(quickMoveTarget(2,'down',5)).toBe(4);
  expect(quickMoveTarget(3,'down',5)).toBeNull();expect(swapQuickPins(['a','b','c'],0,2)).toEqual(['c','b','a']);
  expect(quickRows([1,2,3],false)).toEqual([[1,2],[3,undefined]]);
+});
+
+
+it('keeps Search mounted through integrated Settings and adopts saved snapshots without another task read',async()=>{
+  load.mockResolvedValue(DEFAULT_PRETTY);
+  const read=readNativeSupernoteTasks as jest.Mock;
+  read.mockResolvedValue({tasks:[],truncated:false});
+  await act(async()=>{app=create(<PrettyHome config={null} nonce={0} onSettings={()=>{}}/>);});
+  const touch=(label:string)=>app!.root.findAllByType('TouchableOpacity' as any).find(n=>n.props.accessibilityLabel===label)!;
+  const input=app!.root.findAllByType('TextInput' as any).find(n=>n.props.accessibilityLabel==='Search query')!;
+  await act(async()=>input.props.onChangeText('preserved query'));
+  await act(async()=>touch('Search').props.onPress());
+  const search=app!.root.findByType('SearchScreen' as any);
+  await act(async()=>search.props.onOpenSettings('search'));
+  expect(app!.root.findByType('SearchScreen' as any)).toBe(search);
+  expect(search.props.settingsOpen).toBe(true);
+  expect(app!.root.findByType(PrettySettings).props.initialSection).toBe('search');
+  const before=read.mock.calls.length;
+  (currentNativeTaskSnapshot as jest.Mock).mockReturnValue({tasks:[{id:'updated-settings',title:'Updated saved task',due:null,detail:'',listId:''}],truncated:false});
+  (nativeTaskSnapshotFresh as jest.Mock).mockReturnValue(true);
+  const settingsModal=app!.root.findAllByType('Modal' as any).slice(-1)[0];
+  await act(async()=>settingsModal.props.onRequestClose());
+  expect(app!.root.findAllByType(PrettySettings)).toHaveLength(0);
+  expect(app!.root.findByType('SearchScreen' as any)).toBe(search);
+  expect(search.props.initialQuery).toBe('preserved query');
+  expect(search.props.settingsOpen).toBe(false);
+  expect(read.mock.calls.length).toBe(before);
+  await act(async()=>search.props.onBack());
+  expect(touch('Edit task Updated saved task')).toBeTruthy();
+});
+
+it('disables duplicate Stars and Calendar link targets while allowing the existing shortcut to keep its own target',async()=>{
+  load.mockResolvedValue({...DEFAULT_PRETTY,quick:[
+    {kind:'note-last',path:'app:stars',label:'Stars',icon:'B05'},
+    {kind:'note-last',path:'app:calendar',label:'Calendar',icon:'B13'},
+    {kind:'folder',path:'/storage/emulated/0/Note/Example',label:'Example',icon:'B02'},
+  ]});
+  await act(async()=>{app=create(<PrettyHome config={null} nonce={0} onSettings={()=>{}}/>);});
+  const touch=(label:string)=>app!.root.findAllByType('TouchableOpacity' as any).find(n=>n.props.accessibilityLabel===label)!;
+  await act(async()=>touch('Quick access: Stars').props.onLongPress());
+  await act(async()=>touch('Change shortcut link type').props.onPress());
+  expect(touch('Link to Stars').props.disabled).toBe(false);
+  expect(touch('Link to Calendar').props.disabled).toBe(true);
+  await act(async()=>touch('Cancel').props.onPress());
+  await act(async()=>touch('Quick access: Example').props.onLongPress());
+  await act(async()=>touch('Change shortcut link type').props.onPress());
+  expect(touch('Link to Stars').props.disabled).toBe(true);
+  expect(touch('Link to Calendar').props.disabled).toBe(true);
+  (savePrettyPrefs as jest.Mock).mockClear();
+  await act(async()=>touch('Link to Stars').props.onPress());
+  expect(savePrettyPrefs).not.toHaveBeenCalled();
+});
+
+
+it('preserves offline tasks through Search settings and clears them after an explicit connection change',async()=>{
+  load.mockResolvedValue(DEFAULT_PRETTY);
+  const cached=require('./prettyCloud').readCachedNativeSupernoteTasks as jest.Mock;
+  const read=readNativeSupernoteTasks as jest.Mock;
+  cached.mockResolvedValueOnce({tasks:[{id:'offline-fixture',title:'Saved offline task',due:null,detail:'',listId:''}],truncated:false});
+  read.mockRejectedValueOnce(new Error('Offline task fixture'));
+  await act(async()=>{app=create(<PrettyHome config={null} nonce={0} onSettings={()=>{}}/>);});
+  const touch=(label:string)=>app!.root.findAllByType('TouchableOpacity' as any).find(n=>n.props.accessibilityLabel===label)!;
+  expect(touch('Edit task Saved offline task')).toBeTruthy();
+  await act(async()=>touch('Search').props.onPress());
+  const search=app!.root.findByType('SearchScreen' as any);
+  await act(async()=>search.props.onOpenSettings('search'));
+  await act(async()=>app!.root.findByType(PrettySettings).props.onClose!());
+  expect(touch('Edit task Saved offline task')).toBeTruthy();
+  expect(app!.root.findAllByType('Text' as any).some(n=>n.props.children==='Offline task fixture')).toBe(true);
+  await act(async()=>search.props.onOpenSettings('todo'));
+  await act(async()=>app!.root.findByType(PrettySettings).props.onTaskConnectionChanged!());
+  await act(async()=>app!.root.findByType(PrettySettings).props.onClose!());
+  expect(touch('Edit task Saved offline task')).toBeUndefined();
 });

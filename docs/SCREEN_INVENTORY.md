@@ -1,100 +1,109 @@
-# SmartyNote screen and dialog inventory
+# SmartyNote screen and window inventory
 
-This inventory follows reachable entry points in the active application. A reusable component, an inline expansion, a modal window and a full-screen page are recorded separately where that distinction affects review. The presence of a route does not establish a passing build or physical device acceptance. See [active requirements](ACTIVE_REQUIREMENTS.md) for implementation status.
+This inventory records the latest navigation direction and its implementation in the current source. Normal full-page navigation consists of **Home plus five page groups**: New Note, Search, Recent, Seven-day agenda, and Plugin Settings. Search includes Symbols and Stars modes. Editors, filters, event details, symbol management, and drawing open as floating windows over their originating page.
 
-## Current typography direction
+“Implemented” below means the presentation and entry path exist in source. It does not establish a successful packaged build or physical Supernote acceptance. See [active requirements](ACTIVE_REQUIREMENTS.md) for the broader implementation and acceptance record.
 
-- **Dashboard/Home:** retain Google Sans Flex and the established dashboard sizing and weights.
-- **Windows and screens modeled on Supernote:** use the corresponding native Supernote font and font sizes. Match the actual native reference for that surface; do not assume that the dashboard font or dashboard scale is appropriate.
-- **Status: implementation open.** Current secondary components still use Google Sans Flex in many places. Exact native font identity and metrics must be established from native evidence before claiming parity. This direction supersedes older blanket Google Sans Flex instructions for secondary UI; it does not itself change the approved S01/S02 geometry or behavior.
+## Typography direction and evidence boundary
 
-## The six areas already identified
+- **Home/dashboard:** keeps Google Sans Flex and the established dashboard sizing and weights.
+- **Secondary pages and floating windows:** inherit the platform font. The shared `SCREEN_FONT` does not force a named font; changed symbol UI also omits a custom font family. Shared agenda rows use dashboard typography on Home and platform typography in Seven-day agenda.
+- **Exact native typography remains a device check.** Inheriting the platform font does not prove the corresponding Supernote application's font family, weight, size, or line spacing. Existing native-inspired sizing estimates remain until they can be checked against the actual device reference. No Roboto substitution or exact native font metrics are claimed.
+- The removed text-size preference is not an alternate scaling path for these surfaces. Approved S01/S02 geometry and task behavior remain separate requirements.
 
-| Area | Current entry path and presentation | Source |
-|---|---|---|
-| Symbol search | Home → Jellyfish; or Search → Jellyfish. Uses the Search results screen in Symbols mode, with a symbol selector and lookup results. It shares the Search settings, Filter / Sort and List/Previews infrastructure. | [Home](../src/PrettyHome.tsx), [Search](../src/supersearch/SearchScreen.tsx) |
-| Seven-day events | Home → Events header action. Full-screen **Seven-day agenda**. Tapping an event here expands details within the agenda. | [Home agenda route](../src/PrettyHome.tsx) |
-| Recent | Home → Recent header action. Full-screen **Recent notes**, with Modified/available native Opened, New notes and New pages categories. List and Page previews are display modes within this screen. | [Recent](../src/PrettyRecentPages.tsx) |
-| Search | Home → Search submission. Full-screen search/results surface with ordinary search types, recent queries and List/Previews modes. Symbol search is another mode of this same screen. | [Search](../src/supersearch/SearchScreen.tsx), [type selector](../src/supersearch/SearchMode.tsx) |
-| Plugin settings | Home → Settings gear. Full-screen **Settings**, containing plugin configuration and connection controls. It is separate from Search settings. | [app router](../App.tsx), [Settings](../src/PrettySettings.tsx) |
-| Symbol settings | In the current UI this title means the full-screen editor for **one symbol**: Symbol management → tap a symbol. Overall recognition, the symbol library, scans and automation belong to **Symbol management**, a different surface described below. | [individual symbol settings](../src/supersearch/SymbolSettings.tsx), [management](../src/supersearch/SymbolPanel.tsx) |
+Sources: [shared chrome](../src/PrettyScreen.tsx), [floating window](../src/PrettyWindow.tsx), [Home text](../src/PrettyHome.tsx), [agenda rows](../src/PrettyAgenda.tsx), [symbol drawing](../src/supersearch/SymbolTeacher.tsx), [symbol editor](../src/supersearch/SymbolSettings.tsx).
 
-If “Symbol settings” is being used informally for the overall management area, both the management page and the individual-symbol editor still need review. Their names should remain distinct in requirements and test reports.
+## Normal full-page groups
 
-## Additional normal full-screen surfaces
-
-| Surface | Reachable entry path | Presentation and review boundary | Source |
+| Group | Reachable entry and presentation | Implemented boundary | Source |
 |---|---|---|---|
-| Home/dashboard | Plugin toolbar/Home entry | Main four-quadrant dashboard. | [app](../App.tsx), [Home](../src/PrettyHome.tsx) |
-| New Note | Home → New Note | Full-screen notebook creation form with name, type, orientation and templates. | [New Note](../src/PrettyNoteCreate.tsx) |
-| Templates | New Note → Templates → View All | Full-screen **state of the New Note component**, titled Templates. Back or selecting a template returns to the creation form. It needs its own visual/state review without being counted as a separate implementation component. | [New Note `viewAll` state](../src/PrettyNoteCreate.tsx) |
-| Event details | Home → tap an event row | Full-screen detail view. The same detail content is inline when opened from Seven-day agenda. | [Home event routes](../src/PrettyHome.tsx) |
-| Stars | Home → a Stars Quick Access shortcut | Full-screen plugin list of starred notebook pages. Its Native search button leaves the plugin. This list is separate from Search's Stars mode. | [Quick Access/Stars route](../src/PrettyHome.tsx) |
-| Search settings | Search or Symbol search → Settings gear | Full-screen page within Search, with search options, numeric-date interpretation, management expansion, maintenance and help. | [Search `page='settings'`](../src/supersearch/SearchScreen.tsx) |
-| Search Filter / Sort | Search or Symbol search → Filter / Sort | Full-screen page within Search. Folder selection expands inline; date selection opens a floating shared picker. Recent's equivalent is a floating window, not this page. | [Search `page='filters'`](../src/supersearch/SearchScreen.tsx) |
-| Symbol management | Plugin Settings → Symbol management; or Symbol search → symbol selector → Manage symbols | Full-screen library/recognition/automation/scan page. Both routes use the same management content. Search settings can also expand that content inline. | [Settings](../src/PrettySettings.tsx), [Search](../src/supersearch/SearchScreen.tsx), [management](../src/supersearch/SymbolPanel.tsx) |
-| Add symbol / Retrain symbol | Symbol management → Add symbol; or individual Symbol settings → Retrain symbol | Full-screen drawing modal, using the **same `SymbolTeacher` component** with different titles/save actions. Saving Add symbol opens the new symbol's settings; saving Retrain returns to the existing settings. Both states need review. | [teacher](../src/supersearch/SymbolTeacher.tsx), [management](../src/supersearch/SymbolPanel.tsx), [symbol settings](../src/supersearch/SymbolSettings.tsx) |
+| **Home/dashboard** | Plugin toolbar entry or return to Home. | Main dashboard with Events, To-do, Quick Access, and Recent notes. Home is the starting page. | [entry](../index.js), [app router](../App.tsx), [Home](../src/PrettyHome.tsx) |
+| **New Note** | Home → New Note. | Full-page notebook creation. Templates → View All is a state within this group; choosing a template or going Back returns to the creation form. | [New Note and Templates](../src/PrettyNoteCreate.tsx) |
+| **Search** | Home search submission, Jellyfish/Symbols action, or Stars Quick Access. | One Search page for text/file/keyword/heading/handwriting/date modes **and Symbols/Stars**. Modes, result lists, page previews, queries, pagination, and selected-symbol state stay within this group. There is no separate Stars page or standalone Symbol search page. | [Search](../src/supersearch/SearchScreen.tsx), [mode selectors](../src/supersearch/SearchMode.tsx), [Home launches](../src/PrettyHome.tsx) |
+| **Recent** | Home → Recent notes → View all. | Full-page Recent notes, with Modified/available native Opened, New notes, and New pages categories. List and Page previews remain display modes of this group. | [Recent](../src/PrettyRecentPages.tsx) |
+| **Seven-day agenda** | Home → Events header action. | Full-page seven-day view with date navigation. Selecting an event opens the floating Event details window; details no longer form an extra full page or expand inline within this agenda. | [agenda route and event window](../src/PrettyHome.tsx) |
+| **Plugin Settings** | Home → Settings gear; Search → Settings opens the relevant Search or Symbols section. | One full-page Settings layout with a **left navigation rail and right content pane**. Search's own query/results remain mounted when Settings is opened from Search and are available again on close. | [Settings](../src/PrettySettings.tsx), [Search settings entry](../src/supersearch/SearchScreen.tsx), [Home hosting](../src/PrettyHome.tsx) |
 
-## Exceptional full-screen states
+A full-page group can have several states without creating another navigation destination. A React Native `Modal` used to host a page is not, by itself, evidence that the user sees a floating window; the tables distinguish full-page hosts from centered windows.
 
-| State | When it appears | Source |
+## Plugin Settings: one rail and one content pane
+
+| Left-rail section | Right-pane content | Window or nested state |
 |---|---|---|
-| Dashboard error | Home configuration cannot load, or the dashboard error boundary catches a render/initialization failure. Offers return to Settings. | [app error handling](../App.tsx) |
-| Linked task | A task's linked notebook/page cannot be verified or opened. Full-screen failure/help surface reached from the task's notebook action. It is not a normal task editor. | [Home task-link handling](../src/PrettyHome.tsx) |
+| **Calendar** | Feed URL and API token configuration, cached/current status, refresh, and connection feedback. | Inputs and results stay in the pane. The keyboard is supplied by the device. |
+| **To-do** | Supernote connection, sign-in/verification, test sync, disconnect, and connection status. | Sign-in and verification are pane states. They do not create a separate plugin page. |
+| **Search** | PDF/book handwriting-recognition preference, newly added-page behavior, numeric-date interpretation, index maintenance, recent-query clearing, help, and attribution. | Maintenance and help expand within this pane. PDF handwriting-recognition consent is inline. Symbol management, when launched here, uses the same floating library window. |
+| **Symbols** | Global automatic recognition and automatic task creation, assignment count/status, and Manage symbols. | Manage symbols opens the floating library window. Global switches are not duplicated inside library management. Per-symbol recognition, keyword, search visibility, conversion, and task routing stay in the individual symbol editor. |
+| **About** | Dashboard navigation guidance and attribution. | Pane content only. |
 
-The Symbol management error boundary replaces its allocated content with Retry/Return feedback. It can appear inside a management page or an inline management expansion; it is **not an additional independent full-screen route**. Connection, indexing, permission, template and save failures otherwise appear within their existing surfaces or native prompts. Source: [symbol error boundary](../src/supersearch/SymbolBoundary.tsx).
+Sources: [Settings rail and hosting](../src/PrettySettings.tsx), [Search preferences](../src/supersearch/SearchSettingsPane.tsx), [Symbols preferences](../src/supersearch/SymbolPanel.tsx), [task automation section](../src/supersearch/SymbolTasks.tsx).
 
-## Floating windows and embedded pickers
+## Floating windows
 
-| Window or picker | Entry path and boundaries | Source |
-|---|---|---|
-| Create Quick Access shortcut | Home → Quick Access Insert. Destination selection, file/folder browsing and page choices stay within the window's flow. | [Home](../src/PrettyHome.tsx), [Quick Access editor](../src/PrettyQuickEditor.tsx) |
-| Rename shortcut / choose icon | Hold a Quick Access tile → Rename. Compact name/icon window. The icon keyboard expands inside the active window. | [Quick Access editor](../src/PrettyQuickEditor.tsx) |
-| Change shortcut link type | Hold a Quick Access tile → Link type. Floating choice window; notebook/document/folder choices continue through the windowed browser. | [Home link window](../src/PrettyHome.tsx) |
-| Remove shortcut | Hold a Quick Access tile → Delete. Floating confirmation. | [Home removal window](../src/PrettyHome.tsx) |
-| Add Task | Home To-do → New Task. Floating task entry window. | [Home task windows](../src/PrettyHome.tsx) |
-| Edit Task / rename | Select a Home task → Rename. Floating prefilled task-name window. | [Home task windows](../src/PrettyHome.tsx) |
-| Move task | Select a Home task → Move. Floating native-list destination window. | [Home task windows](../src/PrettyHome.tsx) |
-| Delete task | Select a Home task → Delete. Floating confirmation prompt. | [Home task windows](../src/PrettyHome.tsx) |
-| Task due-date picker | Add Task → calendar control; or an existing task's due-date action. Shared S01 calendar within the floating task-window flow. | [task date picker](../src/PrettyTaskDatePicker.tsx), [Home](../src/PrettyHome.tsx) |
-| Date navigation / date range | Agenda or Recent date selector; Search Dates or Filter / Sort date action; metadata date filter. Uses the shared centered date-picker window, with range/activity variants where applicable. | [shared picker](../src/PrettyTaskDatePicker.tsx), [metadata controls](../src/PrettyMetadataControls.tsx) |
-| Recent Filter / Sort | Recent → Filter / Sort. Floating window containing the shared metadata controls. | [Recent](../src/PrettyRecentPages.tsx) |
-| Search-type / symbol menus | Home or Search type control; Symbol search symbol selector. Anchored popup menus. | [selectors](../src/supersearch/SearchMode.tsx) |
-| Native confirmation prompts | Enabling recognition/automatic tasks/conversion, removing a symbol, registering scanned keywords, refreshing owned keywords or converting scanned symbols. These are confirmation dialogs, not plugin pages. | [management](../src/supersearch/SymbolPanel.tsx), [symbol settings](../src/supersearch/SymbolSettings.tsx), [automation](../src/supersearch/SymbolTasks.tsx) |
+| Window | Entry and content | Return, draft, and safety boundary | Source |
+|---|---|---|---|
+| **Event details** | Tap an event on Home or in Seven-day agenda. | Centered window over the originating page; closing restores that page. | [Home event window](../src/PrettyHome.tsx) |
+| **Search Filter / Sort** | Search → Filter / Sort. | Centered window over live results. Filters apply immediately. Closing preserves the query, mode, results, view, and selected symbol. The folder browser is embedded here; date selection uses the shared picker window. | [Search window](../src/supersearch/SearchScreen.tsx), [folder browser](../src/supersearch/SearchFolderScope.tsx) |
+| **Recent Filter / Sort** | Recent → Filter / Sort. | Existing centered window with shared metadata controls. Recent's selected category/date and List/Previews mode remain in the page. | [Recent](../src/PrettyRecentPages.tsx), [metadata controls](../src/PrettyMetadataControls.tsx) |
+| **Symbol management** | Plugin Settings → Symbols → Manage symbols; Search's symbol selector → Manage symbols; Search Settings pane's management action. | Shared library content inside a floating window. It contains Add/Edit/Remove access, scan scope, historical scanning, keyword maintenance, conversion, and recovery copies. Closing signals an active scan/maintenance operation to cancel. Global recognition/task switches live in the Symbols settings pane. | [management content](../src/supersearch/SymbolPanel.tsx), [Settings host](../src/PrettySettings.tsx), [Search host](../src/supersearch/SearchScreen.tsx) |
+| **Individual Symbol settings** | Symbol management → tap a symbol; Add symbol → successful drawing save. | Floating editor for name, recognition, native keyword registration, search visibility, digital conversion, and task destination. Save is locked while writing. Cancel discards unsaved editor options. Retrain opens another floating window while the editor's draft remains mounted. | [symbol editor](../src/supersearch/SymbolSettings.tsx) |
+| **Add symbol / Retrain symbol** | Management → Add symbol; individual editor → Retrain symbol. | The same floating drawing window handles both actions. Pen capture prevents its ScrollView from taking an active stroke. Cancel discards the drawing; a failed save retains it. Save and close are locked during a save. Add proceeds to the new symbol's editor; Retrain returns to the existing editor without replacing its unsaved option draft. | [teacher](../src/supersearch/SymbolTeacher.tsx), [management](../src/supersearch/SymbolPanel.tsx), [editor](../src/supersearch/SymbolSettings.tsx) |
+| **Create Quick Access shortcut** | Home → Quick Access Insert. | Destination selection, file/folder browsing, and page choice stay within the window flow. There is at most one Stars destination and one Calendar destination. | [Home](../src/PrettyHome.tsx), [shortcut editor](../src/PrettyQuickEditor.tsx) |
+| **Rename shortcut / choose icon** | Hold a Quick Access tile → Rename. | Floating name/icon editor; the approved icon keyboard expands inside this window. | [shortcut editor](../src/PrettyQuickEditor.tsx) |
+| **Change shortcut link type** | Hold a Quick Access tile → Link type. | Floating choice window; notebook/document/folder choices continue through the windowed browser. Existing Stars/Calendar destinations cannot be duplicated. | [Home link window](../src/PrettyHome.tsx), [shortcut editor](../src/PrettyQuickEditor.tsx) |
+| **Remove shortcut** | Hold a Quick Access tile → Delete. | Floating confirmation; original files/folders remain untouched. | [Home](../src/PrettyHome.tsx) |
+| **Add Task / Edit Task** | Home To-do → New Task; select a task → Rename. | Floating task-name entry. Existing task drafts and save/uncertain-result handling stay in this flow. | [Home task windows](../src/PrettyHome.tsx) |
+| **Move task / Delete task** | Selected Home task → Move or Delete. | Floating list destination or confirmation window. These do not create an additional task-list page. | [Home task windows](../src/PrettyHome.tsx) |
+| **Task due-date picker** | Add Task calendar control; existing task due-date action. | Shared S01 calendar inside the task-window flow. The underlying task draft is retained. | [task picker](../src/PrettyTaskDatePicker.tsx), [Home task flow](../src/PrettyHome.tsx) |
+| **Date navigation / date range** | Agenda/Recent date selector; Search Dates or Filter / Sort date action; metadata date filter. | Shared centered calendar window, with range/activity variants where applicable. | [picker window](../src/PrettyTaskDatePicker.tsx), [metadata controls](../src/PrettyMetadataControls.tsx), [Search](../src/supersearch/SearchScreen.tsx) |
+| **Linked task failure** | A task's linked notebook/page cannot be verified or opened. | Floating failure/help window over Home. It does not become a separate full-page Linked task route and does not open an unverified notebook. | [Home linked-task window](../src/PrettyHome.tsx) |
 
-## Same-page states and inline sections
+The newly converted windows share [PrettyWindow](../src/PrettyWindow.tsx), which supplies the centered surface, close/save header actions, keyboard avoidance, and screen bounds. Its caller owns scrolling, drafts, cancellation, and save locks. Existing S01/S02 and Quick Access window geometry is retained rather than being replaced by one generic size.
 
-- **Search:** ordinary search categories, Symbol search, recent queries, result rows, List/Previews, applied-filter chips, permission/retry feedback and PDF handwriting-recognition consent. These do not each create another full-screen route.
-- **Search Filter / Sort:** folder-scope browser, metadata-field choices and text/numeric inputs expand in the current page. The helper named `DatesPage` opens the shared modal rather than an inline full calendar.
-- **Search settings:** Symbol management, Search help and Index maintenance expand inline. Search settings → Symbol management is an alternate presentation of the same feature reached through the full-screen routes above.
-- **Symbol management:** recognition switch, automatic-task controls/status, scan scope/progress, Advanced maintenance and Recovery copies. `SymbolTasks` is an embedded automation section, not a separate task-list screen.
-- **Individual Symbol settings:** name/options, native-task destination choices, errors and removal trigger. The task destinations are inline radio choices; Retrain opens the drawing modal.
-- **Recent:** source categories, List/Previews, pagination and page-number entry are states of the existing page/gallery.
-- **Seven-day agenda:** selected-event details expand within the agenda. Date navigation and its floating picker reuse the existing page.
-- **Plugin Settings:** configuration, connection/login/verification progress and result messages remain within Settings.
+## Menus, embedded sections, and prompts
 
-Sources: [Search](../src/supersearch/SearchScreen.tsx), [folder scope](../src/supersearch/SearchFolderScope.tsx), [symbol management](../src/supersearch/SymbolPanel.tsx), [symbol automation](../src/supersearch/SymbolTasks.tsx), [Recent](../src/PrettyRecentPages.tsx), [pagination](../src/PrettyScreen.tsx), [Settings](../src/PrettySettings.tsx).
+| Surface | Presentation |
+|---|---|
+| Search type selector and symbol selector | Anchored popup menus over Home/Search. Selecting a mode or symbol updates Search; Manage symbols opens the library window. |
+| Search results, permission/retry feedback, and PDF recognition consent | States or inline sections of Search. List/Previews share the current result data and pagination. |
+| Search folder scope | Browser embedded in the Filter / Sort window, with Cancel and Use folder. It has no full-page alternative or `inline` mode switch. Only validated direct subfolders of allowed roots are shown. |
+| Metadata choices, page-number entry, and recent-query list | Embedded controls in their owning page/window. |
+| Symbol scan scope/progress, Advanced maintenance, and Recovery copies | Sections of the library window. The underlying scanner, keyword, conversion, and recovery helpers remain active. |
+| Task destination choices | Radio choices in the individual symbol editor. They do not create a separate destination-selection page. |
+| Recognition/task/conversion enablement, symbol removal, keyword registration/refresh, and historical conversion confirmation | Native confirmation prompts. No additional plugin page is allocated. |
+| Symbol render-error boundary | Retry/Close content inside the library window's allocated area. It does not introduce another page or discard the outer navigation. |
 
-## Dormant alternatives and external destinations
+Sources: [selectors](../src/supersearch/SearchMode.tsx), [Search](../src/supersearch/SearchScreen.tsx), [folder browser](../src/supersearch/SearchFolderScope.tsx), [management](../src/supersearch/SymbolPanel.tsx), [symbol editor](../src/supersearch/SymbolSettings.tsx), [symbol boundary](../src/supersearch/SymbolBoundary.tsx).
 
-### Existing code that is not an active plugin screen
+## Exceptional root fallback
 
-- Search's live page states are `search`, `settings`, `filters` and `symbols`. There is no reachable `page='preview'` page. Previews are the gallery mode of the current results surface.
-- The old Search `Month`, full-screen `InkAsk` and `ResultList` implementations have no active rendering call sites. Current date selection uses the shared picker; actual PDF-recognition consent is inline.
-- `SearchFolderScope` has a full-screen rendering alternative, but the production caller passes `inline`.
-- Symbol editing/teaching supports inline alternatives, but current management callers use the full-screen modal versions. The older non-management results mode inside `SymbolPanel` is also not the active Symbol search route.
-- Legacy Keywords/Favorites Home render branches have no current navigation action into them. Integrated keyword search remains available. An old Favorites pin uses the native-availability/error path rather than opening that old plugin Favorites page.
-- The old full-screen Quick Access management/reorder presentation is not the current Home route. Active Home editing uses contextual tile actions and floating windows.
+**DashboardError remains a full-page root fallback** when Home configuration cannot load or its error boundary catches a rendering/initialization failure. It offers a route to Plugin Settings. It is an exceptional recovery surface, not a sixth normal secondary page group. Source: [App](../App.tsx).
 
-### Native destinations outside the plugin
+Other connection, indexing, permission, template, and save failures remain in their owning panes/windows or native prompts. Linked-task failure is now explicitly windowed as listed above.
 
-- Native To-do, launched by the Home To-do header action.
-- Native Calendar, launched by the Calendar Quick Access shortcut.
-- Native Search, launched by holding Search or using the Stars page's Native search action.
-- Native notebook/document viewers and the file manager, reached when opening files, pages or folders.
-- A native Favorites launch attempt from an inherited pin, with an unavailable message when unsupported. This is not an implemented plugin Favorites screen.
-- The device handwriting keyboard and operating-system permission/confirmation UI.
+## Retired presentation paths
 
-Sources: [active Home navigation](../src/PrettyHome.tsx), [open/launch helpers](../src/open.ts), [Search](../src/supersearch/SearchScreen.tsx), [Quick Access editor](../src/PrettyQuickEditor.tsx).
+The current source removes these duplicate or inactive UI presentations:
 
-Review the distinct reachable states above without inventing a total from component names: one component can supply several visual states, and the same management content can be hosted in a full-screen page or inline section.
+- Separate Home Stars, Keywords, and Favorites page branches. Stars uses Search; integrated keyword search remains active. An inherited Favorites shortcut can still follow the native availability/error path.
+- Search's standalone Settings page. Search preferences now live in Plugin Settings → Search, and global symbol preferences live in Plugin Settings → Symbols.
+- The old Search `Month`, full-page `InkAsk`, and `ResultList` presentation implementations. Active date selection uses the shared picker, PDF handwriting consent remains inline, and results use the current list/gallery.
+- The full-page Search Filter / Sort and Symbol management presentations.
+- The old inline Symbol editor/teacher variants and `SymbolPanel`'s non-management results branch. Search owns symbol results; management owns only library operations.
+- The full-page Add/Retrain drawing modal and full-page individual Symbol settings modal.
+- `SearchFolderScope`'s dormant full-page alternative and `inline` prop.
+- The old full-page Quick Access management/reorder presentation. Current editing uses the tile actions and floating editor.
+- Full-page Event details, inline agenda event details, and the full-page Linked task failure route.
+
+Removing presentation alternatives does not remove working search, scanner, metadata, task, keyword, or conversion helpers. A helper's file or exported name is not itself an extra screen.
+
+## Native destinations outside the plugin
+
+- Native To-do from the Home To-do header action.
+- Native Calendar from its sole Calendar Quick Access destination.
+- Native Search from holding the Search action.
+- Native notebook/document viewers and the file manager when opening files, pages, or folders.
+- A native Favorites launch attempt from an inherited pin, with an unavailable message when unsupported.
+- The device keyboard and operating-system permission/confirmation UI.
+
+Sources: [Home navigation](../src/PrettyHome.tsx), [native launch helpers](../src/open.ts), [shortcut editor](../src/PrettyQuickEditor.tsx).

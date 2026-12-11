@@ -8,6 +8,7 @@ import {AgendaEvent,compactEventRange,eventTimeRange,eventDuration,addCalendarDa
 import {INK,PAPER,DARK_GRAY,LIGHT_GRAY} from './prettyPalette';
 import {DESIGN,dashboardFont} from './prettyDesign';
 import {DottedRule} from './PrettyDivider';
+import {SCREEN_FONT} from './PrettyScreen';
 export {compactEventRange,compactEventTime} from './prettyCalendar';
 const FONT='GoogleSansFlex';
 export function hasTimeConflict(event:AgendaEvent,others:AgendaEvent[]):boolean{
@@ -37,7 +38,7 @@ export function AgendaRow({event,onPress,allEvents=[],scale=1,fontBoost=1,showSe
   const time=eventTimeRange(event);
   const hasDuration=!event.all_day&&event.startMillis!==event.endMillis;
   const wrap=hasDuration&&wrapEventDuration(time,overlapping);
-  const timeStyle={fontFamily:dashboardFont(showSelect?400:500),fontSize:DESIGN.secondary*scale*fontBoost,lineHeight:16*scale*fontBoost,color:INK,textAlign:'right' as const,includeFontPadding:false};
+  const timeStyle={fontFamily:showSelect?SCREEN_FONT:dashboardFont(500),fontSize:DESIGN.secondary*scale*fontBoost,lineHeight:16*scale*fontBoost,color:INK,textAlign:'right' as const,includeFontPadding:false};
   const duration=hasDuration?<View testID="event-duration-group" style={{flexDirection:'row',alignItems:'center',justifyContent:'flex-end',flexShrink:0}}><Text style={timeStyle}>{eventDuration(event).replace(/ /g,'\u00a0')}</Text>{overlapping&&<Conflict scale={scale}/>}</View>:null;
   return <TouchableOpacity accessibilityRole="button" accessibilityLabel={
     event.summary+'. '+compactEventRange(event)+(overlapping?'. Conflicts with another appointment':'')+
@@ -49,8 +50,8 @@ export function AgendaRow({event,onPress,allEvents=[],scale=1,fontBoost=1,showSe
     <Image source={approvedIcon('B10')} resizeMode="contain"
       style={{width:20*scale,height:20*scale,marginRight:DESIGN.iconGap*scale}}/>
     <Text numberOfLines={showSelect?undefined:3} ellipsizeMode="tail" style={{
-      fontFamily:dashboardFont(showSelect?500:600),fontSize:(showSelect?17.3:DESIGN.body)*scale*fontBoost,lineHeight:(showSelect?17.3*1.18:DESIGN.body*DESIGN.eventLine)*scale*fontBoost,
-      fontWeight:'normal',color:INK,flex:1,minWidth:0,marginRight:DESIGN.iconGap*scale,
+      fontFamily:showSelect?SCREEN_FONT:dashboardFont(600),fontSize:(showSelect?17.3:DESIGN.body)*scale*fontBoost,lineHeight:(showSelect?17.3*1.18:DESIGN.body*DESIGN.eventLine)*scale*fontBoost,
+      fontWeight:showSelect?'500':'normal',color:INK,flex:1,minWidth:0,marginRight:DESIGN.iconGap*scale,
       includeFontPadding:false}}>{event.summary}</Text>
     <View style={{alignItems:'flex-end',maxWidth:'62%',flexShrink:0}}>
       <View testID="event-time-line" style={{flexDirection:'row',alignItems:'center',justifyContent:'flex-end',flexWrap:'wrap'}}>
@@ -106,15 +107,6 @@ export function HomeAgendaList({events,scale,fontBoost,initialHeight,header,onEv
     </View></View>
   </View>;
 }
-export function AgendaDay({day,events,onEvent,scale=1}:{day:string;events:AgendaEvent[];
-  onEvent:(event:AgendaEvent)=>void;scale?:number}):React.JSX.Element{
-  return <View style={{paddingBottom:12*scale}}>
-    <Text style={{fontFamily:FONT,fontSize:20*scale,fontWeight:'600',color:INK,marginBottom:5*scale}}>{day}</Text>
-    {events.map(e=><AgendaRow key={e.key} event={e} allEvents={events} onPress={()=>onEvent(e)} scale={scale}/>)}
-    {!events.length&&<Text style={{fontFamily:FONT,fontSize:16*scale,color:INK}}>No events in current feed</Text>}
-  </View>;
-}
-
 /** Wall-clock schedule for selected local day. Clip overnight events to day bounds. */
 export function scheduleBounds(day:string,events:AgendaEvent[]){
   const midnight=new Date(day+'T00:00:00').getTime();

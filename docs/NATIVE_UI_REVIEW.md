@@ -1,75 +1,106 @@
 # Native UI reference and screen review ledger
 
-> Current requirements and audited status: [ACTIVE_REQUIREMENTS.md](ACTIVE_REQUIREMENTS.md). That register resolves conflicting older directions in this document; historical text is retained as context, not a second active backlog.
+[ACTIVE_REQUIREMENTS.md](ACTIVE_REQUIREMENTS.md) is the current request/status register. This ledger records references, ratified geometry and the remaining consolidated visual review. A ratified design, source implementation, automated check and physical acceptance are different evidence. No personal screenshots, handwriting, notebook data or task details are stored here.
 
-Status: active screen-by-screen review, beginning with the task due-date picker. No personal screenshots, notebook data or task details are stored here. All dimensions below are normalized proposals unless directly measured from a complete native screenshot. Ratification is separate from implementation and physical acceptance.
+## Current review scope and typography
 
-## Current typography correction
+Review every distinct page, window and important state internally, then present one consolidated candidate with readable details and explicit unresolved differences. The maintainer's later explicit navigation instructions authorize the current page/window and Settings restructuring; the older per-screen approval cadence is retired. Preserve S01/S02 ratifications and other approved behavior. Reference dimensions are proposals/normalized targets unless directly measured from a complete native screenshot.
 
-Google Sans Flex is limited to dashboard text. Every Supernote-modeled secondary screen and window must use Supernote's default fonts and corresponding native text sizes, including S01 and S02. This supersedes the older Google Sans Flex and estimated text-size clauses below, while retaining approved dialog geometry, controls and behavior. The historical point/reference-unit values document the previous implementation, not verified native metrics. Exact native font families and role sizes remain to establish and apply; the current code is not compliant yet. See the [reachable surface inventory](SCREEN_INVENTORY.md) and G04/H09 in [active requirements](ACTIVE_REQUIREMENTS.md). The plugin text-size control and old preference multiplier are removed independently of that migration.
+Google Sans Flex is limited to dashboard text. All Supernote-modeled secondary pages and windows, including S01/S02, require Supernote's default fonts and native role-specific sizes. Current reachable secondary source inherits the device/platform family instead of forcing Google Sans Flex. Exact native-app family/role metrics and physical parity are **still open**; existing approximate sizes are not verified native measurements. The old text-size setting and saved multiplier are removed independently. See G04/H09 and the [reachable surface inventory](SCREEN_INVENTORY.md).
 
-## Official reference index (checked 2026-12-10)
+## Official reference index — historical check on 2026-12-10
 
-| Area | Official source | What is established / limitation |
+These entries preserve the earlier reference check; they are not a fresh claim about the latest firmware or the device's installed version.
+
+| Area | Official source | Evidence recorded at that check / limitation |
 |---|---|---|
-| Manta / Nomad manual | [Download Manual](https://support.supernote.com/en_US/download-manual) | Lists V3.28.42; PDF URL https://ib.supernote.com/x2/X2_V3.28.42_EN.pdf could not be retrieved in this session. |
-| Firmware | [Manta & Nomad changelog](https://support.supernote.com/changelog-for-manta-and-nomad) | Lists Chauvet 3.32.46 dated Dec 3, 2026; actual installed firmware not established. |
-| To-do | [The To-Do App](https://support.supernote.com/Whats-New/the-to-do-app) | Native task selection, rename, immediate list selection, calendar icon and OK date confirmation, notebook link; official calendar and rename icon images inspected. Article updated Jun 26, 2024. Does not establish exact modal dimensions or font metrics. |
-| Calendar | [Supernote Calendar](https://support.supernote.com/en_US/Tools-Features/1752821-supernote-calendar) | Month/year popup with directional arrows, week-start setting and calendar navigation. |
-| Search | [Global Search Based on Categorization](https://support.supernote.com/organizing/global-search-using-categorization) | Category and format selection, results, sorting, display view and direct navigation. |
-| Quick Access | [Favorites and Quick Access](https://support.supernote.com/organizing/favorites-and-quick-access) | Native shortcut interaction reference; does not change unsupported native Favorites API determination. |
-| New Note / Recent / navigation | [Using the New Sidebar](https://support.supernote.com/en_US/Tools-Features/using-the-new-sidebar) | Native launcher, New Note, recent files popup and Quick Access. |
-| Icons | [Introduction to the Toolbar](https://support.supernote.com/en_US/Tools-Features/introduction-to-the-toolbar) | Native toolbar semantics; exact approved local SVGs remain the implementation source. |
+| Manta / Nomad manual | [Download Manual](https://support.supernote.com/en_US/download-manual) | Listed V3.28.42; the [linked PDF](https://ib.supernote.com/x2/X2_V3.28.42_EN.pdf) could not be retrieved in that session. |
+| Firmware | [Manta & Nomad changelog](https://support.supernote.com/changelog-for-manta-and-nomad) | Listed Chauvet 3.32.46 dated Dec 3, 2026; actual installed firmware was not established. |
+| To-do | [The To-Do App](https://support.supernote.com/Whats-New/the-to-do-app) | Task selection, rename, immediate list selection, calendar/OK date confirmation and notebook links; official calendar/rename icon images were inspected. Article update recorded as Jun 26, 2024. Exact modal/font metrics were not established. |
+| Calendar | [Supernote Calendar](https://support.supernote.com/en_US/Tools-Features/1752821-supernote-calendar) | Month/year popup, directional arrows, week-start setting and navigation. |
+| Search | [Global Search Based on Categorization](https://support.supernote.com/organizing/global-search-using-categorization) | Categories, formats, results, sorting, view selection and direct navigation. |
+| Quick Access | [Favorites and Quick Access](https://support.supernote.com/organizing/favorites-and-quick-access) | Native shortcut interaction reference; does not change the unsupported native Favorites API determination. |
+| New Note / Recent / navigation | [Using the New Sidebar](https://support.supernote.com/en_US/Tools-Features/using-the-new-sidebar) | Native launcher, New Note, recent-files popup and Quick Access. |
+| Icons | [Introduction to the Toolbar](https://support.supernote.com/en_US/Tools-Features/introduction-to-the-toolbar) | Toolbar semantics; the approved local SVGs remain the implementation source. |
 
-Older illustrated official manual indexed pages 112–113 (V3.24.38) describe task creation and contextual actions; full PDF unavailable in this session. Do not infer exact dimensions from search snippets. Use already supplied native device references to fill gaps; do not upload those images.
+Indexed older-manual pages 112–113 (V3.24.38) described task creation/contextual actions; the full PDF was unavailable in the prior session. Do not derive exact geometry from snippets. Already supplied private native photographs/crops and the latest Settings screenshot fill reference gaps, but are not copied into the repository or release.
 
-## S01 — Task due-date picker — ratified 2026-12-10
+## S01 — task due-date picker — ratified 2026-12-10
 
-Native evidence: existing private native photo shows a narrow portrait outline, no title/header, two adjacent month/year selectors with up/down triangles, muted adjacent values separated from the current value by thin rules, Monday-first grid, a filled circular selection, substantial footer breathing room, and equal wide outlined slightly rounded Cancel/OK buttons. Official To-do guide verifies B13-like calendar trigger and OK confirmation; official Calendar guide verifies month/year navigation. Native photo is cropped, so absolute width relative to full screen is not measurable. Official sources do not publish the exact font metrics.
+The supplied private native reference shows a narrow portrait outline without title/header, adjacent month/year selectors with up/down triangles, muted adjacent values separated from the current value by thin rules, a Monday-first grid, filled circular selection, footer breathing room and equal wide outlined slightly rounded Cancel/OK buttons. The photograph is cropped, so absolute width relative to the device screen is not measurable. Official To-do/Calendar sources establish the interaction, not exact typography or modal dimensions.
 
-Current implementation (265 source): width 62% of screen, width/height .70, body 17 times screen-based scale. User rejected the large calendar size. Ratified target: centered dialog width 54% of usable portrait screen, aspect ratio .70 (height 77.14% of screen width, about 58% of a 3:4 portrait screen). Compare to prior 62%: 13% smaller linear size and 24% less area at same ratio. Keep dialog geometry consistent for 4–6 week months; use a stable six-row grid region without showing out-of-month dates. Avoid scaling based on dashboard density or adding a title. Preserve readable regular-weight Google Sans Flex text, black/gray contrast, B28 previous/B27 next, thin square outer border and wide equal outlined footer buttons. Fit within available screen; never clip buttons or day targets. Dismiss handwriting keyboard for picker, restore parent draft on Cancel, commit only on OK. Today and No due date are explicitly approved SmartyNote-specific departures; use the reserved space below the grid without increasing dialog dimensions. User approved layout and both shortcuts with no additional feedback. S01 implementation updated to the ratified dimensions with fit-to-window cap, proportionate interior scale and stable six-row grid; physical verification remains pending.
+The earlier 265 source used 62% screen width and .70 width/height and was rejected as too large. The **ratified target is centered 54% of usable portrait width with .70 width/height**, capped to fit available space. This is approximately 58% of a 3:4 portrait screen's height. Keep a stable six-row region for all month lengths without out-of-month dates, B28 previous/B27 next month/year controls, thin square outer border, regular native typography and equal wide outlined footer buttons. Never clip the footer or day targets and do not scale from dashboard density.
 
-## Review queue
+Today and No due date are approved SmartyNote additions within the existing reserved area, without increasing the dialog dimensions. Dismiss handwriting input while open, preserve the parent draft on Cancel, and commit only on OK. Non-task date windows omit No due date. The later font correction replaces the old Google Sans Flex clause without changing ratified geometry or behavior.
 
-| Screen | Status |
-|---|---|
-| S01 Task due-date picker | Ratified; implemented; awaiting CI and physical verification |
-| S02 Add Task | Ratified; implemented; awaiting CI and physical verification |
-| S03 Rename Task | Active — proposal |
-| S04 Move to | Pending individual review; current list reference and immediate move previously approved |
-| S05 Delete Prompt | Pending individual review |
-| S06 To-do selected row | Pending individual review; contextual actions/no reordering previously agreed |
-| S07 Dashboard | Preserve approved 255 quadrant headers with B82; review remaining concerns only |
-| S08 Seven-day agenda | Pending |
-| S09 Event details | Pending |
-| S10 New Note / template | Preserve approved preview; review only outstanding issues |
-| S11 Quick Access management | Pending |
-| S12 Quick Access editor | Pending |
-| S13 Quick Access icon picker | Pending |
-| S14 Recent Notes list and previews | Pending |
-| S15 Search landing, results, filters and settings | Review individual states separately |
-| S16 SymbolSearch and management | Review individual states separately |
-| S17 Symbol teaching and retraining | Pending; original functionality, native conventions |
-| S18 Task automation settings | Pending |
-| S19 SmartyNote settings | Pending |
-
-No broad screen redesign is ratified by this ledger. Record each accepted design and later actual device result separately.
+Geometry and draft/cancel/save paths are in source and preceded the current navigation follow-up. Exact font/role sizes, physical dimensions, month/year interaction, all month lengths and keyboard restoration remain to verify on device.
 
 ## S02 — Add Task — ratified 2026-12-10
 
-Official [To-Do App guide](https://support.supernote.com/Whats-New/the-to-do-app), Create a To-Do task: enter name, calendar icon at right, select date if desired, Add to create. The native device reference previously supplied shows an inline entry row within the To-do screen, clear-text control when populated and native handwriting input. SmartyNote intentionally uses a floating Add Task dialog because the dashboard quadrant has no permanent input row. Match native Edit Task dialog framing (centered regular-weight title, thin horizontal dividers, square outline, outlined Cancel and solid black Add aligned right). Retain the current 265 compact width target of 70% usable screen width; height content-based with no empty panel. Approximate reference-unit typography: 18 title, 17 input/action, 16 due-date label at 760 screen width, independent of dashboard density. Exact native metrics unavailable. B56 clear input only when populated; B13 calendar opens ratified S01; native handwriting autofocus where supported. Add disabled for empty/whitespace name or active/uncertain write. No list selector: create in Inbox even when no custom lists exist. Optional chosen date displayed under field in native-friendly US format rather than ISO (approved). Preserve draft across date-picker Cancel/OK; Add commits once with read-back verification; Cancel discards unsaved draft. User approved S02 without revisions. The existing 70% width, layout and controls are retained; the due-date label is now formatted as month name and day, and draft/date behavior has regression coverage. Use synthetic sample content only.
+The official To-do creation flow uses a name field, calendar trigger, optional date and Add. The private native reference includes clear text and handwriting input. SmartyNote intentionally uses a floating window because its dashboard quadrant has no permanent task-entry row.
 
-## S03 — Rename Task — proposed, awaiting ratification
+Retain the approved 70% usable-width, content-height window: square outline, centered regular title, thin horizontal dividers, single name entry, B56 clear only when populated, B13 opening S01, outlined Cancel and black Add aligned right. Request handwriting autofocus where supported. Show optional due date in friendly US month/day form and keep ISO only in data.
 
-Official To-Do App guide, Rename tasks: select task, tap the pencil, enter new name, tap OK. The previously supplied native Edit Task photograph shows a square outline, centered regular title, two thin horizontal rules, single prefilled text field with clear-text circle at right, right-aligned outlined Cancel and black OK, and handwriting keyboard. The native photo is cropped; its approximate width-to-height ratio is 1.9 and exact screen width/typography are unavailable. Proposed: match S02 width of 70% usable screen width, with native-like approximately 1.9 width/height at normal one-line content, generous padding, and no clipping when keyboard is open. Use the S02 regular Google Sans Flex typography (18 title, 17 entry/action at reference width 760), B08 contextual Rename trigger, B56 clear control, no calendar/list/delete controls, prefilled text with caret at end where supported, autofocus native handwriting input, disabled OK for blank name or active write. Cancel discards draft; OK renames existing task only, preserving date, list and notebook link. Return to dashboard after verified save. No unapproved application change until S03 ratification.
+Create in real native Inbox even if there are no custom lists; no list selector. Disable blank/inflight/uncertain Add, preserve the draft across S01 Cancel/OK, commit once with read-back verification, and discard unsaved draft on Cancel. Existing 18/17/16 reference-unit text sizes are historical implementation estimates, not the governing native metrics. The typography correction applies here too. Layout and date-label behavior are implemented; physical input, verified task delivery and native typography remain open.
 
-## Consolidated user design review (2026-12-10; supersedes individual approval cadence)
-Perform the native-first, screen-by-screen reference comparison and design QA independently for every distinct screen, dialog and important state. This is an internal development requirement, not a sequence of user approval gates. After completing the review, present one consolidated visual review package with a consistent device-scale overview, readable detail views, approved SVG usages, key interactions, explicit deviations from native, and genuinely unresolved decisions. Provide a single opportunity to approve the entire proposal with exceptions; do not require individual confirmations for each screen. Preserve prior ratifications (S01 calendar and S02 Add Task) and all established functional, privacy, versioning and safety requirements. Do not silently change approved designs. Pending screens may be prepared and reviewed together; batch ratification is sufficient for implementation. Distinguish design proposals, implemented behavior, automated checks and physical device acceptance. Do not request new reference photos unless essential information is unavailable from official sources and existing references. No new application changes are authorized by this process change alone.
+## S03 — Rename Task — consolidated visual review still open
 
-## Latest maintainer direction — consolidated review
-Retain S01/S02 approvals; revise pending designs using native references without per-screen approval. S07 Quick Access uses contextual on-dashboard operations and Insert popup; remove management page and standalone edit/view-all; icon keyboard instead of labeled catalog. S08/S14 top-right Today, shared date navigation window. S15 dashboard search icon only; Search visual overhaul, shared result view controls and page gallery with Recent, shared range picker. Source comparison: repository 01.13 matrix explicitly records Today top-right in Recent, not a separate Events requirement. Earlier conversation search unavailable; do not state an unverified historic Events decision. Official To-do reorder reference https://support.supernote.com/Whats-New/the-to-do-app provides up/down directional artwork; B84 replicates outline up arrow and runtime rotations. No user-specific images in repo. Most Opened has no verified native source; local tracking explicitly rejected; native history remains no-go. Next consolidated review must include Search/Recent shared list and sort behavior, modal layouts/keyboard, and all remaining screens and functional states.
+The official flow is select task, pencil, name, OK. The private Edit Task photo shows a square outline, centered regular title, two thin rules, prefilled field with clear circle, outlined Cancel, black OK and handwriting input. It is cropped; approximately 1.9 width/height is a reference estimate, not an exact native measurement.
 
-## Latest maintainer clarifications
-Feasibility questions are not implementation authorization. No persistent open dates/counts or new history store. The inherited opened.json use is removed from the modified-files fallback. S07 visual correction: equal artwork height and equal gaps for Search/A01/B12; contextual controls inside selected shortcut tile, not header; B08 rename compact window plus icon-only keyboard, B31 Link type window modeled on native Move to, B47 delete, B84 Left–Up–Down–Right. The two-row layout inside a half-width tile is a space-driven implementation choice; retain the neighboring tile and validate tap targets. References: supplied private native task photo and header crop (not stored), official global search guide above, ETSI EG 202 116 §8.2.4.2 https://www.etsi.org/deliver/etsi_eg/202100_202199/202116/01.02.02_60/eg_202116v010202p.pdf and Microsoft keyboard interaction guidance https://learn.microsoft.com/en-us/windows/win32/uxguide/inter-keyboard. Guidance supports spatial direction relationships and reading order; flattened order is an adaptation, not a standards mandate. No separate approval request for routine design. Full Search/Recent list/sort and remaining review outstanding.
+The current compact source uses the S02-related 70% width, B08 trigger, prefilled name, B56 clear and Cancel/OK. Preserve due date, list and link; disable blank/inflight writes and verify rename. Avoid clipping with handwriting input. Exact padding, role sizes, physical height and native comparison remain in the consolidated review. This pending visual refinement does not revive an individual approval gate or authorize unrelated behavior changes.
 
-Latest user correction: single-row selected shortcut same geometry, text truncation, native edit order Rename/Link/Up/Down/Left/Right/Delete. Verified rendered SVG B84 against enlarged native task photo: outlined arrow family matches, B21/B22 chevrons, B52/B53 line arrows and B43 object move do not. B84 is close replication not extracted asset; keep original artwork and use rotations. Existing five link types remain. Upstream SuperSearch main supports only Best match and Newest first. Shared native metadata sort/filter requested; no private open history and explicitly delete inherited opened.json on upgrade, exact file name only. Source changes pending CI and device verification. All prior photos remain private.
+## Current navigation and Settings specification
+
+The current explicit navigation direction keeps **five secondary page groups**: seven-day events, Recent, Search, plugin Settings and New Note/Templates. Symbols and Stars are modes of Search. Home remains the dashboard. Native app/viewer launches are external destinations.
+
+| Surface | Current treatment and source status | Native/device review still needed |
+|---|---|---|
+| Plugin Settings | Full page with persistent left Calendar/To-do/Search/Symbols/About rail, dotted separators, selected state, solid vertical divider and right content pane | Compare against supplied native Settings reference; verify fonts/sizes, scrolling and category/keyboard behavior |
+| Search preferences | Content pane in plugin Settings → Search, opened by ordinary Search gear; returns to mounted results | Query/scope/view preservation, preference propagation, maintenance cancellation and restart |
+| Global symbol preferences | Content pane in plugin Settings → Symbols, opened by Symbol search gear; recognition and automatic-task controls with library launcher | Master/per-symbol independence, persistence and accurate task state/counts |
+| Symbol library | Floating native-style management window from Search selector or Settings | Native spacing, parent context and failure recovery |
+| Symbol teaching/retraining | Dedicated floating drawing window over library/editor | Actual pen input, capture area, keyboard and busy/cancel behavior |
+| Individual Symbol settings | Floating editor with verified save/remove and retraining window | Options/routing independence, nested-window return, storage failure recovery |
+| Search Filter / Sort | Shared Search/Recent `PrettyWindow` at .76 width/.8 height with Close/Done; folder scope remains a local pane and date selection a nested S01 window | Back order, no hidden constraints, results/context preservation and usable consent/error states |
+| Event details | Floating read-only window from Home or seven-day agenda | Native sizing, rich-field scrolling, agenda/date context and physical stacking |
+| Stars | Existing Search screen in Stars mode | Actual metadata-backed results after native allowlist repair |
+| Linked-task failure | Floating recovery information window; **derived safeguard**, not an explicit new page request | Return to task context without opening an unverified target |
+| Dashboard load/render error | Exceptional root fallback with Settings access; **derived safeguard**, not a normal page group | Recovery remains possible even when Home cannot render |
+
+These states are implemented in current working source; integrated validation, new native packaging and physical verification remain separate. Symbol-library/drawing/individual-editor windows do not establish that previously failing real handwriting/task flows now work.
+
+## Review queue
+
+The IDs are retained for continuity; retired pages are represented by their current replacement surface, not a request to restore them. This is an internal consolidated review queue.
+
+| ID / surface | Current status and remaining review |
+|---|---|
+| S01 Task due-date picker | Ratified geometry/interactions implemented; exact native typography and physical acceptance open |
+| S02 Add Task | Ratified geometry/interactions implemented; actual native input/delivery and typography open |
+| S03 Rename Task | Current compact window; remaining visual refinement in consolidated review |
+| S04 Move to | Current-list reference and immediate move approved; window proportions/native behavior unverified |
+| S05 Delete Prompt | Current B81/native-style confirmation; physical layout/deletion verification open |
+| S06 To-do selected row | Contextual actions/no reordering retained; actual tap targets and selection review open |
+| S07 Dashboard | Preserve approved headers, optical Search/A01/B12 spacing and fixed-size one-row Quick Access controls |
+| S08 Seven-day agenda | Full page, equal arrows, top-right Today and S01 date selection; physical fit open |
+| S09 Event details | Floating window; read-only content and origin/context review open |
+| S10 New Note / Templates | Preserve approved preview and active flow; typography/native creation acceptance open |
+| S11 Quick Access contextual controls | Separate management page retired; review original-size selected tile and neighbor movement |
+| S12 Quick Access editor | Compact create/rename/link windows; inactive full-screen branches removed; keyboard/persistence review open |
+| S13 Quick Access icon picker | Icon-only keyboard with all 84 choices; no labeled/searchable catalog; physical targets open |
+| S14 Recent List/Page previews | Shared controls/gallery/Filter window and local New pages Retry implemented; exact row/sort parity and native retry/data acceptance open |
+| S15 Search | Results page, Filter / Sort window and shared Settings pane; review each state and return path |
+| S16 Symbol search/library | Search mode plus library window, not extra full-screen management; physical recognition/search failures remain |
+| S17 Symbol teaching/retraining | Floating drawing window; pen input and persistence need real-device acceptance |
+| S18 Task automation settings | Global controls in Symbols Settings pane; per-symbol route in editor; real workflow remains open |
+| S19 Plugin Settings | New persistent category rail/right pane; reference comparison and connection/return behavior open |
+
+## Directional artwork, data and release boundaries
+
+B84 was visually compared with the enlarged private native task reference. It replicates the native outline arrow family; B21/B22 chevrons, B52/B53 line arrows and B43 object-move artwork are not interchangeable substitutes. It is a close native-reference-derived replica, not an extracted native asset. Keep its source and use rotations.
+
+The latest Quick Access order is **Rename, Link type, Up, Down, Left, Right, Delete in one row inside the unchanged tile**. The former two-row/spatial-order adaptation is retired. Keep all five supported destinations, exact-page/folder browsing and the singleton Calendar/Stars rule. A link example never authorizes changed destination semantics.
+
+Native metadata sort/filter fields are explicitly requested in Search/Recent. No local opens/counts tracker or Most Opened inference is allowed; retain true Modified when native history is unavailable. Delete only the retired `opened.json` in the two intended cache locations. The metadata/search-mode filename allowlist mismatches are repaired in current source, with native integration still unverified.
+
+Current navigation, platform-font inheritance, singleton and cache changes need a new `01.15.BBB` validation/build/package record. The passing 01.15.272 evidence belongs to its published source and remains historical. No new physical review, native typography measurement or production acceptance is implied. The consolidated visual package must still cover real states, keyboard behavior, shared Search/Recent rows/sort, approved artwork and unresolved native limitations. All reference photographs remain private.

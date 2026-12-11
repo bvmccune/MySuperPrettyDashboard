@@ -12,11 +12,11 @@ function DashboardError({message}:{message:string}):React.JSX.Element {
   return <View style={{flex:1,backgroundColor:'#fff'}}>
     <PrettyScreenHeader title="Dashboard error" left={{label:'Settings',onPress:()=>setRoute('config')}}/>
     <View style={{flex:1,padding:25,justifyContent:'center'}}>
-    <Text style={{fontFamily:'GoogleSansFlex',fontSize:25,fontWeight:'600',color:'#111'}}>Dashboard could not load</Text>
-    <Text style={{fontFamily:'GoogleSansFlex',fontSize:18,color:'#333',marginVertical:12}}>{message}</Text>
+    <Text style={{fontSize:25,fontWeight:'600',color:'#111'}}>Dashboard could not load</Text>
+    <Text style={{fontSize:18,color:'#333',marginVertical:12}}>{message}</Text>
     <TouchableOpacity onPress={()=>setRoute('config')} accessibilityRole="button"
       style={{alignSelf:'flex-start',backgroundColor:'#111',padding:12,borderRadius:6}}>
-      <Text style={{fontFamily:'GoogleSansFlex',fontSize:18,color:'#fff'}}>Return to Settings</Text>
+      <Text style={{fontSize:18,color:'#fff'}}>Return to Settings</Text>
     </TouchableOpacity>
     </View>
   </View>;

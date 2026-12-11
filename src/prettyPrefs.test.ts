@@ -37,6 +37,22 @@ it('preserves Calendar link and custom icon',()=>{
  expect(normalPretty({quick:[pin]}).quick).toEqual([pin]);
 });
 
+it('reconciles duplicate app destinations while preserving first choices and distinct notebook pages',async()=>{
+ const quick=[
+  {kind:'note-last',path:'app:stars',label:'First Stars',icon:'B05'},
+  {kind:'note-page',path:'/storage/emulated/0/Note/Example.note',label:'Page two',page:2},
+  {kind:'note-last',path:'app:calendar',label:'First Calendar',icon:'B13'},
+  {kind:'folder',path:'app:stars',label:'Duplicate Stars',icon:'B69'},
+  {kind:'note-page',path:'/storage/emulated/0/Note/Example.note',label:'Page three',page:3},
+  {kind:'note-last',path:'app:calendar',label:'Duplicate Calendar',icon:'B10'},
+ ];
+ const expected=normalPretty({quick,favorites:[]});
+ expect(expected.quick.map(p=>p.label)).toEqual(['First Stars','Page two','First Calendar','Page three']);
+ expect(expected.quick.filter(p=>p.path.endsWith('.note')).map(p=>p.kind==='note-page'?p.page:undefined)).toEqual([2,3]);
+ NativeModules.DashboardNative.readTextFile.mockResolvedValueOnce(JSON.stringify({quick,favorites:[]}));
+ await expect(loadPrettyPrefsStrict()).resolves.toEqual(expected);
+});
+
 it('supports all 84 registered functional icons and migrates disallowed choices',()=>{
  expect(QUICK_ICONS.filter(x=>/^B\d{2}$/.test(x))).toEqual(Array.from({length:84},(_,i)=>'B'+String(i+1).padStart(2,'0')));
  const p=normalPretty({quick:[{kind:'note-last',label:'A',path:'/storage/emulated/0/Note/A.note',icon:'stardust'},{kind:'folder',label:'B',path:'/storage/emulated/0/Note/B',icon:'star-filled'}]});

@@ -39,8 +39,15 @@ function validPin(raw: any): raw is ShortcutItem {
     typeof raw.label === 'string' && ['folder','note-last','note-page'].includes(raw.kind);
 }
 export function normalPretty(raw: any): PrettyPrefs {
+  const appDestinations=new Set<string>();
+  const quick:QuickPin[]=(Array.isArray(raw?.quick)?raw.quick.filter(validPin).map(normalizeQuick):[])
+    .filter((pin:QuickPin)=>{
+      if(pin.path!=='app:stars'&&pin.path!=='app:calendar')return true;
+      if(appDestinations.has(pin.path))return false;
+      appDestinations.add(pin.path);return true;
+    });
   return {
-    quick: (Array.isArray(raw?.quick) ? raw.quick.filter(validPin).map(normalizeQuick) : []).slice(0,30),
+    quick: quick.slice(0,30),
     favorites: (Array.isArray(raw?.favorites) ? raw.favorites.filter((p:any)=>validPin(p)&&p.path.startsWith('/storage/')) : []).slice(0,30),
   };
 }
@@ -51,7 +58,7 @@ export async function loadPrettyPrefs(legacy?: DashboardConfig | null): Promise<
   } catch { /* first run / absent file */ }
   const old = legacy?.zones.filter(z => z.type === 'shortcuts')
     .flatMap(z => z.type === 'shortcuts' ? z.items : []) ?? [];
-  return {...DEFAULT_PRETTY, quick: old.filter(validPin).map(normalizeQuick)};
+  return normalPretty({...DEFAULT_PRETTY,quick:old});
 }
 /** Read-back verification must fail if storage is unreadable. Startup's default
  * fallback is useful there, but must never count as a successful empty save. */

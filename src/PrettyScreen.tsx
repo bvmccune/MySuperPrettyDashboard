@@ -2,9 +2,11 @@
 import React,{useState} from 'react';
 import {Image,Text,TextInput,TouchableOpacity,View} from 'react-native';
 import {ApprovedIcon,approvedIcon} from './approvedIcons';
-export const SCREEN_FONT='GoogleSansFlex';
+// Secondary UI inherits the device/platform typeface. Exact native app role
+// metrics remain a physical reference check; never force the dashboard font.
+export const SCREEN_FONT: string | undefined=undefined;
 export const SCREEN_BODY=21;
-type HeaderAction={label:string;icon?:ApprovedIcon;onPress:()=>void;disabled?:boolean;accessibilityLabel?:string};
+export type HeaderAction={label:string;icon?:ApprovedIcon;onPress:()=>void;disabled?:boolean;accessibilityLabel?:string};
 export function PrettyScreenHeader({title,left,right}:{title:string;left?:HeaderAction;right?:HeaderAction}):React.JSX.Element{
   const action=(a:HeaderAction|undefined,side:'left'|'right')=>
     <View style={{width:'24%',justifyContent:'center',alignItems:side==='left'?'flex-start':'flex-end'}}>
