@@ -2,7 +2,7 @@
 
 This inventory records the latest navigation direction and its implementation in the current source. Normal full-page navigation consists of **Home plus five page groups**: New Note, Search, Recent, Seven-day agenda, and Plugin Settings. Search includes Symbols and Stars modes. Editors, filters, event details, symbol management, and drawing open as floating windows over their originating page.
 
-“Implemented” below means the presentation and entry path exist in source. It does not establish a successful packaged build or physical Supernote acceptance. See [active requirements](ACTIVE_REQUIREMENTS.md) for the broader implementation and acceptance record.
+“Implemented” below means the presentation and entry path exist in source. This inventory is packaged in [01.15.274](https://github.com/bvmccune/MySuperPrettyDashboard/releases/tag/v01.15.274), application source [`fe74e71e6c7bf8287812256ce66d99e246c3b174`](https://github.com/bvmccune/MySuperPrettyDashboard/commit/fe74e71e6c7bf8287812256ce66d99e246c3b174), [independent validation 143](https://github.com/bvmccune/MySuperPrettyDashboard/actions/runs/48713663126) and [native build 274](https://github.com/bvmccune/MySuperPrettyDashboard/actions/runs/48713663106). Both workflows pass, including native package verification. Physical Supernote acceptance remains separate. See [active requirements](ACTIVE_REQUIREMENTS.md) for the broader implementation and acceptance record.
 
 ## Typography direction and evidence boundary
 
@@ -44,7 +44,7 @@ Sources: [Settings rail and hosting](../src/PrettySettings.tsx), [Search prefere
 |---|---|---|---|
 | **Event details** | Tap an event on Home or in Seven-day agenda. | Centered window over the originating page; closing restores that page. | [Home event window](../src/PrettyHome.tsx) |
 | **Search Filter / Sort** | Search → Filter / Sort. | Centered window over live results. Filters apply immediately. Closing preserves the query, mode, results, view, and selected symbol. The folder browser is embedded here; date selection uses the shared picker window. | [Search window](../src/supersearch/SearchScreen.tsx), [folder browser](../src/supersearch/SearchFolderScope.tsx) |
-| **Recent Filter / Sort** | Recent → Filter / Sort. | Existing centered window with shared metadata controls. Recent's selected category/date and List/Previews mode remain in the page. | [Recent](../src/PrettyRecentPages.tsx), [metadata controls](../src/PrettyMetadataControls.tsx) |
+| **Recent Filter / Sort** | Recent → Filter / Sort. | Shared `PrettyWindow` at .76 width/.8 height, matching Search's Close/Done presentation, with shared metadata controls. Recent's selected category/date and List/Previews mode remain in the page. | [Recent](../src/PrettyRecentPages.tsx), [metadata controls](../src/PrettyMetadataControls.tsx) |
 | **Symbol management** | Plugin Settings → Symbols → Manage symbols; Search's symbol selector → Manage symbols; Search Settings pane's management action. | Shared library content inside a floating window. It contains Add/Edit/Remove access, scan scope, historical scanning, keyword maintenance, conversion, and recovery copies. Closing signals an active scan/maintenance operation to cancel. Global recognition/task switches live in the Symbols settings pane. | [management content](../src/supersearch/SymbolPanel.tsx), [Settings host](../src/PrettySettings.tsx), [Search host](../src/supersearch/SearchScreen.tsx) |
 | **Individual Symbol settings** | Symbol management → tap a symbol; Add symbol → successful drawing save. | Floating editor for name, recognition, native keyword registration, search visibility, digital conversion, and task destination. Save is locked while writing. Cancel discards unsaved editor options. Retrain opens another floating window while the editor's draft remains mounted. | [symbol editor](../src/supersearch/SymbolSettings.tsx) |
 | **Add symbol / Retrain symbol** | Management → Add symbol; individual editor → Retrain symbol. | The same floating drawing window handles both actions. Pen capture prevents its ScrollView from taking an active stroke. Cancel discards the drawing; a failed save retains it. Save and close are locked during a save. Add proceeds to the new symbol's editor; Retrain returns to the existing editor without replacing its unsaved option draft. | [teacher](../src/supersearch/SymbolTeacher.tsx), [management](../src/supersearch/SymbolPanel.tsx), [editor](../src/supersearch/SymbolSettings.tsx) |
@@ -94,6 +94,8 @@ The current source removes these duplicate or inactive UI presentations:
 - `SearchFolderScope`'s dormant full-page alternative and `inline` prop.
 - The old full-page Quick Access management/reorder presentation. Current editing uses the tile actions and floating editor.
 - Full-page Event details, inline agenda event details, and the full-page Linked task failure route.
+
+The orphan symbol-results helper/test pair, unused `AgendaDay`, and inactive enclosure-hint module/runtime hook are also removed. The supported task gesture remains highlight first, then the assigned symbol; a manually drawn enclosure is not an active trigger.
 
 Removing presentation alternatives does not remove working search, scanner, metadata, task, keyword, or conversion helpers. A helper's file or exported name is not itself an extra screen.
 

@@ -67,7 +67,7 @@ The current explicit navigation direction keeps **five secondary page groups**: 
 | Linked-task failure | Floating recovery information window; **derived safeguard**, not an explicit new page request | Return to task context without opening an unverified target |
 | Dashboard load/render error | Exceptional root fallback with Settings access; **derived safeguard**, not a normal page group | Recovery remains possible even when Home cannot render |
 
-These states are implemented in current working source; integrated validation, new native packaging and physical verification remain separate. Symbol-library/drawing/individual-editor windows do not establish that previously failing real handwriting/task flows now work.
+These states are implemented and packaged in 01.15.274; integrated validation and native packaging pass, while physical verification remains separate. Symbol-library/drawing/individual-editor windows do not establish that previously failing real handwriting/task flows now work.
 
 ## Review queue
 
@@ -103,4 +103,4 @@ The latest Quick Access order is **Rename, Link type, Up, Down, Left, Right, Del
 
 Native metadata sort/filter fields are explicitly requested in Search/Recent. No local opens/counts tracker or Most Opened inference is allowed; retain true Modified when native history is unavailable. Delete only the retired `opened.json` in the two intended cache locations. The metadata/search-mode filename allowlist mismatches are repaired in current source, with native integration still unverified.
 
-Current navigation, platform-font inheritance, singleton and cache changes need a new `01.15.BBB` validation/build/package record. The passing 01.15.272 evidence belongs to its published source and remains historical. No new physical review, native typography measurement or production acceptance is implied. The consolidated visual package must still cover real states, keyboard behavior, shared Search/Recent rows/sort, approved artwork and unresolved native limitations. All reference photographs remain private.
+Current navigation, platform-font inheritance, singleton, cache and cleanup changes have their own passing record: [01.15.274](https://github.com/bvmccune/MySuperPrettyDashboard/releases/tag/v01.15.274), application source [`fe74e71e6c7bf8287812256ce66d99e246c3b174`](https://github.com/bvmccune/MySuperPrettyDashboard/commit/fe74e71e6c7bf8287812256ce66d99e246c3b174), [independent validation 143](https://github.com/bvmccune/MySuperPrettyDashboard/actions/runs/48713663126) and [native build 274](https://github.com/bvmccune/MySuperPrettyDashboard/actions/runs/48713663106). The 01.15.272 evidence remains historical. No new physical review, native typography measurement or production acceptance is implied. The consolidated visual package must still cover real states, keyboard behavior, shared Search/Recent rows/sort, approved artwork and unresolved native limitations. All reference photographs remain private.
