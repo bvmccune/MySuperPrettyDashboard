@@ -1,8 +1,14 @@
-# Icon registry — artwork and usage ratified
+# Icon registry — artwork and permitted usage
 
 > Current requirements and audited status: [ACTIVE_REQUIREMENTS.md](ACTIVE_REQUIREMENTS.md). That register resolves conflicting older directions in this document; historical text is retained as context, not a second active backlog.
 
 This registry records icon artwork and permitted meanings; it does not certify a working build or device appearance. The current manifest contains 90 SVGs: A01–A06 and B01–B84, with 84 functional Quick Access choices. The original 89 designs and their recorded assignments were ratified; B84 is the separately authorized native-reference-derived direction-arrow replication, with physical comparison still pending. Exact sources are in [assets/icons](../assets/icons/); [manifest.json](../assets/icons/manifest.json) maps stable IDs to canonical filenames and Git blob hashes. The active requirements register controls later usage corrections; older counts and provisional restrictions below are historical.
+
+## Settings navigation usage under current wireframe review
+
+The latest native navigation reference permits the approved **B21 Back / B22 Forward** pair for the proposed Settings hierarchy, including navigation to individual-symbol configuration owned by Settings. This replaces the earlier blanket restriction against their use for Settings return/navigation. It does not ratify an exact pane/window hierarchy, placement or save behavior: those choices remain under wireframe review and are not implemented in 01.15.274.
+
+Reuse the existing SVGs unchanged, with accessible labels that identify the destination or parent. Back/Forward navigate within the reviewed hierarchy; they must not silently save options. B57 retains Close/dismiss semantics, B84 remains Quick Access movement, and B52/B53 stay reserved. No new artwork, asset generation, build or version change is part of this documentation update. See N04/N06/N07 in [active requirements](ACTIVE_REQUIREMENTS.md).
 
 ## Whimsical artwork
 
@@ -19,7 +25,7 @@ This registry records icon artwork and permitted meanings; it does not certify a
 
 Every approved functional icon (B01–B84, including B64 and icons reserved for future functional use) is available as a user-selectable Quick Access shortcut icon, regardless of the shortcut destination or its type. This is an explicit exception to the per-icon functional usage restrictions: the selected artwork is a visual identifier only and does not change the shortcut action, trigger the icon's normal function, or authorize additional use elsewhere in the UI. Use the exact approved SVGs and stable icon IDs from the manifest. Do not add unapproved artwork or duplicate source assets.
 
-The functional-use restrictions below apply to system-assigned controls and indicators, not to user-selected Quick Access shortcut artwork. Existing whimsical artwork assignments remain unchanged.
+The functional-use restrictions below apply to system-assigned controls and indicators, not to user-selected Quick Access shortcut artwork. Existing whimsical artwork assignments remain unchanged. Choosing Search/category/symbol artwork does not create a corresponding shortcut action. General Search/category/query/specific-symbol Quick Access support remains feasibility exploration only; the current one-Stars/one-Calendar destination rule is unchanged.
 
 ## Functional artwork
 
@@ -45,8 +51,8 @@ The functional-use restrictions below apply to system-assigned controls and indi
 | B18 | open-notebook.svg | Recently opened notebooks, open notebook shortcut and opening notebooks from results |
 | B19 | cloud-sync.svg | Supernote Cloud and task synchronization |
 | B20 | wifi.svg | Universal Wi-Fi |
-| B21 | back-arrow.svg | Previous day/week/month/page/preview group; NOT return to previous screen |
-| B22 | forward-arrow.svg | Next day/week/month/page/preview group; entering folders and destination navigation; NOT return to previous screen |
+| B21 | back-arrow.svg | Previous day/week/month/page/preview group; also permitted for proposed Settings hierarchy Back under the latest native navigation direction. Exact Settings layout/placement is under wireframe review, not shipped; no broader screen-return assignment is implied. |
+| B22 | forward-arrow.svg | Next day/week/month/page/preview group; entering folders/destinations; also permitted for proposed Settings hierarchy Forward into a settings detail. Exact Settings layout/placement is under wireframe review, not shipped; no broader navigation assignment is implied. |
 | B23 | insert.svg | Insert function; Quick Access quadrant header opens new shortcut window; add symbol in symbol management; NOT new task, new notebook or link |
 | B24 | text.svg | Typed text search mode and results |
 | B25 | link.svg | Link; reserved, no active assignment |
