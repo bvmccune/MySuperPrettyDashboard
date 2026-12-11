@@ -1,6 +1,6 @@
 # Next SmartyNote device test
 
-Use the final `SmartyNote-01.15.BBB.snplg` linked in [RELEASE_VERIFICATION.md](RELEASE_VERIFICATION.md). The displayed build, plugin manifest and filename must match. This remains device-review cycle **01.15**; production rollback **00.11.137** stays available.
+Use **[SmartyNote-01.15.275.snplg](https://github.com/bvmccune/MySuperPrettyDashboard/releases/download/v01.15.275/SmartyNote-01.15.275.snplg)**, verified in [RELEASE_VERIFICATION.md](RELEASE_VERIFICATION.md). The displayed build, plugin manifest and filename must match. This remains device-review cycle **01.15**; production rollback **00.11.137** stays available.
 
 The source implementation and automated/package gates are recorded separately. This is the physical acceptance sequence for all changed and retained flows, using the existing [126 requirement IDs](ACTIVE_REQUIREMENTS.md). No new design approval is required before testing.
 
@@ -10,8 +10,8 @@ Requirements: Y02, Y05, N06, V01–V04.
 
 1. Install the new package and confirm its version in About/dashboard.
 2. Open **Settings → Symbols**. The library should be empty, with Teach a new symbol available. Automatic recognition/task creation begin off after the reset.
-3. Inspect the old-keyword cleanup status. Exact old SmartyNote-owned keywords are removed only after a verified notebook backup/write. Ordinary keywords, native Stars and handwriting remain.
-4. If notebooks are pending because they are open, close them and use **Symbol management → Retry old keyword cleanup**. Missing/unreadable/changed notebooks remain pending; ambiguous duplicates are blocked; labels with missing ownership evidence are preserved as unverified. These are honest statuses, not a false completed cleanup.
+3. Open Symbol management and inspect the old-keyword cleanup status. Exact old SmartyNote-owned keywords are removed only after a verified notebook backup/write. Ordinary keywords, native Stars and handwriting remain.
+4. If notebooks are pending because they are open, close them and use **Symbol management → Retry symbol keyword cleanup**. Missing/unreadable/changed notebooks remain pending; ambiguous duplicates are blocked; labels with missing ownership evidence are preserved as unverified. These are honest statuses, not a false completed cleanup.
 5. After teaching a new symbol in step 2 below, close/reopen SmartyNote and restart the device. The new definition and its options must remain. The migration must not run again or remove newly taught symbol keywords.
 
 Record the counts/status, without posting notebook content publicly. A manual keyword is never authorized for deletion by its spelling alone.
