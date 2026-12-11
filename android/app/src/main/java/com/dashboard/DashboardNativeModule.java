@@ -717,6 +717,7 @@ public class DashboardNativeModule extends ReactContextBaseJavaModule {
                     m.putString("path", c.getAbsolutePath());
                     m.putBoolean("isDir", c.isDirectory());
                     m.putDouble("mtime", (double) c.lastModified());
+                    if (c.isFile()) m.putDouble("size", (double) c.length());
                 // Creation timestamp for the weekly NOTE activity dots. Avoid
                 // confusing modification time with notebook creation time.
                 try {
@@ -751,6 +752,7 @@ public class DashboardNativeModule extends ReactContextBaseJavaModule {
                                 if (made != null && made.getTime() >= 946684800000L &&
                                     made.getTime() <= System.currentTimeMillis() + 86400000L) {
                                     m.putDouble("createdAt", (double) made.getTime());
+                                    m.putDouble("noteCreatedAt", (double) made.getTime());
                                 }
                             }
                         }
@@ -901,6 +903,18 @@ public class DashboardNativeModule extends ReactContextBaseJavaModule {
         } catch (Exception e) {
             promise.reject("PRUNE_FAILED", e.getClass().getSimpleName() + ": " + e.getMessage(), e);
         }
+    }
+
+    /** Remove exactly the retired private open history, never a note or a prefix match. */
+    @ReactMethod
+    public void deleteLegacyOpenedHistory(String dirPath, Promise promise) {
+        try {
+            File dir = new File(dirPath).getCanonicalFile();
+            File file = new File(dir, "opened.json");
+            if (!file.getCanonicalFile().equals(file)) { promise.resolve(false); return; }
+            if (!file.exists()) { promise.resolve(true); return; }
+            promise.resolve(file.isFile() && safeDelete(file) && !file.exists());
+        } catch (Throwable ignored) { promise.resolve(false); }
     }
 
     /**

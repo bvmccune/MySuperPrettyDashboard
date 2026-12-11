@@ -73,6 +73,7 @@ export interface FileRec {
   path: string;
   dir: boolean;
   mtime: number;
+  size?: number;
 }
 export interface PageRec {
   p: number;
@@ -245,7 +246,7 @@ async function updateIndexInternal(index: Index, s: Settings, o: UpdateOptions):
     sig = (sig * 31 + line.length) | 0;
     if (/\.mark$/i.test(path)) marks.push({path, mtime, size});
     else if (!SKIP_FILE.test(path)) {
-      files.push({path, dir: isDir, mtime});
+      files.push({path, dir: isDir, mtime, ...(isDir?{}:{size})});
       if (!isDir && isNote(path)) notes.push({path, mtime, size});
     }
   }

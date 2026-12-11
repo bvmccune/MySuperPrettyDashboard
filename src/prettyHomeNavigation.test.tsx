@@ -472,8 +472,8 @@ it('separates add, edit and reorder shortcut interactions',async()=>{
   expect(hasText('Link type')).toBe(true);expect(touch('Link to Notebook')).toBeTruthy();expect(touch('Link to Folder')).toBeTruthy();expect(touch('Link to Stars')).toBeTruthy();expect(touch('Link to Calendar')).toBeTruthy();
   await act(async()=>{touch('Cancel').props.onPress();});
   expect(touch('Edit shortcut name and icon')).toBeTruthy();
-  const actionOrder=app!.root.findAllByProps({testID:'quick-contextual-actions'})[0].findAllByType('TouchableOpacity' as any).map(n=>n.props.accessibilityLabel);
-  expect(actionOrder).toEqual(['Edit shortcut name and icon','Change shortcut link type','Remove shortcut','Move shortcut left','Move shortcut up','Move shortcut down','Move shortcut right']);
+  const actionOrder=app!.root.findAllByProps({testID:'quick-contextual-actions'})[0].findAllByType('TouchableOpacity' as any).map(n=>n.props.accessibilityLabel).filter(s=>!s.startsWith('Deselect shortcut'));
+  expect(actionOrder).toEqual(['Edit shortcut name and icon','Change shortcut link type','Move shortcut up','Move shortcut down','Move shortcut left','Move shortcut right','Remove shortcut']);
 });
 
 it('places conflicting duration and marker together below the complete time range',async()=>{

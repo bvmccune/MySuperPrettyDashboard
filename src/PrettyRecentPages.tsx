@@ -1,6 +1,6 @@
 /** Recent notes: three distinct sources and native Pages-style gallery. */
 import React,{useEffect,useMemo,useRef,useState} from 'react';
-import {Image,ScrollView,Text,TouchableOpacity,View,useWindowDimensions} from 'react-native';
+import {Image,Modal,ScrollView,Text,TouchableOpacity,View,useWindowDimensions} from 'react-native';
 import {PluginManager} from 'sn-plugin-lib';
 import {PrettyScreenHeader,PrettyDateNav,PrettyNavArrow,PrettyResultViewControls} from './PrettyScreen';
 import {approvedIcon} from './approvedIcons';
@@ -12,6 +12,8 @@ import {RecentItem,RecentCategory,RecentFile,RecentCreated,recentItems,newPagesO
 import {PageGallery} from './PrettyPageGallery';
 import {PrettyPagination} from './PrettyScreen';
 import {PrettyDatePickerWindow} from './PrettyTaskDatePicker';
+import {PrettyMetadataControls} from './PrettyMetadataControls';
+import {DEFAULT_METADATA,MetadataCriteria,relevantMetadata,useNativeResultMetadata,metadataLabel,metadataFilterActive} from './prettyMetadataSort';
 type ViewMode='list'|'grid';
 type Category=RecentCategory;
 const ICONS={opened:approvedIcon('B15'),notes:approvedIcon('B83'),pages:approvedIcon('B26')};
@@ -22,6 +24,8 @@ export function PrettyRecentPages({day,onDay,onClose,onOpen,opened,created,recen
   const [mode,setMode]=useState<ViewMode>('list');
   const [page,setPage]=useState(0);
   const [dateOpen,setDateOpen]=useState(false);
+  const [filterOpen,setFilterOpen]=useState(false);
+  const [metadata,setMetadata]=useState<MetadataCriteria>(DEFAULT_METADATA);
   const [progress,setProgress]=useState('');
   const [error,setError]=useState('');
   const [visit,setVisit]=useState(0);
@@ -47,13 +51,16 @@ export function PrettyRecentPages({day,onDay,onClose,onOpen,opened,created,recen
   })();return()=>{live=false;};},[visit,category]);
 
   const pages=useMemo(()=>newPagesOnDay(index,day),[index,day]);
-  const rows=useMemo(()=>recentItems(category,opened,created,pages),[category,opened,created,pages]);
+  const baseRows=useMemo(()=>recentItems(category,opened,created,pages).map(row=>({...row,fileMtime:row.mtime})),[category,opened,created,pages]);
+  const metadataFields=relevantMetadata(baseRows,category==='pages');
+  const {rows,loading:metadataLoading,unknown:metadataUnknown}=useNativeResultMetadata(baseRows,metadata,index);
+  const changeMetadata=(next:MetadataCriteria)=>{setMetadata(next);setPage(0);};
   const gutter=15*scale;
   const perPage=9,total=Math.max(1,Math.ceil(rows.length/perPage)),shown=Math.min(page,total-1);
   const visible=rows.slice(shown*perPage,(shown+1)*perPage);
   // Every visit starts in the first (Modified on Manta) category and List.
   // Switching modes is local to this visit; old saved preferences are ignored.
-  const save=(c:Category,m:ViewMode)=>{setCategory(c);setMode(m);setPage(0);};
+  const save=(c:Category,m:ViewMode)=>{if(c!==category){setMetadata(DEFAULT_METADATA);}setCategory(c);setMode(m);setPage(0);};
   const chooseDay=(delta:number)=>{onDay(addDays(day,delta));setPage(0);};
   const filters:{key:Category;name:string}[]=[{key:'opened',name:recentMode==='modified'?'Modified':'Opened'},{key:'notes',name:'New notes'},{key:'pages',name:'New pages'}];
   const count=rows.length;
@@ -70,12 +77,15 @@ export function PrettyRecentPages({day,onDay,onClose,onOpen,opened,created,recen
       {category==='opened'?<View style={{alignItems:'center',justifyContent:'center',minHeight:34*scale,marginBottom:10*scale}}><Text style={{...rowText,fontSize:19*scale}}>All dates</Text></View>:<PrettyDateNav title={longDay(day)} scale={scale} previousLabel="Previous day" nextLabel="Next day" previous={()=>chooseDay(-1)} next={()=>chooseDay(1)} onChooseDate={()=>setDateOpen(true)}/>}
       <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingBottom:8*scale}}>
         <Text style={rowMeta}>{category==='pages'&&error?'Activity unavailable':category==='pages'&&!index?'Reading activity…':count+' '+(category==='pages'?'pages':category==='notes'?'notebooks':'files')+(category==='opened'?' · all dates':'')}</Text>
-        <PrettyResultViewControls mode={mode} scale={scale} onChange={m=>save(category,m)}/>
+        <View style={{flexDirection:'row',alignItems:'center',gap:6*scale}}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Filter / Sort" onPress={()=>setFilterOpen(true)} style={{minHeight:44*scale,minWidth:44*scale,alignItems:'center',justifyContent:'center'}}><Image source={approvedIcon('B35')} resizeMode="contain" style={{width:24*scale,height:24*scale}}/></TouchableOpacity><PrettyResultViewControls mode={mode} scale={scale} onChange={m=>save(category,m)}/></View>
       </View>
+      {(metadata.sort!=='default'||metadataFilterActive(metadata))&&<Text style={{...rowMeta,marginBottom:6*scale}}>{metadata.sort!=='default'?'Sort: '+metadataLabel(metadata.sort)+(metadata.descending?' ↓':' ↑'):''}{metadataFilterActive(metadata)?'  Filter: '+metadataLabel(metadata.filter):''}</Text>}
+      {metadataLoading&&<Text style={rowMeta}>Reading saved file metadata…</Text>}{!metadataLoading&&metadataUnknown>0&&<Text style={rowMeta}>{metadataUnknown} results without the selected metadata.</Text>}
       {category==='opened'&&recentMode==='modified'&&<Text style={{...rowMeta,marginBottom:6*scale}}>Open history unavailable; showing recently modified files.</Text>}
       {category==='pages'&&!!progress&&<Text style={rowMeta}>{progress}</Text>}{category==='pages'&&!!error&&<Text style={rowMeta}>{error}</Text>}
       <HeavyRule scale={scale}/>
     </View>
+    {filterOpen&&<Modal visible transparent animationType="none" onRequestClose={()=>setFilterOpen(false)}><View style={{flex:1,backgroundColor:'rgba(0,0,0,0.12)',alignItems:'center',justifyContent:'center'}}><View style={{width:width*.76,height:height*.8,borderWidth:1,borderColor:'#111',backgroundColor:'#fff'}}><View style={{borderBottomWidth:1,borderColor:'#777',padding:16*scale}}><Text style={{...rowText,textAlign:'center'}}>Filter / Sort</Text></View><ScrollView style={{flex:1}} keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:18*scale}}><PrettyMetadataControls value={metadata} onChange={changeMetadata} fields={metadataFields} scale={scale}/></ScrollView><TouchableOpacity accessibilityRole="button" accessibilityLabel="Done" onPress={()=>setFilterOpen(false)} style={{alignSelf:'flex-end',margin:14*scale,borderWidth:1,borderColor:'#111',padding:12*scale,minWidth:92*scale,alignItems:'center'}}><Text style={rowText}>Done</Text></TouchableOpacity></View></View></Modal>}
     {dateOpen&&<PrettyDatePickerWindow value={day} onCancel={()=>setDateOpen(false)} onSave={value=>{setDateOpen(false);onDay(value);setPage(0);}}/>}
     {mode==='grid'?<>
       {visible.length?<PageGallery rows={visible} scale={scale} visit={visit} onOpen={row=>onOpen(row.path,row.openPage)}/>:<View style={{flex:1,padding:gutter}}>{!(category==='pages'&&(progress||error))&&<Text style={rowText}>{empty}</Text>}</View>}

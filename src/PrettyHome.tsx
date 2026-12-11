@@ -716,11 +716,10 @@ export function PrettyHome({config,nonce,onSettings}:{
       <View onLayout={e=>setMiddleH(e.nativeEvent.layout.height)} style={{flex:1,minHeight:0,flexDirection:'row'}}>
         <View style={[styles.cell,{paddingRight:5*s}]}>
           <PrettyFitList key={'quick:'+fitKey+':'+shortcutStart} testID="quick-fit-body" items={shortcutRows}
-            keyOf={(row,i)=>'quick-'+(shortcutStart+i)+':'+JSON.stringify(row)+(quickIndex!==null&&Math.floor(quickIndex/2)===shortcutStart+i?':selected':'')}
+            keyOf={(row,i)=>'quick-'+(shortcutStart+i)+':'+JSON.stringify(row)}
             initialHeight={Math.max(0,middleH-DESIGN.headingHeight*s)}
             minHeight={DESIGN.quickRow*s}
             maxHeight={Math.max(DESIGN.quickRow*s,rowLine*3+(2*DESIGN.quickPadY+2*DESIGN.quickGap)*s+2)}
-            estimateExtraHeight={(_row,i)=>quickIndex!==null&&Math.floor(quickIndex/2)===shortcutStart+i?80*s:0}
             onVisibleCount={setQuickVisibleRows}
             header={hidden=>{
               const shown=shortcutRows.length-hidden,count=hiddenQuickPins(shortcutRows,hidden);
@@ -730,23 +729,33 @@ export function PrettyHome({config,nonce,onSettings}:{
                 action={()=>{clearQuickSelection();openQuickEditor(-1);}} actionLabel="Add" actionId="B23" actionAccessibilityLabel="Add Quick access shortcut" actionDisabled={!prefs||quickBusy||pinned.length>=30}
                 secondaryAction={shortcutStart>0?{label:'Previous shortcut group',placeholder:'B21',onPress:()=>{clearQuickSelection();setQuickOffset(quickPrevious[quickPrevious.length-1]??Math.max(0,shortcutStart-Math.max(1,shown)));setQuickPrevious(v=>v.slice(0,-1));}}:undefined}/>;
             }}
-            renderRow={(row,i)=><View style={{flexDirection:'row',alignItems:'flex-start',minHeight:DESIGN.quickRow*s}}>
+            renderRow={(row,i)=><View style={{flexDirection:'row',alignItems:'stretch',minHeight:DESIGN.quickRow*s}}>
               {row.map((item,col)=>{
                 const index=(shortcutStart+i)*2+col,selected=quickIndex===index;
                 if(item==null)return <View key={col} style={{flex:1,minWidth:0,margin:DESIGN.quickGap*s}}/>;
-                const controls=(buttons:[string,ApprovedIcon,number,()=>void,boolean][])=> <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}>{buttons.map(([label,icon,rotation,press,disabled])=><TouchableOpacity key={label} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled:quickBusy||disabled}} disabled={quickBusy||disabled} onPress={press} style={{flex:1,minWidth:0,minHeight:36*s,alignItems:'center',justifyContent:'center',opacity:(quickBusy||disabled)?0.35:1}}><Image source={approvedIcon(icon)} resizeMode="contain" style={{width:23*s,height:23*s,transform:[{rotate:rotation+'deg'}]}}/></TouchableOpacity>)}</View>;
-                return <View key={col} testID={'quick-tile-'+index} style={{flex:1,minWidth:0,margin:DESIGN.quickGap*s,borderWidth:selected?1.5:1,borderRadius:7*s,borderColor:INK,backgroundColor:PAPER}}>
+                const select=()=>quickIndex!==null?(selected?clearQuickSelection():setQuickSelected(index)):doOpenPinned(item);
+                const label=item.label+(item.path==='app:favorites'?' (unavailable)':'');
+                const actions:[string,ApprovedIcon,number,()=>void,boolean][]=[
+                  ['Edit shortcut name and icon','B08',0,()=>openQuickEditor(index,'rename'),false],
+                  ['Change shortcut link type','B31',0,()=>{setQuickError('');setOverlay('quick-link');},false],
+                  ...(['up','down','left','right'] as const).map((direction):[string,ApprovedIcon,number,()=>void,boolean]=>['Move shortcut '+direction,'B84',({up:0,down:180,left:-90,right:90})[direction],()=>moveQuick(direction),quickMoveTarget(index,direction,pinned.length)===null]),
+                  ['Remove shortcut','B47',0,()=>setOverlay('quick-remove'),false]
+                ];
+                return <View key={col} testID={'quick-tile-'+index} style={{flex:1,minWidth:0,margin:DESIGN.quickGap*s,borderWidth:1,borderRadius:7*s,borderColor:INK,backgroundColor:PAPER}}>
+                  {/* The original row measures the same height in both states. */}
                   <TouchableOpacity accessibilityRole="button" accessibilityLabel={'Quick access: '+item.label}
                     disabled={!prefs||quickBusy} accessibilityState={{disabled:!prefs||quickBusy,selected}}
-                    onPress={()=>quickIndex!==null?(selected?clearQuickSelection():setQuickSelected(index)):doOpenPinned(item)}
-                    delayLongPress={LONG_PRESS_MS} onLongPress={()=>{setQuickSelected(index);setQuickError('');}}
-                    style={{minHeight:DESIGN.quickRow*s-2,flexDirection:'row',alignItems:'center',paddingHorizontal:DESIGN.quickPadX*s,paddingVertical:DESIGN.quickPadY*s}}>
+                    importantForAccessibility={selected?'no-hide-descendants':'auto'} accessible={!selected} pointerEvents={selected?'none':'auto'}
+                    onPress={select} delayLongPress={LONG_PRESS_MS} onLongPress={()=>{setQuickSelected(index);setQuickError('');}}
+                    style={{minHeight:DESIGN.quickRow*s-2,flexDirection:'row',alignItems:'center',paddingHorizontal:DESIGN.quickPadX*s,paddingVertical:DESIGN.quickPadY*s,opacity:selected?0:1}}>
                       <Glyph name={quickIcon(item)} size={DESIGN.quickIcon*s}/>
-                      <Txt size={body} weight={500} lines={3} style={{flex:1,minWidth:0,marginLeft:DESIGN.iconGap*s,lineHeight:rowLine}}>{item.label}{item.path==='app:favorites'?' (unavailable)':''}</Txt>
+                      <Txt size={body} weight={500} lines={3} style={{flex:1,minWidth:0,marginLeft:DESIGN.iconGap*s,lineHeight:rowLine}}>{label}</Txt>
                   </TouchableOpacity>
-                  {selected&&<View testID="quick-contextual-actions" style={{paddingHorizontal:2*s,paddingBottom:2*s}}>
-                    {controls([['Edit shortcut name and icon','B08',0,()=>openQuickEditor(index,'rename'),false],['Change shortcut link type','B31',0,()=>{setQuickError('');setOverlay('quick-link');},false],['Remove shortcut','B47',0,()=>setOverlay('quick-remove'),false]])}
-                    {controls((['left','up','down','right'] as const).map((direction):[string,ApprovedIcon,number,()=>void,boolean]=>['Move shortcut '+direction,'B84',({up:0,left:-90,right:90,down:180})[direction],()=>moveQuick(direction),quickMoveTarget(index,direction,pinned.length)===null]))}
+                  {selected&&<View testID="quick-contextual-actions" style={{position:'absolute',top:0,bottom:0,left:0,right:0,flexDirection:'row',alignItems:'center',paddingHorizontal:2*s}}>
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={'Deselect shortcut '+item.label} accessibilityState={{selected:true}} disabled={quickBusy} onPress={clearQuickSelection} style={{flex:1,minWidth:0,alignSelf:'stretch',justifyContent:'center',paddingHorizontal:2*s}}>
+                      <Txt size={body} weight={500} lines={1} style={{minWidth:0}}>{label}</Txt>
+                    </TouchableOpacity>
+                    {actions.map(([name,icon,rotation,press,disabled])=><TouchableOpacity key={name} accessibilityRole="button" accessibilityLabel={name} accessibilityState={{disabled:quickBusy||disabled}} disabled={quickBusy||disabled} onPress={press} style={{width:18*s,alignSelf:'stretch',alignItems:'center',justifyContent:'center',opacity:(quickBusy||disabled)?0.35:1}}><Image source={approvedIcon(icon)} resizeMode="contain" style={{width:15.5*s,height:15.5*s,transform:[{rotate:rotation+'deg'}]}}/></TouchableOpacity>)}
                   </View>}
                 </View>;
               })}

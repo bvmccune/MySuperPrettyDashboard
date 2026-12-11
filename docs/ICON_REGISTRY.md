@@ -131,3 +131,5 @@ Post-255 override: A01 may be used as the standalone Symbol search launcher in t
 Latest maintainer direction replaces old B04/B31/B23 Quick Access assignments; all B01–B84 functional artwork is available in the icon-only keyboard. B84 is a newly traced outline based on the official native To-do reorder icon, subject to visual QA, not a previously individually ratified asset. Existing artwork is unchanged.
 
 B08/B31/B47 and B84 rotations appear on the selected Quick Access item; B84 direction order Left–Up–Down–Right. B23 remains Insert in the header; A01 optical display size may differ from B12 container size to match visible ink height. Existing SVG bytes unchanged. The B84 replicated arrow is pending device visual QA.
+
+Visual comparison (latest): rendered registered B21, B22, B43, B52, B53 and B84 SVG paths; native task photograph shows hollow stem/outline head, B84 is the matching family. Rotations 0/180/-90/90 for Up/Down/Left/Right. Native edit sequence B08/B31/B84 Up/Down/Left/Right/B47. No new art required. This supersedes the flattened Left–Up–Down–Right and multi-row proposal.

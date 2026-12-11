@@ -1,5 +1,6 @@
-jest.mock('react-native',()=>({NativeModules:{DashboardNative:{readTextFile:jest.fn(),appendLog:jest.fn(async()=>true)}}}));
+jest.mock('react-native',()=>({NativeModules:{DashboardNative:{readTextFile:jest.fn(),appendLog:jest.fn(async()=>true),deleteLegacyOpenedHistory:jest.fn(async()=>true)}}}));
 jest.mock('./scanner',()=>({recentModifiedFiles:jest.fn()}));
+jest.mock('./paths',()=>({cacheDir:jest.fn(async()=>'/private/plugin/'),LEGACY_CACHE_DIR:'/legacy/plugin/'}));
 import {NativeModules} from 'react-native';
 import {recentModifiedFiles} from './scanner';
 import {readRecentDetailed,invalidateRecentCache,currentRecentSnapshot} from './recent';
@@ -12,6 +13,7 @@ it('coalesces concurrent recent reads, reuses a warm snapshot, and preserves it 
   expect(a).toBe(b);
   expect(await a).toEqual({paths:[fixture],mode:'opened'});
   expect(await readRecentDetailed()).toEqual({paths:[fixture],mode:'opened'});
+  expect(NativeModules.DashboardNative.deleteLegacyOpenedHistory).toHaveBeenCalledWith('/private/plugin/');expect(NativeModules.DashboardNative.deleteLegacyOpenedHistory).toHaveBeenCalledWith('/legacy/plugin/');
   expect(read).toHaveBeenCalledTimes(1);expect(currentRecentSnapshot()).toEqual({paths:[fixture],mode:'opened'});
   invalidateRecentCache();
   read.mockRejectedValue(Error('Unavailable'));modified.mockRejectedValue(Error('Unavailable'));

@@ -11,6 +11,7 @@ import {NativeModules} from 'react-native';
 
 import {RECENT_MAX} from './config';
 import {recentModifiedFiles} from './scanner';
+import {cacheDir,LEGACY_CACHE_DIR} from './paths';
 
 const {DashboardNative} = NativeModules;
 const RECENT_PATH = '/storage/emulated/0/Recent/Recent.txt';
@@ -35,7 +36,18 @@ export function readRecentDetailed(force=false):Promise<RecentResult>{
 }
 /** New-note creation invalidates recent metadata without contacting calendar or To-do. */
 export function invalidateRecentCache():void{recentAt=0;}
+let legacyHistoryCleaned=false;
+async function removeLegacyHistory():Promise<void>{
+  if(legacyHistoryCleaned||typeof DashboardNative?.deleteLegacyOpenedHistory!=='function')return;
+  try {
+    const dirs=[...new Set([await cacheDir(),LEGACY_CACHE_DIR])];
+    const done=await Promise.all(dirs.map(dir=>DashboardNative.deleteLegacyOpenedHistory(dir)));
+    legacyHistoryCleaned=done.every(result=>result===true);
+    if(!legacyHistoryCleaned)log('Legacy opened.json cleanup incomplete; retry on refresh.');
+  }catch{log('Legacy opened.json cleanup unavailable; retry on refresh.');}
+}
 async function readRecentUncached():Promise<RecentResult|null>{
+  await removeLegacyHistory();
   // 1) Direct read of the device's recent list: works on the old firmware and
   //    anywhere /Recent is in FILE:READ scope.
   try {
