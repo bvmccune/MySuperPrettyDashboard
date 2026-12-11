@@ -33,7 +33,7 @@ This is the development branch's acceptance checklist. Do not mark an item compl
 - [ ] Persistent digital symbol conversion for newly recognized handwriting; verify SDK capability, exact source stroke identity, replacement persistence and undo/rollback behavior before enabling.
 - [ ] Persistent digital conversion of recognized historical symbols, with explicit opt-in, safe notebook backup/recovery and verified replacement; never modify unrelated strokes.
 - [ ] Independent conversion preference; metadata and task routing must not require conversion.
-- [ ] Task creation from recognized symbol plus associated highlighted handwriting (manual enclosure remains optional); due today, correct configured list, linked notebook/page, duplicate prevention; historical scans must not create tasks.
+- [ ] Task creation from recognized symbol plus associated highlighted handwriting; due today, correct configured list, linked notebook/page, duplicate prevention; historical scans must not create tasks.
 - [ ] Reconcile stale plugin-owned metadata conservatively without deleting unrelated keywords.
 
 ### Symbol and task acceptance details
@@ -41,8 +41,10 @@ This is the development branch's acceptance checklist. Do not mark an item compl
 - [ ] Per-symbol settings independently control recognition, search inclusion, native keyword registration, digital conversion and task routing. A symbol may be used only for tasks, only for search, or for both.
 - [ ] Verify actual persistent standardized symbol replacement, not merely an overlay, icon or keyword. Test reopening the notebook and searching converted symbols; avoid duplicate conversion or duplicate tasks.
 - [ ] Historical conversion must work on existing supported notebooks, not just live pen events. Provide explicit control and clear scope; retain original handwriting if verification fails.
-- [ ] Verify task gesture usability with highlight first, then task symbol, including multiline handwriting. A manually drawn enclosure remains an optional alternative; native lasso is not required. Task creation requires the associated handwriting, due today, correct list and notebook/page link.
+- [ ] Verify task gesture usability with highlight first, then task symbol, including multiline handwriting; native lasso is not required. Task creation requires the associated handwriting, due today, correct list and notebook/page link.
 - [ ] Keep recognition and indexing device-local; use incremental updates and measure latency, battery and storage impact. No personal notebook content or examples in repository or package.
+
+Capability correction: a manually drawn enclosure is not a supported task-creation gesture. The unused enclosure-hint stub and its runtime clear hook have been removed. The active workflow remains highlight first, then the assigned symbol. Region-selection parsing remains in the task-preview path; it does not provide a manual-enclosure trigger. Enclosure support is not an additional active requirement.
 
 ## Dashboard task creation
 - [ ] Add New task action beside To-do View all in the existing header; preserve header height, quadrant dimensions and existing View all navigation.

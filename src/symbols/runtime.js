@@ -3,7 +3,6 @@ const {scan}=require('./three-symbols');
 const {match}=require('./symbol-library');
 const {createStore}=require('./private-library');
 const {createAutomation}=require('./task-automation');
-const hints=require('./task-gesture');
 const highlights=require('./highlight-session').createHighlightSession();
 const {createIdleReconciler}=require('./idle-reconcile');
 const {nativeKeyword}=require('./symbol-keywords');
@@ -13,7 +12,7 @@ let tail=Promise.resolve(),pendingConversion=null,conversionStatus='';
 let motionSubscription=null,motionSeen=false,penDown=false;
 function startMotion(sdk){if(motionSubscription)return;try{motionSubscription=sdk.PluginManager.registerMotionListener(1,{onMsg:m=>{const action=m?.action;if(!Number.isInteger(action))return;motionSeen=true;if(action===0||action===2){if(!penDown){penDown=true;pendingConversion=null;automation?.invalidate();reconciler?.invalidate();}}else if(action===1||action===3){penDown=false;}}});}catch{motionSeen=false;}}
 function stopMotion(){try{motionSubscription?.remove();}catch{}motionSubscription=null;motionSeen=false;penDown=false;}
-function invalidateTask(){hints.clear();automation?.invalidate();}
+function invalidateTask(){automation?.invalidate();}
 function invalidate(){pendingConversion=null;highlights.clear();invalidateTask();reconciler?.invalidate();}
 function initialize(sdk,native){
  if(!engine){
