@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "status": "approved-stable-id-build-migration",
-  "approved_count": 89,
+  "approved_count": 90,
   "usage_registry": "docs/ICON_REGISTRY.md",
   "icons": [
     {
@@ -448,6 +448,11 @@
       "id": "B83",
       "file": "recent.svg",
       "git_blob_sha": "ffef808dad9ebb3eb6763472009a0bee748cc4f3"
+    },
+    {
+      "id": "B84",
+      "file": "move-up.svg",
+      "git_blob_sha": "585691c21ab1b8161e2647383e98ece5770bff7c"
     }
   ]
 }

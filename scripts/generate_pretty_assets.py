@@ -9,10 +9,10 @@ SOURCE=ROOT/'assets'/'icons'
 OUT=ROOT/'assets'/'pretty'
 manifest=json.loads((SOURCE/'manifest.json').read_text(encoding='utf-8'))
 entries=manifest['icons']
-expected={f'A{i:02}' for i in range(1,7)}|{f'B{i:02}' for i in range(1,84)}
-assert manifest['approved_count']==len(entries)==89
+expected={f'A{i:02}' for i in range(1,7)}|{f'B{i:02}' for i in range(1,85)}
+assert manifest['approved_count']==len(entries)==90
 assert {e['id'] for e in entries}==expected
-assert len({e['file'] for e in entries})==89
+assert len({e['file'] for e in entries})==90
 assert {p.name for p in SOURCE.glob('*.svg')}=={e['file'] for e in entries}
 art={}
 for entry in entries:

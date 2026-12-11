@@ -2,7 +2,7 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {Image,ScrollView,Text,TouchableOpacity,View,useWindowDimensions} from 'react-native';
 import {PluginManager} from 'sn-plugin-lib';
-import {PrettyScreenHeader,PrettyDateNav,PrettyNavArrow} from './PrettyScreen';
+import {PrettyScreenHeader,PrettyDateNav,PrettyNavArrow,PrettyResultViewControls} from './PrettyScreen';
 import {approvedIcon} from './approvedIcons';
 import {dashboardFont,DESIGN} from './prettyDesign';
 import {DottedRule,HeavyRule} from './PrettyDivider';
@@ -11,6 +11,7 @@ import {loadIndex,loadSettings,updateIndex,stem,Index,requireSearchBridge} from 
 import {RecentItem,RecentCategory,RecentFile,RecentCreated,recentItems,newPagesOnDay} from './recentPageActivity';
 import {PageGallery} from './PrettyPageGallery';
 import {PrettyPagination} from './PrettyScreen';
+import {PrettyDatePickerWindow} from './PrettyTaskDatePicker';
 type ViewMode='list'|'grid';
 type Category=RecentCategory;
 const ICONS={opened:approvedIcon('B15'),notes:approvedIcon('B83'),pages:approvedIcon('B26')};
@@ -20,6 +21,7 @@ export function PrettyRecentPages({day,onDay,onClose,onOpen,opened,created,recen
   const [category,setCategory]=useState<Category>('opened');
   const [mode,setMode]=useState<ViewMode>('list');
   const [page,setPage]=useState(0);
+  const [dateOpen,setDateOpen]=useState(false);
   const [progress,setProgress]=useState('');
   const [error,setError]=useState('');
   const [visit,setVisit]=useState(0);
@@ -65,19 +67,16 @@ export function PrettyRecentPages({day,onDay,onClose,onOpen,opened,created,recen
           <Image source={ICONS[f.key]} resizeMode="contain" style={{width:24*scale,height:24*scale,tintColor:category===f.key?'#fff':'#111'}}/><Text style={{...rowText,color:category===f.key?'#fff':'#111'}}>{f.name}</Text>
         </TouchableOpacity>)}
       </View>
-      {category==='opened'?<View style={{alignItems:'center',justifyContent:'center',minHeight:34*scale,marginBottom:10*scale}}><Text style={{...rowText,fontSize:19*scale}}>All dates</Text></View>:<PrettyDateNav title={longDay(day)} scale={scale} previousLabel="Previous day" nextLabel="Next day" previous={()=>chooseDay(-1)} next={()=>chooseDay(1)}/>}
+      {category==='opened'?<View style={{alignItems:'center',justifyContent:'center',minHeight:34*scale,marginBottom:10*scale}}><Text style={{...rowText,fontSize:19*scale}}>All dates</Text></View>:<PrettyDateNav title={longDay(day)} scale={scale} previousLabel="Previous day" nextLabel="Next day" previous={()=>chooseDay(-1)} next={()=>chooseDay(1)} onChooseDate={()=>setDateOpen(true)}/>}
       <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingBottom:8*scale}}>
         <Text style={rowMeta}>{category==='pages'&&error?'Activity unavailable':category==='pages'&&!index?'Reading activity…':count+' '+(category==='pages'?'pages':category==='notes'?'notebooks':'files')+(category==='opened'?' · all dates':'')}</Text>
-        <View style={{flexDirection:'row',gap:4*scale}}>
-          {(['list','grid'] as const).map(m=><TouchableOpacity key={m} accessibilityRole="button" accessibilityLabel={m==='list'?'List view':'Page previews'} accessibilityState={{selected:mode===m}} onPress={()=>save(category,m)} style={{paddingHorizontal:12*scale,paddingVertical:7*scale,borderWidth:1,borderColor:'#111',backgroundColor:mode===m?'#111':'#fff'}}>
-            <Image source={approvedIcon(m==='list'?'B36':'B38')} resizeMode="contain" style={{width:22*scale,height:22*scale,tintColor:mode===m?'#fff':undefined}}/>
-          </TouchableOpacity>)}
-        </View>
+        <PrettyResultViewControls mode={mode} scale={scale} onChange={m=>save(category,m)}/>
       </View>
       {category==='opened'&&recentMode==='modified'&&<Text style={{...rowMeta,marginBottom:6*scale}}>Open history unavailable; showing recently modified files.</Text>}
       {category==='pages'&&!!progress&&<Text style={rowMeta}>{progress}</Text>}{category==='pages'&&!!error&&<Text style={rowMeta}>{error}</Text>}
       <HeavyRule scale={scale}/>
     </View>
+    {dateOpen&&<PrettyDatePickerWindow value={day} onCancel={()=>setDateOpen(false)} onSave={value=>{setDateOpen(false);onDay(value);setPage(0);}}/>}
     {mode==='grid'?<>
       {visible.length?<PageGallery rows={visible} scale={scale} visit={visit} onOpen={row=>onOpen(row.path,row.openPage)}/>:<View style={{flex:1,padding:gutter}}>{!(category==='pages'&&(progress||error))&&<Text style={rowText}>{empty}</Text>}</View>}
       <PrettyPagination page={shown} total={total} scale={scale} onChange={setPage}/>

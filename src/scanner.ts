@@ -600,8 +600,7 @@ export async function recentModifiedFiles(limit: number): Promise<string[]> {
   await walkRecent(RECENT_ROOTS, SKIP_DIR, 400, out);
   // Mounted SD cards too (whole card, minus its system folders), on their own
   // budget so a big card can't crowd out internal storage.
-  // The card walk is slow, so it keeps its own longer cache: a file just opened
-  // from the card still shows at once via the open-history below.
+  // The card walk is slow, so it keeps its own longer metadata cache.
   const cards = await sdRoots();
   if (!cards.length) {
     sdRecentCache = null;
@@ -614,27 +613,9 @@ export async function recentModifiedFiles(limit: number): Promise<string[]> {
     }
     out.push(...sdRecentCache.files);
   }
-  // The file open behind the dashboard is the most recent one by definition, but
-  // the firmware only saves (= bumps its mtime) ~30 s after it is closed, and
-  // never for a file only read. Pin it, AND remember it: the firmware's own
-  // open history (/Recent) is off-limits, so this is our own. Without it a file
-  // only viewed fell straight back out of Recent as soon as another was opened.
-  const opened = await loadOpened();
-  try {
-    const cur = unwrap<string>(await PluginCommAPI.getCurrentFilePath());
-    if (cur && RECENT_EXT.test(cur)) {
-      out.push({path: cur, mtime: now + 1});
-      await rememberOpened(opened, cur, now);
-    }
-  } catch {
-    /* no file open (launcher) */
-  }
-  // Rank every file by its latest activity: modified OR seen open.
-  // (a remembered file that was since deleted or renamed must not come back)
-  const alive = await Promise.all(opened.map(o => DashboardNative.fileExists(o.path).catch(() => false)));
-  opened.forEach((o, i) => alive[i] && out.push({path: o.path, mtime: o.at}));
-  out.sort((a, b) => b.mtime - a.mtime);
-  // A pinned current file also appears with its real mtime: keep the first only.
+  // Native file metadata only: never synthesize modification times from observed opens.
+  out.sort((a,b)=>b.mtime-a.mtime||a.path.localeCompare(b.path));
+  // Deduplicate paths across in-scope roots.
   const seenPath = new Set<string>();
   for (let i = 0; i < out.length; ) {
     if (seenPath.has(out[i].path)) out.splice(i, 1);
@@ -644,43 +625,6 @@ export async function recentModifiedFiles(limit: number): Promise<string[]> {
   const files = out.map(f => f.path);
   recentCache = {at: now, files};
   return files.slice(0, limit);
-}
-
-// ---- Our own "seen open" history (files open behind the dashboard) ----------
-const OPENED_FILE = 'opened.json';
-const OPENED_MAX = 30;
-let openedMem: {path: string; at: number}[] | null = null;
-
-async function loadOpened(): Promise<{path: string; at: number}[]> {
-  if (openedMem) return openedMem;
-  openedMem = [];
-  try {
-    const dir = await cacheDir();
-    const text: string = await DashboardNative.readTextFile(dir + OPENED_FILE);
-    const arr = text && text.trim() ? JSON.parse(text) : [];
-    if (Array.isArray(arr)) openedMem = arr.filter((o: any) => o && typeof o.path === 'string' && typeof o.at === 'number');
-  } catch {
-    /* none yet */
-  }
-  return openedMem;
-}
-
-/** Move `path` to the front of the history (newest first), capped, and persist. */
-async function rememberOpened(list: {path: string; at: number}[], path: string, at: number): Promise<void> {
-  if (list[0]?.path === path) {
-    list[0].at = at; // still the same file: just refresh its time
-  } else {
-    const i = list.findIndex(o => o.path === path);
-    if (i >= 0) list.splice(i, 1);
-    list.unshift({path, at});
-    if (list.length > OPENED_MAX) list.length = OPENED_MAX;
-  }
-  try {
-    const dir = await cacheDir();
-    await DashboardNative.writeFile(dir + OPENED_FILE, JSON.stringify(list));
-  } catch {
-    /* best-effort */
-  }
 }
 
 async function walkRecent(roots: string[], skip: RegExp, maxDirs: number, out: {path: string; mtime: number}[]): Promise<void> {

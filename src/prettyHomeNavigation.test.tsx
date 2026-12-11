@@ -53,6 +53,7 @@ jest.mock('./prettyPrefs',()=>({
   ...jest.requireActual('./prettyPrefs'),
   loadPrettyPrefs:jest.fn(),
   savePrettyPrefs:jest.fn(async()=>true),
+  loadPrettyPrefsStrict:jest.fn(),
 }));
 
 jest.mock('./supersearch/SearchScreen',()=>({SearchScreen:'SearchScreen'}));
@@ -149,8 +150,9 @@ it('waits for saved shortcuts before opening an editor that could replace them',
   await act(async()=>{touch('Add Quick access shortcut').props.onPress();});
   expect(app!.root.findByType('Modal' as any).props.visible).toBe(false);
   await act(async()=>{finishPrefs({...DEFAULT_PRETTY,quick:[{kind:'folder',path:'/storage/emulated/0/Note/Saved',label:'Saved folder',icon:'files'}]});});
-  await act(async()=>{touch('Edit Quick access').props.onPress();});
-  expect(touch('Select shortcut 1: Saved folder')).toBeTruthy();
+  expect(touch('Quick access: Saved folder')).toBeTruthy();
+  await act(async()=>{touch('Add Quick access shortcut').props.onPress();});
+  expect(touch('Choose Notebook')).toBeTruthy();
 });
 
 it('shows native-style New Note controls and passes selected orientation and template to the SDK',async()=>{
@@ -398,7 +400,7 @@ it('uses the former Stardust slot for separate Symbol search and keeps plugin Se
   expect(profile).toBeUndefined();expect(search).toBeTruthy();
   const symbols=buttons.find(n=>n.props.accessibilityLabel==='Symbol search')!;
   const note=buttons.find(n=>n.props.accessibilityLabel==='Choose note name, type, template')!;
-  expect(symbols).toBeTruthy();expect(buttons.indexOf(search)).toBeLessThan(buttons.indexOf(symbols));expect(buttons.indexOf(symbols)).toBeLessThan(buttons.indexOf(note));
+  expect(symbols).toBeTruthy();expect(symbols.props.style.marginLeft).toBe(note.props.style.marginLeft);expect(symbols.props.style.width).toBe(note.props.style.width);expect(buttons.indexOf(search)).toBeLessThan(buttons.indexOf(symbols));expect(buttons.indexOf(symbols)).toBeLessThan(buttons.indexOf(note));
   await act(async()=>{symbols.props.onPress();});
   const symbolScreen=app!.root.findByType('SearchScreen' as any);expect(symbolScreen.props.initialMode).toBe('symbols');expect(symbolScreen.props.initialQuery).toBe('');
   await act(async()=>{symbolScreen.props.onClose();});
@@ -419,16 +421,16 @@ it('fits Quick access in measured complete rows beyond six, with exact pin-only 
   const visible=()=>app!.root.findAll(n=>typeof n.type==='string'&&String(n.props.testID).startsWith('fit-visible-quick-'));
   const count=(label:string)=>app!.root.findAll(n=>typeof n.type==='string'&&n.props.accessibilityLabel===label).length;
   expect(visible()).toHaveLength(7);
-  expect(count('6 additional shortcuts')).toBe(1);
+  expect(count('6 additional shortcuts — next group')).toBe(1);
   await act(async()=>{measurements()[0].props.onLayout({nativeEvent:{layout:{height:72}}});});
   expect(visible()).toHaveLength(6);
-  expect(count('8 additional shortcuts')).toBe(1);
+  expect(count('8 additional shortcuts — next group')).toBe(1);
   const touch=(label:string)=>app!.root.findAllByType('TouchableOpacity' as any).find(n=>n.props.accessibilityLabel===label)!;
-  await act(async()=>{touch('8 additional shortcuts').props.onPress();});
-  expect(touch('Add')).toBeTruthy();
-  expect(touch('Quick access list: Folder 19')).toBeTruthy();
-  await act(async()=>{touch('Quick access list: Folder 19').props.onLongPress();});
-  expect(app!.root.findAllByType('TextInput' as any).some(n=>n.props.value==='Folder 19')).toBe(true);
+  await act(async()=>{touch('8 additional shortcuts — next group').props.onPress();});
+  expect(touch('Previous shortcut group')).toBeTruthy();
+  expect(touch('Quick access: Folder 12')).toBeTruthy();
+  await act(async()=>{touch('Previous shortcut group').props.onPress();});
+  expect(touch('Quick access: Folder 0')).toBeTruthy();
 });
 it('add tile never replaces a saved shortcut and is not counted as hidden',()=>{
   const {quickRows,hiddenQuickPins}=require('./prettyQuickLayout');
@@ -446,7 +448,8 @@ it('separates add, edit and reorder shortcut interactions',async()=>{
   const hasText=(value:string)=>app!.root.findAllByType('Text' as any).some(n=>n.props.children===value);
   expect(touch('Add Quick access shortcut').props.onLongPress).toBeUndefined();
   expect(touch('Quick access: Example').props.delayLongPress).toBe(200);
-  expect(touch('View all Quick access')).toBeTruthy();
+  expect(touch('View all Quick access')).toBeUndefined();
+  expect(touch('Edit Quick access')).toBeUndefined();
   await act(async()=>{touch('Add Quick access shortcut').props.onPress();});
   expect(hasText('Add shortcut')).toBe(true);
   await act(async()=>{touch('Choose Notebook').props.onPress();});
@@ -455,12 +458,22 @@ it('separates add, edit and reorder shortcut interactions',async()=>{
   expect(touch('Choose Notebook')).toBeTruthy();
   await act(async()=>{touch('Cancel').props.onPress();});
   await act(async()=>{touch('Quick access: Example').props.onLongPress();});
+  expect(touch('Edit shortcut name and icon')).toBeTruthy();
+  expect(touch('Move shortcut left').props.disabled).toBe(true);
+  await act(async()=>{touch('Edit shortcut name and icon').props.onPress();});
   expect(hasText('Edit shortcut')).toBe(true);
+  await act(async()=>{touch('Choose shortcut icon').props.onPress();});
   expect(touch('Filled star / Favorites')).toBeTruthy();
+  expect(app!.root.findAllByType('Text' as any).some(n=>n.props.children==='Filled star / Favorites')).toBe(false);
+  await act(async()=>{touch('Filled star / Favorites').props.onPress();});
   await act(async()=>{touch('Cancel').props.onPress();});
-  await act(async()=>{touch('Edit Quick access').props.onPress();});
-  expect(hasText('Manage quick access')).toBe(true);
-  expect(app!.root.findAllByType('TextInput' as any).filter(n=>n.props.accessibilityLabel!=='Search query')).toHaveLength(0);
+  expect(touch('Change shortcut link type')).toBeTruthy();
+  await act(async()=>{touch('Change shortcut link type').props.onPress();});
+  expect(hasText('Link type')).toBe(true);expect(touch('Link to Notebook')).toBeTruthy();expect(touch('Link to Folder')).toBeTruthy();expect(touch('Link to Stars')).toBeTruthy();expect(touch('Link to Calendar')).toBeTruthy();
+  await act(async()=>{touch('Cancel').props.onPress();});
+  expect(touch('Edit shortcut name and icon')).toBeTruthy();
+  const actionOrder=app!.root.findAllByProps({testID:'quick-contextual-actions'})[0].findAllByType('TouchableOpacity' as any).map(n=>n.props.accessibilityLabel);
+  expect(actionOrder).toEqual(['Edit shortcut name and icon','Change shortcut link type','Remove shortcut','Move shortcut left','Move shortcut up','Move shortcut down','Move shortcut right']);
 });
 
 it('places conflicting duration and marker together below the complete time range',async()=>{
@@ -626,15 +639,15 @@ it('opens the due-date picker directly and commits the chosen date once',async()
   read.mockResolvedValue({tasks:[],truncated:false});
 });
 
- it('Quick access list Edit never invokes the destination and Cancel returns to the list',async()=>{
+ it('Quick access contextual Edit never invokes the destination and Cancel returns to the dashboard',async()=>{
   load.mockResolvedValue({...DEFAULT_PRETTY,quick:[{kind:'folder',path:'/storage/emulated/0/Note/Example',label:'Example',icon:'files'}]});
   await act(async()=>{app=create(<PrettyHome config={null} nonce={0} onSettings={()=>{}}/>);});
   const touch=(label:string)=>app!.root.findAllByType('TouchableOpacity' as any).find(n=>n.props.accessibilityLabel===label)!;
   const previous=(openFolder as jest.Mock).mock.calls.length;
-  await act(async()=>{touch('View all Quick access').props.onPress();});
-  await act(async()=>{touch('Edit shortcut Example').props.onPress();});
+  await act(async()=>{touch('Quick access: Example').props.onLongPress();});
+  await act(async()=>{touch('Edit shortcut name and icon').props.onPress();});
   expect(touch('Cancel')).toBeTruthy();await act(async()=>{touch('Cancel').props.onPress();});
-  expect(touch('Quick access list: Example')).toBeTruthy();expect((openFolder as jest.Mock).mock.calls.length).toBe(previous);
+  expect(touch('Quick access: Example')).toBeTruthy();expect((openFolder as jest.Mock).mock.calls.length).toBe(previous);
  });
 
 it('disables Move in Inbox with no custom lists and requires a delete confirmation',async()=>{
@@ -645,4 +658,12 @@ it('disables Move in Inbox with no custom lists and requires a delete confirmati
  await act(async()=>{touch('Edit task Inbox fixture').props.onPress();});expect(touch('Move task Inbox fixture').props.disabled).toBe(true);
  await act(async()=>{touch('Delete task Inbox fixture').props.onPress();});expect(touch('Delete')).toBeTruthy();
  await act(async()=>{touch('Cancel').props.onPress();});expect(touch('Delete')).toBeUndefined();read.mockResolvedValue({tasks:[],truncated:false});
+});
+
+it('moves shortcuts by grid neighbors without wrapping or losing pins',()=>{
+ const {quickMoveTarget,swapQuickPins,quickRows}=require('./prettyQuickLayout');
+ expect(quickMoveTarget(0,'left',5)).toBeNull();expect(quickMoveTarget(1,'right',5)).toBeNull();
+ expect(quickMoveTarget(3,'up',5)).toBe(1);expect(quickMoveTarget(2,'down',5)).toBe(4);
+ expect(quickMoveTarget(3,'down',5)).toBeNull();expect(swapQuickPins(['a','b','c'],0,2)).toEqual(['c','b','a']);
+ expect(quickRows([1,2,3],false)).toEqual([[1,2],[3,undefined]]);
 });

@@ -1,5 +1,5 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
-import {Image,NativeModules,ScrollView,Text,TextInput,TouchableOpacity,View} from 'react-native';
+import {Image,Keyboard,NativeModules,ScrollView,Text,TextInput,TouchableOpacity,View} from 'react-native';
 import {PrettyPrefs,savePrettyPrefs,loadPrettyPrefsStrict,normalPretty,QuickPin,QuickIcon,quickIcon} from './prettyPrefs';
 import {approvedIcon,FUNCTIONAL_ICONS,ApprovedIcon} from './approvedIcons';
 import {PrettyScreenHeader} from './PrettyScreen';
@@ -45,14 +45,16 @@ function ShortcutPreview({pin}:{pin:Pin}){
   </View>;
 }
 
-export function PrettyQuickEditor({prefs,initialIndex=null,onSaved,onClose,onBackHandler}:{prefs:PrettyPrefs|null;initialIndex?:number|null;onSaved:(next:PrettyPrefs)=>void;onClose:()=>void;onBackHandler?:(handler:(()=>void)|null)=>void}){
+export function PrettyQuickEditor({prefs,initialIndex=null,onSaved,onClose,onBackHandler,windowed=false,windowAction='create',initialBrowseKind}:{windowed?:boolean;windowAction?:'create'|'rename'|'link';initialBrowseKind?:BrowseKind;prefs:PrettyPrefs|null;initialIndex?:number|null;onSaved:(next:PrettyPrefs)=>void;onClose:()=>void;onBackHandler?:(handler:(()=>void)|null)=>void}){
   const [pins,setPins]=useState<Pin[]>(()=>prefs?.quick??[]);
   const [editIndex,setEditIndex]=useState<number|null>(initialIndex);
   const [draft,setDraft]=useState<Pin|null>(()=>initialIndex!==null&&initialIndex>=0?prefs?.quick[initialIndex]??null:null);
   const [pageText,setPageText]=useState(()=>draft?.kind==='note-page'?String(draft.page):'');
-  const [selecting,setSelecting]=useState(initialIndex===-1);
-  const [browseKind,setBrowseKind]=useState<BrowseKind>('note');
-  const [dir,setDir]=useState<string|null>(null);
+  const renameOnly=windowed&&windowAction==='rename';
+  const linkOnly=windowed&&windowAction==='link';
+  const [selecting,setSelecting]=useState(initialIndex===-1||linkOnly);
+  const [browseKind,setBrowseKind]=useState<BrowseKind>(initialBrowseKind??'note');
+  const [dir,setDir]=useState<string|null>(linkOnly&&initialBrowseKind?(initialBrowseKind==='document'?ROOTS[1]:ROOTS[0]):null);
   const [entries,setEntries]=useState<Entry[]>([]);
   const [loading,setLoading]=useState(false);
   const [folderFailed,setFolderFailed]=useState(false);
@@ -93,7 +95,7 @@ export function PrettyQuickEditor({prefs,initialIndex=null,onSaved,onClose,onBac
     setBrowseKind(kind);setStatus('');setDir(kind==='document'?ROOTS[1]:ROOTS[0]);
   };
   const choose=(pin:Pin)=>{
-    setDraft(old=>old?{...pin,label:old.label,icon:quickIcon(old)===defaultIcon(old)?defaultIcon(pin):quickIcon(old)}:pin);
+    setDraft(old=>old?{...pin,label:old.label,icon:linkOnly?quickIcon(old):quickIcon(old)===defaultIcon(old)?defaultIcon(pin):quickIcon(old)}:pin);
     setPageText(pin.kind==='note-page'?String(pin.page):'');
     setDir(null);setSelecting(false);setStatus('');
   };
@@ -148,7 +150,7 @@ export function PrettyQuickEditor({prefs,initialIndex=null,onSaved,onClose,onBac
     onClose();
   },[dir,selecting,draft,removing,removeIndex,allIcons,fromReorder,onClose]);
   useEffect(()=>{onBackHandler?.(back);return()=>onBackHandler?.(null);},[onBackHandler,back]);
-  const title=reorder?'Manage quick access':adding?'Add shortcut':'Edit shortcut';
+  const title=reorder?'Manage quick access':adding?'Add shortcut':linkOnly?'Change link':'Edit shortcut';
   const canSave=!dir&&!selecting&&!removing&&removeIndex===null&&(reorder||!!draft);
   const leftLabel=dir||selecting&&draft||fromReorder?'Back':'Cancel';
   const editSelected=()=>{
@@ -170,8 +172,19 @@ export function PrettyQuickEditor({prefs,initialIndex=null,onSaved,onClose,onBac
     if(specific&&!pageText)setPageText('1');
   };
 
+  const iconKeyboard=()=>draft?<View testID="quick-icon-keyboard" style={{height:220,maxHeight:220,borderTopWidth:1,borderColor:'#111',backgroundColor:'#fff'}}><View style={{flexDirection:'row',justifyContent:'flex-end',padding:4}}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Close icon keyboard" onPress={()=>setAllIcons(false)} style={{width:44,height:36,alignItems:'center',justifyContent:'center'}}><Image source={approvedIcon('B57')} style={{width:22,height:22}}/></TouchableOpacity></View><ScrollView keyboardShouldPersistTaps="always" style={{flex:1}} contentContainerStyle={{flexDirection:'row',flexWrap:'wrap',padding:6}}>{ICONS.map(icon=><TouchableOpacity key={icon.key} accessibilityRole="radio" accessibilityLabel={icon.label} accessibilityState={{checked:quickIcon(draft)===icon.key}} disabled={busy} onPress={()=>{changeDraft({...draft,icon:icon.key});setAllIcons(false);}} style={{width:'12.5%',minHeight:43,alignItems:'center',justifyContent:'center',borderWidth:1,borderColor:quickIcon(draft)===icon.key?'#000':'#ddd',backgroundColor:quickIcon(draft)===icon.key?'#e5e5e5':'#fff'}}><Image source={icon.image} resizeMode="contain" style={{width:29,height:29}}/></TouchableOpacity>)}</ScrollView></View>:null;
+  if(renameOnly&&draft)return <View style={{backgroundColor:'#fff'}}>
+    <View style={{paddingVertical:15,paddingHorizontal:20,borderBottomWidth:1,borderColor:'#777',alignItems:'center'}}><Text style={{...font,fontSize:18}}>Edit shortcut</Text></View>
+    <View style={{padding:18,gap:8}}><View style={{flexDirection:'row',alignItems:'center',borderWidth:1,borderColor:'#111',minHeight:48}}>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Choose shortcut icon" disabled={busy} onPress={()=>{Keyboard?.dismiss?.();setAllIcons(v=>!v);}} style={{width:50,minHeight:48,borderRightWidth:1,borderColor:'#777',alignItems:'center',justifyContent:'center'}}><Image source={iconImage(quickIcon(draft))} resizeMode="contain" style={{width:27,height:27}}/></TouchableOpacity>
+      <TextInput accessibilityLabel="Shortcut name" autoFocus={!allIcons} editable={!busy} value={draft.label} onChangeText={label=>changeDraft({...draft,label})} style={{...input,fontSize:17,flex:1,minWidth:0,borderWidth:0}}/>
+      {!!draft.label&&<TouchableOpacity accessibilityRole="button" accessibilityLabel="Clear shortcut name" disabled={busy} onPress={()=>changeDraft({...draft,label:''})} style={{width:42,height:44,alignItems:'center',justifyContent:'center'}}><Image source={approvedIcon('B56')} style={{width:23,height:23}}/></TouchableOpacity>}
+    </View>{!!status&&<Text style={secondary}>{status}</Text>}</View>
+    {allIcons&&iconKeyboard()}
+    <View style={{flexDirection:'row',justifyContent:'flex-end',gap:12,padding:15,borderTopWidth:1,borderColor:'#777'}}><Button title="Cancel" onPress={back} disabled={busy}/><Button title="OK" onPress={saveDraft} selected disabled={busy||!draft.label.trim()}/></View>
+  </View>;
   return <View style={{flex:1,backgroundColor:'#fff'}}>
-    <PrettyScreenHeader title={title} left={{label:leftLabel,onPress:back,disabled:busy}} right={canSave?{label:busy?'Saving…':adding?'Add':'Save',onPress:reorder?()=>save(pins):saveDraft,disabled:busy||!prefs}:undefined}/>
+    {windowed?<View style={{padding:13,borderBottomWidth:1,borderColor:'#777',alignItems:'center'}}><Text style={{...font,fontSize:19}}>{title}</Text></View>:<PrettyScreenHeader title={title} left={{label:leftLabel,onPress:back,disabled:busy}} right={canSave?{label:busy?'Saving…':adding?'Add':'Save',onPress:reorder?()=>save(pins):saveDraft,disabled:busy||!prefs}:undefined}/>}
     <ScrollView ref={scroll} style={{flex:1}} contentContainerStyle={{paddingHorizontal:22,paddingTop:18,paddingBottom:28}} keyboardShouldPersistTaps="handled">
       {!!status&&<View accessibilityLiveRegion="polite" style={{padding:12,borderWidth:2,borderColor:'#000',marginBottom:16}}><Text style={{...font,fontSize:18}}>{status}</Text></View>}
 
@@ -209,19 +222,19 @@ export function PrettyQuickEditor({prefs,initialIndex=null,onSaved,onClose,onBac
         {selectedIndex!==null&&removeIndex===null&&<View style={{marginTop:18}}><Text style={{...secondary,marginBottom:10}}>{pins[selectedIndex].label} — position {selectedIndex+1} of {pins.length}</Text><View style={{flexDirection:'row',gap:10,flexWrap:'wrap'}}><Button title="Move earlier" icon="B43" label="Move earlier" disabled={selectedIndex===0||busy} onPress={()=>moveTo(selectedIndex-1)}/><Button title="Move later" icon="B43" label="Move later" disabled={selectedIndex===pins.length-1||busy} onPress={()=>moveTo(selectedIndex+1)}/><Button title="Edit selected shortcut" icon="B04" label="Edit selected shortcut" disabled={busy} onPress={editSelected}/><Button title="Deselect" disabled={busy} onPress={()=>setSelectedIndex(null)}/></View></View>}
         {!pins.length&&<Text style={font}>No shortcuts yet. Tap Add on the Quick access list or the Insert tile on the dashboard to add one.</Text>}
       </>:selecting||!draft?<>
-        <Text style={{...font,marginBottom:14}}>What should this shortcut open?</Text>
+        {!windowed&&<Text style={{...font,marginBottom:14}}>What should this shortcut open?</Text>}
         {([
           {title:'Notebook',detail:'Open the last viewed page or a specific page',icon:'notebook',action:()=>beginBrowse('note')},
           {title:'Document',detail:'Choose a document and its opening page',icon:'B70',action:()=>beginBrowse('document')},
           {title:'Folder',detail:'Open a folder in your files',icon:'files',action:()=>beginBrowse('folder')},
           {title:'Calendar',detail:'Open the native calendar',icon:'calendar',action:()=>choose({kind:'note-last',path:'app:calendar',label:'Calendar',icon:'calendar'})},
           {title:'Stars',detail:'Open your starred pages',icon:'stars',action:()=>choose({kind:'note-last',path:'app:stars',label:'Stars',icon:'stars'})},
-        ] as {title:string;detail:string;icon:QuickIcon;action:()=>void}[]).map(item=><TouchableOpacity key={item.title} accessibilityRole="button" accessibilityLabel={'Choose '+item.title} disabled={busy} onPress={item.action} style={{flexDirection:'row',alignItems:'center',paddingVertical:15,minHeight:78,borderBottomWidth:1,borderColor:'#bbb'}}>
-          <Image source={iconImage(item.icon)} style={{width:30,height:30,marginRight:16}} resizeMode="contain"/><View style={{flex:1}}><Text style={font}>{item.title}</Text><Text style={{...secondary,marginTop:4}}>{item.detail}</Text></View><Image source={approvedIcon('B22')} resizeMode="contain" style={{width:20,height:20,marginLeft:12}}/>
+        ] as {title:string;detail:string;icon:QuickIcon;action:()=>void}[]).map(item=><TouchableOpacity key={item.title} accessibilityRole="button" accessibilityLabel={'Choose '+item.title} disabled={busy} onPress={item.action} style={{flexDirection:'row',alignItems:'center',paddingVertical:windowed?10:15,minHeight:windowed?48:78,borderBottomWidth:windowed?0:1,borderColor:'#bbb'}}>
+          <Image source={iconImage(item.icon)} style={{width:30,height:30,marginRight:16}} resizeMode="contain"/><View style={{flex:1}}><Text style={font}>{item.title}</Text>{!windowed&&<Text style={{...secondary,marginTop:4}}>{item.detail}</Text>}</View><Image source={approvedIcon('B22')} resizeMode="contain" style={{width:20,height:20,marginLeft:12}}/>
         </TouchableOpacity>)}
       </>:<>
         {fromReorder&&<Text style={{...secondary,marginBottom:14}}>Save keeps this shortcut and the current order.</Text>}
-        <Text style={{...font,marginBottom:7}}>Name</Text><View style={{flexDirection:'row',alignItems:'center',borderWidth:1,borderColor:'#777'}}><TextInput accessibilityLabel="Shortcut name" editable={!busy} value={draft.label} onChangeText={label=>changeDraft({...draft,label})} style={{...input,flex:1,minWidth:0,borderWidth:0}}/>{!!draft.label&&<TouchableOpacity accessibilityRole="button" accessibilityLabel="Clear shortcut name" disabled={busy} onPress={()=>changeDraft({...draft,label:''})} style={{width:48,height:48,alignItems:'center',justifyContent:'center'}}><Image source={approvedIcon('B56')} style={{width:24,height:24}}/></TouchableOpacity>}</View>
+        {!linkOnly&&<><Text style={{...font,marginBottom:7}}>Name</Text><View style={{flexDirection:'row',alignItems:'center',borderWidth:1,borderColor:'#777'}}><TextInput accessibilityLabel="Shortcut name" editable={!busy} value={draft.label} onChangeText={label=>changeDraft({...draft,label})} style={{...input,flex:1,minWidth:0,borderWidth:0}}/>{!!draft.label&&<TouchableOpacity accessibilityRole="button" accessibilityLabel="Clear shortcut name" disabled={busy} onPress={()=>changeDraft({...draft,label:''})} style={{width:48,height:48,alignItems:'center',justifyContent:'center'}}><Image source={approvedIcon('B56')} style={{width:24,height:24}}/></TouchableOpacity>}</View></>}
         <View style={section}>
           <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',marginBottom:5}}><Text style={font}>Destination</Text><Button title="Change" label="Change destination" disabled={busy} onPress={()=>{setSelecting(true);setStatus('');}}/></View>
           <Text style={{...secondary,fontWeight:'600',marginBottom:4}}>{destinationType(draft)}</Text>
@@ -231,13 +244,15 @@ export function PrettyQuickEditor({prefs,initialIndex=null,onSaved,onClose,onBac
           <Text style={{...font,marginBottom:9}}>Open to</Text><View style={{flexDirection:'row',gap:10}}><Button title="Last viewed page" disabled={busy} selected={draft.kind==='note-last'} onPress={()=>fileMode(false)}/><Button title="Specific page" disabled={busy} selected={draft.kind==='note-page'} onPress={()=>fileMode(true)}/></View>
           {draft.kind==='note-page'&&<View style={{marginTop:12,flexDirection:'row',alignItems:'center',gap:12}}><Text style={{...font,fontSize:18}}>Page</Text><TextInput accessibilityLabel="Page number" editable={!busy} keyboardType="number-pad" value={pageText} onChangeText={value=>{setPageText(value);setStatus('');}} style={{...input,width:100}}/><Text style={{...secondary,flex:1}}>First page is 1.</Text></View>}
         </View>}
-        <View style={section}><View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',marginBottom:8}}><Text style={font}>Icon</Text><Button title={allIcons?'Suggested icons':'All icons'} onPress={()=>{setAllIcons(!allIcons);setIconQuery('');}}/></View>{allIcons&&<View style={{flexDirection:'row',alignItems:'center',borderWidth:1,borderColor:'#777',marginBottom:8}}><TextInput accessibilityLabel="Filter icons" value={iconQuery} onChangeText={setIconQuery} placeholder="Find icon" style={{...input,flex:1,minWidth:0,borderWidth:0}}/>{!!iconQuery&&<TouchableOpacity accessibilityRole="button" accessibilityLabel="Clear icon filter" onPress={()=>setIconQuery('')} style={{width:48,height:48,alignItems:'center',justifyContent:'center'}}><Image source={approvedIcon('B56')} style={{width:24,height:24}}/></TouchableOpacity>}</View>}{allIcons&&!ICONS.some(i=>!iconQuery.trim()||(i.label+' '+i.key).toLowerCase().includes(iconQuery.trim().toLowerCase()))&&<Text style={font}>No matching icons.</Text>}<View style={{flexDirection:'row',flexWrap:'wrap',marginHorizontal:-4}}>{(allIcons?ICONS.filter(i=>!iconQuery.trim()||(i.label+' '+i.key).toLowerCase().includes(iconQuery.trim().toLowerCase())):ICONS.filter(i=>['B02','B05','B83','B12','B13','B15','B18','B26','B69','B70','B72','B73',quickIcon(draft)].includes(i.key))).map(icon=>{
+        {!linkOnly&&(windowed?<View style={section}><Text style={{...font,marginBottom:8}}>Icon</Text><TouchableOpacity accessibilityRole="button" accessibilityLabel="Choose shortcut icon" disabled={busy} onPress={()=>{Keyboard?.dismiss?.();setAllIcons(v=>!v);}} style={{alignSelf:'flex-start',width:64,height:52,borderWidth:1,borderColor:'#111',alignItems:'center',justifyContent:'center'}}><Image source={iconImage(quickIcon(draft))} resizeMode="contain" style={{width:32,height:32}}/></TouchableOpacity></View>:<View style={section}><View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',marginBottom:8}}><Text style={font}>Icon</Text><Button title={allIcons?'Suggested icons':'All icons'} onPress={()=>{setAllIcons(!allIcons);setIconQuery('');}}/></View>{allIcons&&<View style={{flexDirection:'row',alignItems:'center',borderWidth:1,borderColor:'#777',marginBottom:8}}><TextInput accessibilityLabel="Filter icons" value={iconQuery} onChangeText={setIconQuery} placeholder="Find icon" style={{...input,flex:1,minWidth:0,borderWidth:0}}/>{!!iconQuery&&<TouchableOpacity accessibilityRole="button" accessibilityLabel="Clear icon filter" onPress={()=>setIconQuery('')} style={{width:48,height:48,alignItems:'center',justifyContent:'center'}}><Image source={approvedIcon('B56')} style={{width:24,height:24}}/></TouchableOpacity>}</View>}{allIcons&&!ICONS.some(i=>!iconQuery.trim()||(i.label+' '+i.key).toLowerCase().includes(iconQuery.trim().toLowerCase()))&&<Text style={font}>No matching icons.</Text>}<View style={{flexDirection:'row',flexWrap:'wrap',marginHorizontal:-4}}>{(allIcons?ICONS.filter(i=>!iconQuery.trim()||(i.label+' '+i.key).toLowerCase().includes(iconQuery.trim().toLowerCase())):ICONS.filter(i=>['B02','B05','B83','B12','B13','B15','B18','B26','B69','B70','B72','B73',quickIcon(draft)].includes(i.key))).map(icon=>{
           const selected=quickIcon(draft)===icon.key;
           return <View key={icon.key} style={{width:'25%',padding:4}}><TouchableOpacity accessibilityRole="radio" accessibilityLabel={icon.label} accessibilityState={{checked:selected,disabled:busy}} disabled={busy} onPress={()=>changeDraft({...draft,icon:icon.key})} style={{minHeight:76,alignItems:'center',justifyContent:'center',paddingHorizontal:4,paddingVertical:9,borderWidth:selected?2:1,borderColor:'#000',backgroundColor:selected?'#e5e5e5':'#fff',borderRadius:4}}><Image source={icon.image} style={{width:34,height:34,marginBottom:5}} resizeMode="contain"/><Text numberOfLines={2} style={{...secondary,fontSize:15,textAlign:'center',color:'#000'}}>{icon.label}</Text></TouchableOpacity></View>;
-        })}</View></View>
-        <View style={section}><Text style={{...secondary,marginBottom:8}}>Preview</Text><View style={{width:'50%',minWidth:240}}><ShortcutPreview pin={draft}/></View></View>
-        {!adding&&<View style={{...section,marginTop:25,paddingTop:18,borderTopWidth:1,borderColor:'#bbb',alignItems:'flex-start'}}>{removing&&editIndex!==null?removal(editIndex):<Button title="Remove shortcut" icon="B47" label="Remove shortcut" disabled={busy} onPress={()=>{setRemoving(true);setStatus('');}}/>}</View>}
+        })}</View></View>)}
+        {!linkOnly&&<View style={section}><Text style={{...secondary,marginBottom:8}}>Preview</Text><View style={{width:'50%',minWidth:240}}><ShortcutPreview pin={draft}/></View></View>}
+        {!windowed&&!adding&&<View style={{...section,marginTop:25,paddingTop:18,borderTopWidth:1,borderColor:'#bbb',alignItems:'flex-start'}}>{removing&&editIndex!==null?removal(editIndex):<Button title="Remove shortcut" icon="B47" label="Remove shortcut" disabled={busy} onPress={()=>{setRemoving(true);setStatus('');}}/>}</View>}
       </>}
     </ScrollView>
+    {windowed&&allIcons&&draft&&!linkOnly&&iconKeyboard()}
+    {windowed&&<View style={{flexDirection:'row',justifyContent:'flex-end',gap:12,padding:12,borderTopWidth:1,borderColor:'#777'}}><Button title={leftLabel} onPress={back} disabled={busy}/>{canSave&&<Button title={busy?'Saving…':adding?'Add':'Save'} selected disabled={busy||!prefs||!draft?.label.trim()} onPress={saveDraft}/>}</View>}
   </View>;
 }

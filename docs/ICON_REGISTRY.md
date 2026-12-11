@@ -26,7 +26,7 @@ The functional-use restrictions below apply to system-assigned controls and indi
 | B01 | battery.svg | Home Screen battery status |
 | B02 | files.svg | Quick Access folders, folder search and folder results |
 | B03 | lightning.svg | Charging indicator only |
-| B04 | edit.svg | Edit shortcuts and symbols; Quick Access edit header requested; further uses require review |
+| B04 | edit.svg | Edit symbols and other approved editing controls; no permanent Quick Access edit header |
 | B05 | stars.svg | Star search and Stars Quick Access; NOT starred pages or file Favorites |
 | B06 | refresh.svg | Dashboard refresh, search refresh, symbol library refresh |
 | B07 | planned.svg | Native Planned task category; retain original diagonal clock artwork (12 and 4:30); NOT Recent files, notes or search history |
@@ -45,7 +45,7 @@ The functional-use restrictions below apply to system-assigned controls and indi
 | B20 | wifi.svg | Universal Wi-Fi |
 | B21 | back-arrow.svg | Previous day/week/month/page/preview group; NOT return to previous screen |
 | B22 | forward-arrow.svg | Next day/week/month/page/preview group; entering folders and destination navigation; NOT return to previous screen |
-| B23 | insert.svg | Insert function; add Quick Access shortcut tile; add symbol in symbol management, following the add-shortcut pattern; NOT Quick Access quadrant header, new task, new notebook or link |
+| B23 | insert.svg | Insert function; Quick Access quadrant header opens new shortcut window; add symbol in symbol management; NOT new task, new notebook or link |
 | B24 | text.svg | Typed text search mode and results |
 | B25 | link.svg | Link; reserved, no active assignment |
 | B26 | page.svg | Individual page, distinct from notebook; page results and page-specific shortcuts |
@@ -53,7 +53,7 @@ The functional-use restrictions below apply to system-assigned controls and indi
 | B28 | collapse.svg | Close search-type selector and filter dropdowns; collapse sections; previous month/year in task date dialog |
 | B29 | plugins.svg | Identify Supernote plugins; reserved |
 | B30 | set-cover.svg | Set notebook cover; reserved |
-| B31 | quick-access.svg | Quick Access on secondary screens/settings; Quick Access header View all requested |
+| B31 | quick-access.svg | Selected Quick Access tile: open Link type selector; also Quick Access identification on native-style surfaces; no Quick Access View All or management screen |
 | B32 | export-share.svg | Export/share; reserved |
 | B33 | lock.svg | Reserved |
 | B34 | unlock.svg | Reserved |
@@ -106,6 +106,7 @@ The functional-use restrictions below apply to system-assigned controls and indi
 | B81 | info.svg | Information, confirmation prompts and informational dialogs |
 | B82 | all-tasks.svg | Native All tasks category and To-do quadrant View All; replaces B37 for this purpose |
 | B83 | recent.svg | Recent files, Recent Notes entries and recent search history; horizontal clock hands at 12 and 3; NOT Planned tasks or Recent Notes header View All |
+| B84 | move-up.svg | Native-inspired outlined directional arrow for Quick Access movement; rotate for left/right/down; derived from official native To-do reference per maintainer direction |
 
 B64 is the sole approved non-Supernote functional icon exception (apart from the separate whimsical collection). Original TRMNL-derived geometry: diameter 12, overlap 2, container 23 x 13 reference units; retain existing dynamic implementation or equivalent rendering with the same proportions. B58–B61 follow approved control illustrations, not independently verified native references. Checked selection artwork has transparent cutouts. B35 opens filtering and sorting options; no separate sort-direction artwork is required for the approved design. B22 is also approved for entering folders and destination navigation.
 
@@ -126,3 +127,7 @@ All Batch 8 and 9 artwork is approved. B66, B68 and B72 have revised usage assig
 The build generates the 89 ratified stable-ID rasters plus B01-frame, the empty-frame derivative of B01 for dynamic battery charge. Legacy preference identifiers are accepted only as migration aliases in application data. Transitional raster names are no longer generated. Source and package validation remain required for each release.
 
 Post-255 override: A01 may be used as the standalone Symbol search launcher in the former dashboard Starry Night position and the direct Symbol search action in Search. It is not a dropdown option or app branding. Existing approved artwork remains unchanged.
+
+Latest maintainer direction replaces old B04/B31/B23 Quick Access assignments; all B01–B84 functional artwork is available in the icon-only keyboard. B84 is a newly traced outline based on the official native To-do reorder icon, subject to visual QA, not a previously individually ratified asset. Existing artwork is unchanged.
+
+B08/B31/B47 and B84 rotations appear on the selected Quick Access item; B84 direction order Left–Up–Down–Right. B23 remains Insert in the header; A01 optical display size may differ from B12 container size to match visible ink height. Existing SVG bytes unchanged. The B84 replicated arrow is pending device visual QA.

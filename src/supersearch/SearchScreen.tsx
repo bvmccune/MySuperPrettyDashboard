@@ -10,6 +10,7 @@
 import {SearchMode,SearchModeSelector,SymbolSelector,rememberSearchMode} from './SearchMode';
 import {approvedIcon,ApprovedIcon} from '../approvedIcons';
 import {PageGallery} from '../PrettyPageGallery';
+import {PrettyDatePickerWindow} from '../PrettyTaskDatePicker';
 import {SearchFolderScope} from './SearchFolderScope';
 import {SymbolBoundary} from './SymbolBoundary';
 import {SymbolIcon,SymbolDefinition} from './SymbolTeacher';
@@ -20,7 +21,7 @@ import {SymbolPanel} from './SymbolPanel';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, Modal} from 'react-native';
 import {PluginManager, PluginNoteAPI} from 'sn-plugin-lib';
-import {PrettyScreenHeader,PrettyNavArrow,PrettyPagination} from '../PrettyScreen';
+import {PrettyScreenHeader,PrettyNavArrow,PrettyPagination,PrettyResultViewControls} from '../PrettyScreen';
 import {dashboardFont} from '../prettyDesign';
 import {DottedRule,HeavyRule} from '../PrettyDivider';
 
@@ -373,16 +374,9 @@ function SettingsPage({settings,setSettings,onBack,onReread,index,version,credit
  </ScrollView></View>;
 }
 
-/** Choose a span of days: tap the first, then the last. */
-function DatesPage({busy, onDone, onCancel, inline=false}: {busy: Set<DayKey>; onDone: (from: DayKey, to: DayKey) => void; onCancel: () => void; inline?:boolean}) {
-  const [a, setA] = useState<DayKey | null>(null);
-  const [b, setB] = useState<DayKey | null>(null);
-  const [month, setMonth] = useState(() => firstOfMonth());
-  const span = a ? ordered(a, b ?? a) : null;
-  const content=<><Text style={st.lede}>{!a?'Tap the first day.':!b?'Choose an end date or apply one day.':`From ${shortDay(span!.from)} to ${shortDay(span!.to)}.`}</Text><MonthCalendar month={month} setMonth={setMonth} from={a} to={b} busy={busy} onPick={k=>(!a||b?(setA(k),setB(null)):setB(k))}/></>;
-  const apply=()=>{if(span)onDone(span.from,span.to);};
-  if(inline)return <View style={{borderWidth:1,borderColor:INK,padding:12,marginVertical:10}}>{content}<View style={st.rowWrap}><Btn label="Cancel" onPress={onCancel}/>{span&&<Btn filled label="Apply dates" onPress={apply}/>}</View></View>;
-  return <View style={st.screen}><PrettyScreenHeader title="Choose dates" left={{label:'Cancel',onPress:onCancel}} right={{label:'Done',onPress:apply,disabled:!span}}/><ScrollView contentContainerStyle={{padding:22}}>{content}</ScrollView></View>;
+/** Shared native-style range window, retaining date activity dots. */
+function DatesPage({busy,onDone,onCancel,from='',to=''}:{busy:Set<DayKey>;onDone:(from:DayKey,to:DayKey)=>void;onCancel:()=>void;inline?:boolean;from?:DayKey|'';to?:DayKey|''}){
+ return <PrettyDatePickerWindow value={from} initialEnd={to} range activityDays={busy} onCancel={onCancel} onSave={(a,b)=>onDone(a as DayKey,(b||a) as DayKey)}/>;
 }
 
 /** Asked once, when reading the handwriting on PDFs would take more than a minute. */
@@ -672,7 +666,7 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
     <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><Text style={st.small}>Filters apply immediately.</Text><Btn small label="Reset filters" onPress={()=>{setFilterDetail(null);setWhen({kind:'all'});setScope(null);setStarred(false);setFilter('all');setSettings({...settings,fuzzy:false,sort:'best'});setResultPage(0);if(mode!=='symbols')go(query,{kind:'all'},null,false);}}/></View>
     <Label left={mode==='symbols'?'Notebook modified date':mode==='files'?'File modified date':'When'}/>
     {([{kind:'all'},{kind:'week'},{kind:'month'}] as When[]).map(w=>radio(whenLabel(w),when.kind===w.kind,()=>pickWhen(w),w.kind))}
-    {radio(when.kind==='custom'?whenLabel(when):'Choose dates…',when.kind==='custom',chooseDates,'custom')}{filterDetail==='dates'&&<DatesPage inline busy={busy} onCancel={()=>setFilterDetail(null)} onDone={(from,to)=>{pickWhen({kind:'custom',from,to});setFilterDetail(null);}}/>}
+    {radio(when.kind==='custom'?whenLabel(when):'Choose dates…',when.kind==='custom',chooseDates,'custom')}{filterDetail==='dates'&&<DatesPage inline busy={busy} from={when.kind==='custom'?when.from:''} to={when.kind==='custom'?when.to:''} onCancel={()=>setFilterDetail(null)} onDone={(from,to)=>{pickWhen({kind:'custom',from,to});setFilterDetail(null);}}/>}
     <Label left="Sort"/>
     {(['best','newest'] as const).map(sort=>radio(sort==='best'?(mode==='symbols'?'Notebook name':'Best match'):'Newest first',settings.sort===sort,()=>{setSettings({...settings,sort});setResultPage(0);},sort))}
     {showFuzzy&&<Tick on={settings.fuzzy} label="Close matches" onPress={()=>{setSettings({...settings,fuzzy:!settings.fuzzy});setResultPage(0);}}/>}
@@ -687,17 +681,17 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
       {mode==='symbols'?<SymbolSelector value={symbolId} onChange={chooseSymbol} definitions={symbolDefs} onManage={()=>setPage('symbols')}/>:<TextInput accessibilityLabel="Search query" value={query} onChangeText={setQuery} onSubmitEditing={()=>{setSearchDates(false);go(query);}} placeholder={mode==='dates'?'Choose a date':'Search'} placeholderTextColor="#777" returnKeyType="search" autoCorrect={false} autoCapitalize="none" style={{flex:1,minWidth:0,fontFamily:dashboardFont(500),fontSize:21,color:INK,paddingHorizontal:12}}/>}
       {!!query&&action('B56','Clear search',()=>go(''))}
       {mode!=='symbols'&&action('A01','Symbol search',()=>changeMode('symbols'))}
-      {mode==='dates'&&action('B10','Choose dates',()=>setSearchDates(v=>!v))}{action('B16','Search',()=>mode==='symbols'?void runSymbolSearch():mode==='dates'&&!query&&when.kind==='all'?setSearchDates(true):(setSearchDates(false),go(query)),true)}
+      {mode==='dates'&&action('B13','Choose dates',()=>setSearchDates(v=>!v))}{action('B16','Search',()=>mode==='symbols'?void runSymbolSearch():mode==='dates'&&!query&&when.kind==='all'?setSearchDates(true):(setSearchDates(false),go(query)),true)}
 
     </View>
     <View style={{flexDirection:'row',alignItems:'center',borderBottomWidth:1,borderColor:LINE,paddingLeft:14,minHeight:48}}>
       <Text style={[st.rowPath,{flex:1}]}>{permissionBusy?'Checking access…':symbolBusy||(!index&&active)?'Searching…':showingResults?pl(displayRows.length,viewMode==='grid'?'preview':'result'):'Search your notebooks and files'}</Text>
-      {<>{action('B35','Filter / Sort',()=>{setFilterDetail(null);setPage('filters');})}{showingResults&&<>{action('B36','List view',()=>{setViewMode('list');setResultPage(0);},viewMode==='list')}{action('B38','Page previews',()=>{setViewMode('grid');setResultPage(0);},viewMode==='grid')}</>}</>}
+      {<>{action('B35','Filter / Sort',()=>{setFilterDetail(null);setPage('filters');})}{showingResults&&<PrettyResultViewControls mode={viewMode} scale={scale} onChange={m=>{setViewMode(m);setResultPage(0);}}/>}</>}
     </View>
     {(when.kind!=='all'||scope||filter!=='all'||starred||(settings.fuzzy&&showFuzzy)||settings.sort==='newest')&&<View style={{flexDirection:'row',flexWrap:'wrap',alignItems:'center',gap:6,padding:8,borderBottomWidth:1,borderColor:LINE}}>{when.kind!=='all'&&filterChip(whenLabel(when),()=>pickWhen({kind:'all'}))}{scope&&filterChip(scope.split('/').pop()??'Folder',()=>searchIn(null))}{filter!=='all'&&filterChip(chips.find(c=>c[0]===filter)?.[1]??filter,()=>{setFilter('all');setResultPage(0);})}{starred&&filterChip('Starred pages',()=>{setStarred(false);go(query,when,scope,false);})}{settings.fuzzy&&showFuzzy&&filterChip('Close matches',()=>{setSettings({...settings,fuzzy:false});setResultPage(0);})}{settings.sort==='newest'&&filterChip('Newest first',()=>{setSettings({...settings,sort:'best'});setResultPage(0);})}</View>}
     {inkAsk&&<View style={{padding:14,borderBottomWidth:1,borderColor:LINE}}><Text style={st.rowName}>Search handwritten PDF annotations?</Text><Text style={st.small}>{pl(inkAsk.pages,'page')} to read · {minutes(inkAsk.per*inkAsk.pages)}. Other results are available now.</Text><View style={st.rowWrap}><Btn filled label="Read annotations" onPress={()=>answerInk(true)}/><Btn label="Not now" onPress={()=>answerInk(false)}/></View></View>}
     {!searchDates&&showingResults&&viewMode==='grid'&&visible.length>0&&<>{!!error&&<Text style={[st.small,{paddingHorizontal:18,paddingTop:8}]}>{error}</Text>}{progress&&<Text style={[st.small,{paddingHorizontal:18}]}>{progress.what}… {progress.done} / {progress.total}</Text>}</>}
-    {searchDates?<ScrollView contentContainerStyle={{padding:18}}><DatesPage inline busy={busy} onCancel={()=>setSearchDates(false)} onDone={(from,to)=>{setSearchDates(false);pickWhen({kind:'custom',from,to});}}/></ScrollView>:showingResults&&viewMode==='grid'&&visible.length>0?<PageGallery rows={visible.map(row=>({path:row.path,page:Math.max(1,row.page),openPage:row.page,mtime:index?.notes[row.path]?.mtime??index?.marks[row.path+'.mark']?.mtime??index?.files.find(f=>f.path===row.path)?.mtime??row.mtime,at:row.mtime,exact:row.page>0,reason:dateReason(row)}))} scale={scale} onOpen={row=>open(row.path,row.openPage)}/>:<ScrollView contentContainerStyle={{padding:18,paddingBottom:30}} keyboardShouldPersistTaps="handled">
+    {searchDates&&<DatesPage inline busy={busy} from={when.kind==='custom'?when.from:''} to={when.kind==='custom'?when.to:''} onCancel={()=>setSearchDates(false)} onDone={(from,to)=>{setSearchDates(false);pickWhen({kind:'custom',from,to});}}/>}{showingResults&&viewMode==='grid'&&visible.length>0?<PageGallery rows={visible.map(row=>({path:row.path,page:Math.max(1,row.page),openPage:row.page,mtime:index?.notes[row.path]?.mtime??index?.marks[row.path+'.mark']?.mtime??index?.files.find(f=>f.path===row.path)?.mtime??row.mtime,at:row.mtime,exact:row.page>0,reason:dateReason(row)}))} scale={scale} onOpen={row=>open(row.path,row.openPage)}/>:<ScrollView contentContainerStyle={{padding:18,paddingBottom:30}} keyboardShouldPersistTaps="handled">
       {<>
       {!!error&&<Text style={st.p}>{error}</Text>}
       {!allowed&&<><Text style={st.p}>Allow file access to search your notebooks and documents.</Text><Btn label="Allow file access" onPress={()=>setPermissionRetry(n=>n+1)}/></>}

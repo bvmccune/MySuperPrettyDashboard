@@ -29,10 +29,10 @@ export function PrettyNavArrow({label,onPress,scale=1,forward=false,disabled=fal
     <Image source={approvedIcon(edge?(forward?'B55':'B54'):(forward?'B22':'B21'))} resizeMode="contain" style={{width:size,height:size}}/>
   </TouchableOpacity>;
 }
-export function PrettyDateNav({title,previous,next,previousLabel,nextLabel,scale=1,today}:{title:string;previous:()=>void;next:()=>void;previousLabel:string;nextLabel:string;scale?:number;today?:()=>void}){
+export function PrettyDateNav({title,previous,next,previousLabel,nextLabel,scale=1,today,onChooseDate}:{title:string;previous:()=>void;next:()=>void;previousLabel:string;nextLabel:string;scale?:number;today?:()=>void;onChooseDate?:()=>void}){
   return <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',marginBottom:10*scale}}>
     <PrettyNavArrow label={previousLabel} scale={scale} onPress={previous}/>
-    <Text style={{fontFamily:SCREEN_FONT,fontSize:19*scale,fontWeight:'600',color:'#000',includeFontPadding:false}}>{title}</Text>
+    {onChooseDate?<TouchableOpacity accessibilityRole="button" accessibilityLabel="Choose date" onPress={onChooseDate} style={{flexDirection:'row',alignItems:'center',gap:8*scale,minHeight:44*scale}}><Image source={approvedIcon('B13')} style={{width:22*scale,height:22*scale}}/><Text style={{fontFamily:SCREEN_FONT,fontSize:19*scale,fontWeight:'600',color:'#000',includeFontPadding:false}}>{title}</Text></TouchableOpacity>:<Text style={{fontFamily:SCREEN_FONT,fontSize:19*scale,fontWeight:'600',color:'#000',includeFontPadding:false}}>{title}</Text>}
     {today&&<TouchableOpacity accessibilityRole="button" accessibilityLabel="Today" onPress={today}><Text style={{fontFamily:SCREEN_FONT,fontSize:16*scale,fontWeight:'600',color:'#000'}}>Today</Text></TouchableOpacity>}
     <PrettyNavArrow label={nextLabel} scale={scale} forward onPress={next}/>
   </View>;
@@ -51,4 +51,9 @@ export function PrettyPagination({page,total,onChange,scale=1}:{page:number;tota
  <PrettyNavArrow label="Next page" scale={scale} forward disabled={shown+1>=total} onPress={()=>change(shown+1)}/>
  <PrettyNavArrow label="Last page" scale={scale} edge forward disabled={shown+1>=total} onPress={()=>change(total-1)}/>
  </View>;
+}
+
+/** Same native-inspired list/preview selector on Search and Recent. */
+export function PrettyResultViewControls({mode,onChange,scale=1}:{mode:'list'|'grid';onChange:(mode:'list'|'grid')=>void;scale?:number}){
+ return <View style={{flexDirection:'row',gap:4*scale}}>{(['list','grid'] as const).map(m=><TouchableOpacity key={m} accessibilityRole="button" accessibilityLabel={m==='list'?'List view':'Page previews'} accessibilityState={{selected:mode===m}} onPress={()=>onChange(m)} style={{minHeight:44*scale,minWidth:44*scale,alignItems:'center',justifyContent:'center',borderWidth:1,borderColor:'#111',backgroundColor:mode===m?'#111':'#fff'}}><Image source={approvedIcon(m==='list'?'B36':'B38')} resizeMode="contain" style={{width:24*scale,height:24*scale,tintColor:mode===m?'#fff':undefined}}/></TouchableOpacity>)}</View>;
 }

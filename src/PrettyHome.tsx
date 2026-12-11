@@ -16,7 +16,7 @@ import {leavePlugin} from './bubble';
 import {launchApp,openNativeFavorites,openFile,openFolder,openVerifiedTaskPage} from './open';
 import {readRecentDetailed,invalidateRecentCache,currentRecentSnapshot} from './recent';
 import {dayKey,dueBucket} from './relay';
-import {loadPrettyPrefs,PrettyPrefs,quickIcon} from './prettyPrefs';
+import {loadPrettyPrefs,PrettyPrefs,quickIcon,savePrettyPrefs,loadPrettyPrefsStrict,normalPretty} from './prettyPrefs';
 import {readCachedNativeSupernoteTasks,readNativeSupernoteTasks,updateNativeTodo,createNativeTodo,readNativeTaskLists,NativeTodo,currentNativeTaskSnapshot,nativeTaskSnapshotFresh} from './prettyCloud';
 import {noteStableFileId,taskPageIndex} from './notepage';
 import {resolveTaskNote} from './prettyTaskLink';
@@ -30,10 +30,10 @@ import {PrettyNoteCreate} from './PrettyNoteCreate';
 import {PrettyScreenHeader,PrettyDateNav} from './PrettyScreen';
 import {ready} from './perf';
 import {PrettyFitList} from './PrettyFitList';
-import {quickRows,hiddenQuickPins} from './prettyQuickLayout';
+import {quickRows,hiddenQuickPins,quickMoveTarget,swapQuickPins} from './prettyQuickLayout';
 import {DESIGN,dashboardFont,DashboardWeight,LONG_PRESS_MS} from './prettyDesign';
 import {DottedRule,HeavyRule} from './PrettyDivider';
-import {PrettyTaskDatePicker,taskDatePickerGeometry} from './PrettyTaskDatePicker';
+import {PrettyTaskDatePicker,taskDatePickerGeometry,PrettyDatePickerWindow} from './PrettyTaskDatePicker';
 import {INK,PAPER,DARK_GRAY,LIGHT_GRAY} from './prettyPalette';
 import {scanKeywords,KeywordHit,scanStars,StarNote} from './scanner';
 import {PrettyQuickEditor} from './PrettyQuickEditor';
@@ -83,7 +83,7 @@ const IMAGES:Record<IconName,ImageSourcePropType>={
   'open-notebook':approvedIcon('B18'),
   'auto-refresh':approvedIcon('B14'),
 };
-type Overlay='search'|'favorites'|'recent'|'stars'|'keywords'|'agenda'|'event'|'new-note'|'quick-edit'|'quick-list'|'task-create'|'task-edit'|'task-move'|'task-delete'|'task-link-help'|null;
+type Overlay='search'|'favorites'|'recent'|'stars'|'keywords'|'agenda'|'event'|'new-note'|'quick-edit'|'quick-remove'|'quick-link'|'task-create'|'task-edit'|'task-move'|'task-delete'|'task-link-help'|null;
 type Task=NativeTodo;
 interface CreatedNote {path:string;createdAt:number;mtime?:number}
 let createdSnapshot:CreatedNote[]=[];
@@ -217,6 +217,7 @@ export function PrettyHome({config,nonce,onSettings}:{
   const [now,setNow]=useState(()=>new Date());
   const [selectedDay,setSelectedDay]=useState(()=>dateKey(new Date()));
   const [agendaStart,setAgendaStart]=useState(()=>dateKey(new Date()));
+  const [agendaDateOpen,setAgendaDateOpen]=useState(false);
   const [battery,setBattery]=useState<{level:number;charging:boolean}|null>(null);
   const [network,setNetwork]=useState<{wifi:boolean}|null>(null);
   const [recent,setRecent]=useState<string[]>(()=>currentRecentSnapshot?.()?.paths.filter(p=>FILE_RE.test(p))??[]);
@@ -261,12 +262,31 @@ export function PrettyHome({config,nonce,onSettings}:{
   const openSymbolSearch=()=>{setSearchLaunchMode('symbols');setSearchQuery('');setSearchText('');setOverlay('search');};
   const nativeSearch=()=>{setSearchText('');setSearchQuery('');setOverlay(null);launchApp(APPS.search);};
   const [quickEditIndex,setQuickEditIndex]=useState<number|null>(null);
+  const [quickAction,setQuickAction]=useState<'create'|'rename'|'link'>('create');
+  const [quickBrowseKind,setQuickBrowseKind]=useState<'note'|'document'|'folder'|undefined>(undefined);
   const searchBack=useRef<(()=>void)|null>(null);
   const setSearchBackHandler=useCallback((handler:(()=>void)|null)=>{searchBack.current=handler;},[]);
   const quickBack=useRef<(()=>void)|null>(null);
   const setQuickBackHandler=useCallback((handler:(()=>void)|null)=>{quickBack.current=handler;},[]);
-  const quickReturn=useRef<'quick-list'|null>(null);
-  const openQuickEditor=(index:number|null)=>{if(!prefs)return;quickReturn.current=overlay==='quick-list'?'quick-list':null;setQuickEditIndex(index);setOverlay('quick-edit');};
+  const [quickSelected,setQuickSelected]=useState<number|null>(null);
+  const [quickOffset,setQuickOffset]=useState(0);
+  const [quickPrevious,setQuickPrevious]=useState<number[]>([]);
+  const [quickVisibleRows,setQuickVisibleRows]=useState(0);
+  const [quickBusy,setQuickBusy]=useState(false),[quickError,setQuickError]=useState('');
+  const quickSaving=useRef(false);
+  const openQuickEditor=(index:number,action:'create'|'rename'|'link'=index===-1?'create':'rename',browseKind?:'note'|'document'|'folder')=>{if(!prefs||quickSaving.current||index===-1&&prefs.quick.length>=30)return;setQuickError('');setQuickEditIndex(index);setQuickAction(action);setQuickBrowseKind(browseKind);setOverlay('quick-edit');};
+  const saveQuick=async(next:PrettyPrefs,after:()=>void)=>{
+    if(quickSaving.current)return;quickSaving.current=true;setQuickBusy(true);setQuickError('');
+    try{
+      const normalized=normalPretty(next);
+      if(!await savePrettyPrefs(normalized))throw Error('Could not save shortcuts.');
+      const verified=await loadPrettyPrefsStrict();
+      if(JSON.stringify(verified)!==JSON.stringify(normalized))throw Error('Could not verify saved shortcuts.');
+      setPrefs(verified);after();
+    }catch{setQuickError('Could not verify saved shortcuts. Retry or cancel.');}
+    finally{quickSaving.current=false;setQuickBusy(false);}
+  };
+  const clearQuickSelection=()=>{setQuickSelected(null);setQuickError('');};
   const [selectedEvent,setSelectedEvent]=useState<AgendaEvent|null>(null);
   const [returnToAgenda,setReturnToAgenda]=useState(false);
   const [agendaVisit,setAgendaVisit]=useState(0);
@@ -281,7 +301,28 @@ export function PrettyHome({config,nonce,onSettings}:{
   // Keep the empty lists stable while preferences load. Otherwise the file
   // metadata effect sees a new dependency on every render and schedules itself.
   const pinned=useMemo(()=>prefs?.quick??[],[prefs]);
-  const shortcutRows=useMemo(()=>quickRows(pinned),[pinned]);
+  const allShortcutRows=useMemo(()=>quickRows(pinned,false),[pinned]);
+  const shortcutStart=Math.min(quickOffset,Math.max(0,allShortcutRows.length-1));
+  const shortcutRows=allShortcutRows.slice(shortcutStart);
+  const quickIndex=quickSelected!==null&&quickSelected<pinned.length?quickSelected:null;
+  useEffect(()=>{if(quickIndex===null)return;const row=Math.floor(quickIndex/2);if(row>shortcutStart&&row>=shortcutStart+quickVisibleRows){setQuickPrevious(v=>[...v,shortcutStart]);setQuickOffset(row);}},[quickIndex,quickVisibleRows,shortcutStart]);
+  const moveQuick=(direction:'up'|'left'|'right'|'down')=>{
+    if(!prefs||quickIndex===null||quickSaving.current)return;
+    const target=quickMoveTarget(quickIndex,direction,prefs.quick.length);
+    if(target===null)return;
+    void saveQuick({...prefs,quick:swapQuickPins(prefs.quick,quickIndex,target)},()=>{
+      setQuickSelected(target);
+      const row=Math.floor(target/2);
+      if(row<shortcutStart||row>=shortcutStart+Math.max(1,quickVisibleRows)){setQuickOffset(row);setQuickPrevious([]);}
+    });
+  };
+  const changeQuickAppLink=(path:'app:calendar'|'app:stars')=>{
+    if(!prefs||quickIndex===null||quickSaving.current)return;
+    const old=prefs.quick[quickIndex];
+    if(prefs.quick.some((pin,i)=>i!==quickIndex&&pin.path===path)){setQuickError('That destination already has a shortcut.');return;}
+    const next=prefs.quick.map((pin,i)=>i===quickIndex?{kind:'note-last' as const,path,label:old.label,icon:quickIcon(old)}:pin);
+    void saveQuick({...prefs,quick:next},()=>{setOverlay(null);clearQuickSelection();});
+  };
   const favorites=useMemo(()=>prefs?.favorites??[],[prefs]);
 
   useEffect(()=>{
@@ -499,7 +540,7 @@ export function PrettyHome({config,nonce,onSettings}:{
                 </View>:null)}
 </>;
   const doOpenPinned=(item:ShortcutItem)=>{
-    setOverlay(null);
+    clearQuickSelection();setOverlay(null);
     if(item.path==='app:calendar')launchApp(APPS.calendar);
     else if(item.path==='app:stars')setOverlay('stars');
     else if(item.path==='app:favorites')openNativeFavorites();
@@ -610,12 +651,13 @@ export function PrettyHome({config,nonce,onSettings}:{
           </TouchableOpacity>
         </View>
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Symbol search" onPress={openSymbolSearch}
-          style={{width:67*s,height:67*s,alignItems:'center',justifyContent:'center'}}>
-          <Glyph name="A01" size={43.5*s}/>
+          hitSlop={{left:5*s,right:5*s,top:6*s,bottom:6*s}}
+          style={{marginLeft:14*s,width:43.5*s,height:55*s,alignItems:'center',justifyContent:'center'}}>
+          <Glyph name="A01" size={45*s}/>
         </TouchableOpacity>
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Choose note name, type, template"
-          onPress={()=>setOverlay('new-note')}
-          style={{width:67*s,height:67*s,alignItems:'center',justifyContent:'center'}}>
+          onPress={()=>setOverlay('new-note')} hitSlop={{left:5*s,right:5*s,top:6*s,bottom:6*s}}
+          style={{marginLeft:14*s,marginRight:11.75*s,width:43.5*s,height:55*s,alignItems:'center',justifyContent:'center'}}>
           <Glyph name="new-note" size={43.5*s}/>
         </TouchableOpacity>
         </View>
@@ -673,34 +715,44 @@ export function PrettyHome({config,nonce,onSettings}:{
 
       <View onLayout={e=>setMiddleH(e.nativeEvent.layout.height)} style={{flex:1,minHeight:0,flexDirection:'row'}}>
         <View style={[styles.cell,{paddingRight:5*s}]}>
-          <PrettyFitList key={'quick:'+fitKey} testID="quick-fit-body" items={shortcutRows}
-            keyOf={(row,i)=>'quick-'+i+':'+JSON.stringify(row)}
+          <PrettyFitList key={'quick:'+fitKey+':'+shortcutStart} testID="quick-fit-body" items={shortcutRows}
+            keyOf={(row,i)=>'quick-'+(shortcutStart+i)+':'+JSON.stringify(row)+(quickIndex!==null&&Math.floor(quickIndex/2)===shortcutStart+i?':selected':'')}
             initialHeight={Math.max(0,middleH-DESIGN.headingHeight*s)}
             minHeight={DESIGN.quickRow*s}
             maxHeight={Math.max(DESIGN.quickRow*s,rowLine*3+(2*DESIGN.quickPadY+2*DESIGN.quickGap)*s+2)}
+            estimateExtraHeight={(_row,i)=>quickIndex!==null&&Math.floor(quickIndex/2)===shortcutStart+i?80*s:0}
+            onVisibleCount={setQuickVisibleRows}
             header={hidden=>{
-              const count=hiddenQuickPins(shortcutRows,hidden);
+              const shown=shortcutRows.length-hidden,count=hiddenQuickPins(shortcutRows,hidden);
               return <SectionTitle icon="rocks" label="Quick access" scale={s}
-                extra={count?'+'+count:undefined}
-                extraAccessibilityLabel={count+' additional shortcuts'}
-                extraAction={()=>setOverlay('quick-list')}
-                action={()=>setOverlay('quick-list')} actionLabel="View all" actionId="B31" actionAccessibilityLabel="View all Quick access" actionDisabled={!prefs}
-                secondaryAction={{label:'Edit Quick access',placeholder:'B04',onPress:()=>openQuickEditor(null),disabled:!prefs}}/>;
+                extra={count?'+'+count:undefined} extraAccessibilityLabel={count+' additional shortcuts — next group'}
+                extraAction={()=>{if(shown>0){clearQuickSelection();setQuickPrevious(v=>[...v,shortcutStart]);setQuickOffset(shortcutStart+shown);}}}
+                action={()=>{clearQuickSelection();openQuickEditor(-1);}} actionLabel="Add" actionId="B23" actionAccessibilityLabel="Add Quick access shortcut" actionDisabled={!prefs||quickBusy||pinned.length>=30}
+                secondaryAction={shortcutStart>0?{label:'Previous shortcut group',placeholder:'B21',onPress:()=>{clearQuickSelection();setQuickOffset(quickPrevious[quickPrevious.length-1]??Math.max(0,shortcutStart-Math.max(1,shown)));setQuickPrevious(v=>v.slice(0,-1));}}:undefined}/>;
             }}
-            renderRow={(row,i)=><View style={{flexDirection:'row',alignItems:'stretch',minHeight:DESIGN.quickRow*s}}>
-              {row.map((item,col)=>item===undefined?
-                <View key={col} style={{flex:1,minWidth:0,margin:DESIGN.quickGap*s}}/>:
-                <TouchableOpacity key={col} accessibilityRole="button" accessibilityLabel={item?'Quick access: '+item.label:'Add Quick access shortcut'}
-                  disabled={!prefs} accessibilityState={{disabled:!prefs}}
-                  onPress={()=>item?doOpenPinned(item):openQuickEditor(-1)}
-                  delayLongPress={item?LONG_PRESS_MS:undefined} onLongPress={item?()=>openQuickEditor(i*2+col):undefined}
-                  style={{flex:1,minWidth:0,margin:DESIGN.quickGap*s,borderWidth:1,borderRadius:7*s,borderColor:INK,
-                    flexDirection:'row',alignItems:'center',paddingHorizontal:DESIGN.quickPadX*s,paddingVertical:DESIGN.quickPadY*s}}>
-                  {item===null?<Glyph name="B23" size={18*s}/>:<><Glyph name={quickIcon(item)} size={DESIGN.quickIcon*s}/>
-                    <Txt size={body} weight={500} lines={3} style={{flex:1,minWidth:0,marginLeft:DESIGN.iconGap*s,lineHeight:rowLine}}>{item.label}{item.path==='app:favorites'?' (unavailable)':''}</Txt></>}
-                </TouchableOpacity>)}
+            renderRow={(row,i)=><View style={{flexDirection:'row',alignItems:'flex-start',minHeight:DESIGN.quickRow*s}}>
+              {row.map((item,col)=>{
+                const index=(shortcutStart+i)*2+col,selected=quickIndex===index;
+                if(item==null)return <View key={col} style={{flex:1,minWidth:0,margin:DESIGN.quickGap*s}}/>;
+                const controls=(buttons:[string,ApprovedIcon,number,()=>void,boolean][])=> <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}>{buttons.map(([label,icon,rotation,press,disabled])=><TouchableOpacity key={label} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled:quickBusy||disabled}} disabled={quickBusy||disabled} onPress={press} style={{flex:1,minWidth:0,minHeight:36*s,alignItems:'center',justifyContent:'center',opacity:(quickBusy||disabled)?0.35:1}}><Image source={approvedIcon(icon)} resizeMode="contain" style={{width:23*s,height:23*s,transform:[{rotate:rotation+'deg'}]}}/></TouchableOpacity>)}</View>;
+                return <View key={col} testID={'quick-tile-'+index} style={{flex:1,minWidth:0,margin:DESIGN.quickGap*s,borderWidth:selected?1.5:1,borderRadius:7*s,borderColor:INK,backgroundColor:PAPER}}>
+                  <TouchableOpacity accessibilityRole="button" accessibilityLabel={'Quick access: '+item.label}
+                    disabled={!prefs||quickBusy} accessibilityState={{disabled:!prefs||quickBusy,selected}}
+                    onPress={()=>quickIndex!==null?(selected?clearQuickSelection():setQuickSelected(index)):doOpenPinned(item)}
+                    delayLongPress={LONG_PRESS_MS} onLongPress={()=>{setQuickSelected(index);setQuickError('');}}
+                    style={{minHeight:DESIGN.quickRow*s-2,flexDirection:'row',alignItems:'center',paddingHorizontal:DESIGN.quickPadX*s,paddingVertical:DESIGN.quickPadY*s}}>
+                      <Glyph name={quickIcon(item)} size={DESIGN.quickIcon*s}/>
+                      <Txt size={body} weight={500} lines={3} style={{flex:1,minWidth:0,marginLeft:DESIGN.iconGap*s,lineHeight:rowLine}}>{item.label}{item.path==='app:favorites'?' (unavailable)':''}</Txt>
+                  </TouchableOpacity>
+                  {selected&&<View testID="quick-contextual-actions" style={{paddingHorizontal:2*s,paddingBottom:2*s}}>
+                    {controls([['Edit shortcut name and icon','B08',0,()=>openQuickEditor(index,'rename'),false],['Change shortcut link type','B31',0,()=>{setQuickError('');setOverlay('quick-link');},false],['Remove shortcut','B47',0,()=>setOverlay('quick-remove'),false]])}
+                    {controls((['left','up','down','right'] as const).map((direction):[string,ApprovedIcon,number,()=>void,boolean]=>['Move shortcut '+direction,'B84',({up:0,left:-90,right:90,down:180})[direction],()=>moveQuick(direction),quickMoveTarget(index,direction,pinned.length)===null]))}
+                  </View>}
+                </View>;
+              })}
             </View>}
             empty={null}/>
+          {!!quickError&&overlay!=='quick-remove'&&overlay!=='quick-link'&&<Txt size={13*s}>{quickError}</Txt>}
 
         </View>
         <View style={[styles.splitter,{marginHorizontal:7*s,marginVertical:9*s}]}/>
@@ -719,13 +771,13 @@ export function PrettyHome({config,nonce,onSettings}:{
       </View>
     </View>
 
-    <Modal transparent={overlay==='task-create'||overlay==='task-edit'||overlay==='task-move'||overlay==='task-delete'} animationType="none" visible={overlay!==null}
-      onRequestClose={()=>{if(overlay==='search'&&searchBack.current){searchBack.current();return;}if(overlay==='quick-edit'){quickBack.current?.();return;}if(!taskBusy){if(datePickerOpen){setDatePickerOpen(false);if(overlay==='task-edit'&&directDue){setDirectDue(false);setOverlay(null);}}else setOverlay(overlay==='event'&&returnToAgenda?'agenda':null);}}}>
-      <View style={overlay==='task-create'||overlay==='task-edit'||overlay==='task-move'||overlay==='task-delete'?{flex:1,backgroundColor:'rgba(0,0,0,0.12)',justifyContent:'center',alignItems:'center',padding:18*s}:styles.screen}>
+    <Modal transparent={overlay==='quick-edit'||overlay==='quick-remove'||overlay==='quick-link'||overlay==='task-create'||overlay==='task-edit'||overlay==='task-move'||overlay==='task-delete'} animationType="none" visible={overlay!==null}
+      onRequestClose={()=>{if(overlay==='search'&&searchBack.current){searchBack.current();return;}if(overlay==='quick-edit'){quickBack.current?.();return;}if(!taskBusy&&!quickBusy){if(datePickerOpen){setDatePickerOpen(false);if(overlay==='task-edit'&&directDue){setDirectDue(false);setOverlay(null);}}else setOverlay(overlay==='event'&&returnToAgenda?'agenda':null);}}}>
+      <View style={overlay==='quick-edit'||overlay==='quick-remove'||overlay==='quick-link'||overlay==='task-create'||overlay==='task-edit'||overlay==='task-move'||overlay==='task-delete'?{flex:1,backgroundColor:'rgba(0,0,0,0.12)',justifyContent:'center',alignItems:'center',padding:18*s}:styles.screen}>
           {overlay==='recent'?<PrettyRecentPages day={selectedDay} onDay={setSelectedDay} onClose={()=>setOverlay(null)} opened={recent.map(path=>({path,mtime:fileInfo[path]?.mtime??0}))} created={notes.map(n=>({path:n.path,createdAt:n.createdAt,mtime:n.mtime??fileInfo[n.path]?.mtime??0}))} recentMode={recentMode} bodySize={body} secondarySize={secondary} scale={s} onRefresh={refreshAll} onOpen={(path,page)=>{setOverlay(null);openFile(path,page);}}/>:overlay==='search'?<SearchScreen onBackHandler={setSearchBackHandler} initialSubmit initialMode={searchLaunchMode} onModeChange={changeSearchMode} initialQuery={searchQuery} onClose={()=>setOverlay(null)} onBack={()=>setOverlay(null)} onNativeSearch={nativeSearch}
             openFile={(path,page)=>{setOverlay(null);openFile(path,page);}} openFolder={path=>{setOverlay(null);openFolder(path);}}
             openDocument={path=>{setOverlay(null);openFile(path);}}
-            version={BUILD_LABEL} credit="Based on SuperSearch by weedwhitesandwine · MIT license"/>:overlay==='quick-edit'?<PrettyQuickEditor prefs={prefs} initialIndex={quickEditIndex} onBackHandler={setQuickBackHandler} onSaved={next=>{setPrefs(next);setOverlay(quickReturn.current);}} onClose={()=>setOverlay(quickReturn.current)}/>:overlay==='task-link-help'&&linkFailure?<>
+            version={BUILD_LABEL} credit="Based on SuperSearch by weedwhitesandwine · MIT license"/>:overlay==='quick-edit'?<View testID="quick-edit-window" style={{width:width*(quickAction==='rename'?0.70:0.76),...(quickAction==='rename'?{}:{height:height*.76}),maxHeight:'94%',borderWidth:1,borderColor:INK,backgroundColor:PAPER}}><PrettyQuickEditor windowed windowAction={quickAction} initialBrowseKind={quickBrowseKind} prefs={prefs} initialIndex={quickEditIndex} onBackHandler={setQuickBackHandler} onSaved={next=>{setPrefs(next);setOverlay(null);clearQuickSelection();}} onClose={()=>setOverlay(null)}/></View>:overlay==='quick-link'&&quickIndex!==null&&prefs?<View testID="quick-link-window" style={{width:width*.44,aspectRatio:.69,maxHeight:'94%',borderWidth:1,borderColor:INK,backgroundColor:PAPER}}><View style={{paddingVertical:17*td,paddingHorizontal:23*td,borderBottomWidth:1,borderColor:DARK_GRAY}}><Txt size={18*td} weight={400} style={{textAlign:'center'}}>Link type</Txt></View><ScrollView style={{flex:1}} contentContainerStyle={{paddingHorizontal:23*td,paddingVertical:18*td,gap:5*td}}><Txt size={14*td} muted>Current link</Txt><View style={{flexDirection:'row',alignItems:'center',gap:10*td,paddingVertical:8*td,opacity:.65}}><Glyph name={quickIcon({...prefs.quick[quickIndex],icon:undefined})} size={24*td}/><Txt size={17*td} lines={2} style={{flex:1}}>{prefs.quick[quickIndex].path==='app:calendar'?'Calendar':prefs.quick[quickIndex].path==='app:stars'?'Stars':prefs.quick[quickIndex].path==='app:favorites'?'Favorites (unavailable)':fileTitle(prefs.quick[quickIndex].path)}</Txt></View><View style={{height:1,backgroundColor:INK}}/>{([['Notebook','B15','note'],['Folder','B02','folder'],['Document','B70','document'],['Stars','B05','app:stars'],['Calendar','B13','app:calendar']] as const).map(([label,icon,dest])=><TouchableOpacity key={dest} accessibilityRole="button" accessibilityLabel={'Link to '+label} disabled={quickBusy} onPress={()=>dest==='app:stars'||dest==='app:calendar'?changeQuickAppLink(dest):openQuickEditor(quickIndex,'link',dest)} style={{minHeight:42*td,flexDirection:'row',alignItems:'center',gap:10*td}}><Glyph name={icon} size={24*td}/><Txt size={17*td}>{label}</Txt></TouchableOpacity>)}{!!quickError&&<Txt size={15*td}>{quickError}</Txt>}</ScrollView><View style={{paddingVertical:20*td,borderTopWidth:1,borderColor:DARK_GRAY,alignItems:'center'}}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Cancel" disabled={quickBusy} onPress={()=>{setOverlay(null);setQuickError('');}} style={{minWidth:110*td,paddingVertical:10*td,borderWidth:1,borderColor:INK,alignItems:'center'}}><Txt size={17*td}>Cancel</Txt></TouchableOpacity></View></View>:overlay==='quick-remove'&&quickIndex!==null&&prefs?<View style={{width:width*.70,borderWidth:1,borderColor:INK,backgroundColor:PAPER,padding:22*td,gap:18*td}}><Txt size={18*td}>Prompt</Txt><View style={{flexDirection:'row',alignItems:'center',gap:12*td}}><Glyph name="B81" size={34*td}/><View style={{flex:1}}><Txt size={17*td}>Remove this shortcut? The original file or folder will be kept.</Txt></View></View>{!!quickError&&<Txt size={16*td}>{quickError}</Txt>}<View style={{flexDirection:'row',justifyContent:'flex-end',gap:12*td}}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Cancel" disabled={quickBusy} onPress={()=>{setOverlay(null);setQuickError('');}} style={{padding:10*td,borderWidth:1,borderColor:INK}}><Txt size={17*td}>Cancel</Txt></TouchableOpacity><TouchableOpacity accessibilityRole="button" accessibilityLabel="Confirm remove shortcut" disabled={quickBusy} onPress={()=>void saveQuick({...prefs,quick:prefs.quick.filter((_,i)=>i!==quickIndex)},()=>{clearQuickSelection();setOverlay(null);})} style={{padding:10*td,backgroundColor:INK}}><Txt size={17*td} style={{color:PAPER}}>Remove</Txt></TouchableOpacity></View></View>:overlay==='task-link-help'&&linkFailure?<>
             <PrettyScreenHeader title="Linked task" left={{label:'Close',onPress:()=>setOverlay(null)}}/>
             <View style={{padding:20*s,gap:12*s}}><Txt bold>{linkFailure.title}</Txt><Txt>Could not verify the linked notebook and page. The notebook was not opened.</Txt>{!!mutationError&&<Txt>{mutationError}</Txt>}</View>
           </>:overlay==='task-create'||overlay==='task-edit'||overlay==='task-move'||overlay==='task-delete'?<View testID="task-dialog" style={{width:datePickerOpen?dateDialog.width:overlay==='task-move'?width*.44:overlay==='task-delete'?width*.73:width*.70,maxHeight:'94%',...(datePickerOpen?{height:dateDialog.height,aspectRatio:.70}:overlay==='task-move'?{aspectRatio:.69}:{}),borderWidth:1,borderColor:INK,backgroundColor:PAPER}}>
@@ -766,10 +818,10 @@ export function PrettyHome({config,nonce,onSettings}:{
           }}/>:<>
             <PrettyScreenHeader
               title={overlay==='agenda'?'Seven-day agenda':overlay==='event'?'Event details':
-                overlay==='quick-list'?'Quick access':overlay==='stars'?'Stars':overlay==='keywords'?'Keywords':overlay==='favorites'?'Favorites':'Recent notes'}
+                overlay==='stars'?'Stars':overlay==='keywords'?'Keywords':overlay==='favorites'?'Favorites':'Recent notes'}
               left={{label:overlay==='event'&&returnToAgenda?'Back':'Close',
                 onPress:()=>setOverlay(overlay==='event'&&returnToAgenda?'agenda':null)}}
-              right={overlay==='quick-list'?{label:'Add',onPress:()=>openQuickEditor(-1),disabled:pinned.length>=30}:overlay==='stars'?{label:'Native search',onPress:()=>{setOverlay(null);launchApp(APPS.search);}}:overlay==='favorites'?{label:'Edit',onPress:()=>{setOverlay(null);onSettings();}}:undefined}/>
+              right={overlay==='agenda'?{label:'Today',onPress:()=>{setSelectedEvent(null);setAgendaStart(dateKey(new Date()));setAgendaVisit(v=>v+1);}}:overlay==='stars'?{label:'Native search',onPress:()=>{setOverlay(null);launchApp(APPS.search);}}:overlay==='favorites'?{label:'Edit',onPress:()=>{setOverlay(null);onSettings();}}:undefined}/>
             <View style={{flex:1,paddingHorizontal:19*s,paddingTop:15*s,paddingBottom:12*s}}>
             {overlay==='event'&&selectedEvent?
               <ScrollView style={{flex:1}}>
@@ -779,7 +831,8 @@ export function PrettyHome({config,nonce,onSettings}:{
               <View style={{flex:1}}>
                 <PrettyDateNav scale={s} title={dayLabel(agendaStart)+' – '+dayLabel(addCalendarDays(agendaStart,6))} previousLabel="Previous seven days" nextLabel="Next seven days"
                   previous={()=>{setSelectedEvent(null);setAgendaStart(addCalendarDays(agendaStart,-7));}} next={()=>{setSelectedEvent(null);setAgendaStart(addCalendarDays(agendaStart,7));}}
-                  today={()=>{setSelectedEvent(null);setAgendaStart(dateKey(new Date()));setAgendaVisit(v=>v+1);}}/>
+                  onChooseDate={()=>setAgendaDateOpen(true)}/>
+                {agendaDateOpen&&<PrettyDatePickerWindow value={agendaStart} onCancel={()=>setAgendaDateOpen(false)} onSave={day=>{setAgendaDateOpen(false);setSelectedEvent(null);setAgendaStart(day);setAgendaVisit(v=>v+1);}}/>}
                 <View style={{paddingBottom:8*s}}>
                   {calendar.snapshot&&<Txt size={13*s} muted>Last retrieved: {new Date(calendar.snapshot.fetchedAt).toLocaleString('en-US')}</Txt>}
                   {calendar.error&&<Txt size={13*s} muted>{calendar.error}</Txt>}
@@ -808,11 +861,6 @@ export function PrettyHome({config,nonce,onSettings}:{
 
                 </ScrollView>
               </View>:
-            overlay==='quick-list'?
-              <ScrollView>{pinned.map((item,i)=><View key={i+':'+item.path} style={{position:'relative',minHeight:Math.max(rowMin,48*s),flexDirection:'row',alignItems:'center'}}><DottedRule scale={s}/><TouchableOpacity accessibilityRole="button" accessibilityLabel={'Quick access list: '+item.label}
-                onPress={()=>doOpenPinned(item)} delayLongPress={LONG_PRESS_MS} onLongPress={()=>openQuickEditor(i)} style={{flex:1,minHeight:48*s,padding:8*s,flexDirection:'row',alignItems:'center'}}>
-                <Glyph name={quickIcon(item)} size={24*s}/><Txt size={body} weight={500} style={{flex:1,marginLeft:8*s}}>{item.label}{item.path==='app:favorites'?' (unavailable)':''}</Txt></TouchableOpacity><IconTap icon="B04" label={'Edit shortcut '+item.label} size={22*s} onPress={()=>openQuickEditor(i)}/>
-              </View>)}{!pinned.length&&<Txt muted>No shortcuts yet. Use Add to create one.</Txt>}</ScrollView>:
             overlay==='stars'?
               <ScrollView>
                 <Txt size={secondary} muted>Stars in your notebooks. Native search opens your last-used category; select Star there for PDF stars.</Txt>
