@@ -1,5 +1,7 @@
 # Native UI reference and screen review ledger
 
+> Current requirements and audited status: [ACTIVE_REQUIREMENTS.md](ACTIVE_REQUIREMENTS.md). That register resolves conflicting older directions in this document; historical text is retained as context, not a second active backlog.
+
 Status: active screen-by-screen review, beginning with the task due-date picker. No personal screenshots, notebook data or task details are stored here. All dimensions below are normalized proposals unless directly measured from a complete native screenshot. Ratification is separate from implementation and physical acceptance.
 
 ## Official reference index (checked 2026-12-10)

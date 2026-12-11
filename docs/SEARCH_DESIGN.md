@@ -1,5 +1,7 @@
 # Search and SymbolSearch design
 
+> Current requirements and audited status: [ACTIVE_REQUIREMENTS.md](ACTIVE_REQUIREMENTS.md). That register resolves conflicting older directions in this document; historical text is retained as context, not a second active backlog.
+
 Use the existing SuperSearch engine as the underlying search implementation, not a separate visible application. Expand the existing dashboard search field into the retired launcher space without moving New Note. Home and Search share the same type and symbol selectors; a Home submission automatically executes the search. The same search-type selector is available on Home and results; B27/B28 denote closed/open dropdown actions. Persist last selected type. Preserve native Search via existing long press and clear query on departure.
 
 ## Search types and results

@@ -1,5 +1,7 @@
 # Native file Favorites — implementation gate
 
+> Current requirements and audited status: [ACTIVE_REQUIREMENTS.md](ACTIVE_REQUIREMENTS.md). That register resolves conflicting older directions in this document; historical text is retained as context, not a second active backlog.
+
 Decision: keep Supernote as the sole source of truth. Do not use the manually configured SuperHubOne favourites zone or confuse handwritten FIVESTAR with file favorites. The current native Files fallback is not acceptance.
 
 ## Research

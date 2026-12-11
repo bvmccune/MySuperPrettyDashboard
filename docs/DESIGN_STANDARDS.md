@@ -1,5 +1,7 @@
 # Design standards
 
+> Current requirements and audited status: [ACTIVE_REQUIREMENTS.md](ACTIVE_REQUIREMENTS.md). That register resolves conflicting older directions in this document; historical text is retained as context, not a second active backlog.
+
 SmartyNote is a native-style monochrome Supernote plugin. This document and the [icon registry](ICON_REGISTRY.md), [dashboard design](DASHBOARD_DESIGN.md), and [search design](SEARCH_DESIGN.md) are the design source of truth for new development. Explicit later approved changes supersede older provisional designs; review decisions are not proof of implementation.
 
 - Preserve the established four-quadrant Home Screen proportions, no scrolling, typography, spacing, dividers, clock and New Note position; the narrower Search field leaves the separate A01 Jellyfish Symbol Search launcher beside New Note. No unrelated redesign.

@@ -1,5 +1,7 @@
 # Dashboard design
 
+> Current requirements and audited status: [ACTIVE_REQUIREMENTS.md](ACTIVE_REQUIREMENTS.md). That register resolves conflicting older directions in this document; historical text is retained as context, not a second active backlog.
+
 Preserve the established 2x2 layout and all existing proportions, typography, heading heights, expanded search box and adjacent New Note position. No scrolling.
 
 | Quadrant | Whimsical header artwork | View all action | Other header action |

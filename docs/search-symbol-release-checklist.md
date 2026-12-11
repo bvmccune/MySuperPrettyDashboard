@@ -1,5 +1,7 @@
 # Search and symbol integration — release acceptance checklist
 
+> Current requirements and audited status: [ACTIVE_REQUIREMENTS.md](ACTIVE_REQUIREMENTS.md). That register resolves conflicting older directions in this document; historical text is retained as context, not a second active backlog.
+
 This is the development branch's acceptance checklist. Do not mark an item complete until its implementation and relevant regression checks pass. Device-dependent behavior requires Manta validation. Source implementation alone is not device validation.
 
 ## Search experience

@@ -1,5 +1,7 @@
 # Icon integration audit — development snapshot
 
+> Current requirements and audited status: [ACTIVE_REQUIREMENTS.md](ACTIVE_REQUIREMENTS.md). That register resolves conflicting older directions in this document; historical text is retained as context, not a second active backlog.
+
 Source inspected at commit `680918b634043087a263d89633935e16f981d258`. This is an artwork coverage audit, not a claim that the build has migrated or that new features are implemented.
 
 - Existing dashboard header and add-shortcut placeholders: B49, B37, B50, B31, B04, B39 and B23 all have reviewed SVG files. B37/B39 final usage remains provisional per registry. B10 due-date, B43 move and B47 remove shortcut placeholders are covered.

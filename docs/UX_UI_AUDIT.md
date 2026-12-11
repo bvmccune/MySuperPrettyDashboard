@@ -1,5 +1,7 @@
 # SmartyNote UX/UI audit — batch 13
 
+> Current requirements and audited status: [ACTIVE_REQUIREMENTS.md](ACTIVE_REQUIREMENTS.md). That register resolves conflicting older directions in this document; historical text is retained as context, not a second active backlog.
+
 Baseline: build 01.13.251, commit 413e8b783c865dd7f21d42083f261a49156a70f0. Reviewed Home, agenda/event details, New Note, To-do create/edit/date/link, Quick Access list/editor/browser/reorder/icon catalog, Recent, Search/filter/date/scope/settings, plugin Settings, Symbols management/teaching/settings/task routing/scan/recovery, and shared components. Compared with DESIGN_STANDARDS, DASHBOARD_DESIGN, SEARCH_DESIGN, ICON_REGISTRY and search-symbol-release-checklist. Source/interaction audit only; no firmware visual test. Build 251 passed independent validation and package workflow, not physical acceptance.
 
 ## Prior feedback — individual disposition
