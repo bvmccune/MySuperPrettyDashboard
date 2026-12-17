@@ -55,8 +55,18 @@ export async function cachedSymbolHits():Promise<KeywordHit[]>{
  for(const [file,entry] of Object.entries(files) as [string,any][]){
   if(!safe(file)||!Array.isArray(entry?.rows))continue;
   const stamp=await DashboardNative.symbolFileStamp(file).catch(()=>null);
-  if(!stamp||stamp!==entry.stamp)continue;
-  for(const row of entry.rows){if(!Number.isInteger(row.page)||row.page<0||!Array.isArray(row.ids))continue;for(const id of row.ids){const keyword=byId.get(id);if(keyword)hits.push({keyword,file,page:row.page+1,mtime:Number(String(stamp).split(':')[0])||0});}}
+  if(!stamp)continue;
+  // Saving metadata or adding a keyword changes the file stamp without
+  // changing the ink. Reuse only a verified page identity and stroke digest.
+  let rows=entry.rows;
+  if(stamp!==entry.stamp){
+   if(!rows.some((r:any)=>r.ids?.length))continue;
+   const revs=await readSymbolPageRevs(file).catch(()=>null);
+   if(!revs||await DashboardNative.symbolFileStamp(file).catch(()=>null)!==stamp)continue;
+   const positions=new Map(revs.map(r=>[r.rev,r.page]));
+   rows=rows.filter((r:any)=>positions.has(r.rev)).map((r:any)=>({...r,page:positions.get(r.rev)}));
+  }
+  for(const row of rows){if(!Number.isInteger(row.page)||row.page<0||!Array.isArray(row.ids))continue;for(const id of row.ids){const keyword=byId.get(id);if(keyword)hits.push({keyword,file,page:row.page+1,mtime:Number(String(stamp).split(':')[0])||0});}}
  }
  return hits;
 }

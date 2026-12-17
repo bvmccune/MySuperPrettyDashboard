@@ -181,6 +181,7 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
   const [resultPage,setResultPage]=useState(0);
   const [symbolDefs,setSymbolDefs]=useState<SymbolDefinition[]>([]),[symbolId,setSymbolId]=useState(props.initialSymbolId??''),[symbolHits,setSymbolHits]=useState<KeywordHit[]>([]),[symbolSearched,setSymbolSearched]=useState(false),[symbolBusy,setSymbolBusy]=useState(false);
   const symbolGeneration=useRef(0);
+  const scannedKeywords=useRef<string[]|null>(null);
   const [symbolRequest,setSymbolRequest]=useState(!!props.initialSubmit&&!!props.initialSymbolId);
   const symbolState=useRef({definitions:symbolDefs,id:symbolId,searched:symbolSearched,busy:symbolBusy});
   symbolState.current={definitions:symbolDefs,id:symbolId,searched:symbolSearched,busy:symbolBusy};
@@ -316,6 +317,16 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
         const available=defs.filter(d=>d.searchable!==false),current=symbolState.current;
         const before=current.definitions.find(d=>d.id===current.id),after=available.find(d=>d.id===current.id);
         setSymbolDefs(available);
+        const scanned=scannedKeywords.current;
+        scannedKeywords.current=null;
+        if(scanned){
+          const found=available.filter(d=>scanned.some(k=>sameKeyword(k,d.keyword)));
+          const target=found.find(d=>d.id===current.id)??(found.length===1?found[0]:null);
+          if(target){chooseSymbol(target.id);return;}
+          setSymbolHits([]);setSymbolSearched(false);setSymbolId('');
+          if(scanned.length&&!found.length)setError('The matching symbols are excluded from Search. Check their individual settings.');
+          return;
+        }
         if(current.id&&(!after||(before&&(before.keyword!==after.keyword||before.registerKeyword!==after.registerKeyword)))){
           symbolGeneration.current++;setSymbolHits([]);setSymbolSearched(false);setSymbolBusy(false);setResultPage(0);
           if(!after)setSymbolId('');
@@ -326,7 +337,32 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
     return()=>{live=false;};
   },[mode,page,props.settingsOpen]);
   const chooseSymbol=(id:string)=>{symbolGeneration.current++;setSymbolId(id);setSymbolHits([]);setSymbolSearched(false);setSymbolBusy(false);setResultPage(0);setError('');setSymbolRequest(true);};
-  async function runSymbolSearch(){const def=symbolDefs.find(d=>d.id===symbolId);if(symbolBusy||!granted)return;if(!def){setError('Select a searchable symbol first.');return;}const gen=++symbolGeneration.current;setSymbolBusy(true);setSymbolSearched(true);setError('');setSymbolHits([]);setResultPage(0);try{const cached=await cachedSymbolHits();let hits=cached;let partial=false;if(def.registerKeyword!==false){const native=await scanKeywords(['/storage/emulated/0/Note','/storage/emulated/0/Document'],false);hits=[...hits,...native.hits];partial=native.truncated;}if(alive.current&&gen===symbolGeneration.current){const unique=new Map<string,KeywordHit>();for(const hit of hits)if(sameKeyword(hit.keyword,def.keyword))unique.set(JSON.stringify([hit.file,hit.page]),hit);setSymbolHits([...unique.values()].sort((a,b)=>b.mtime-a.mtime||a.file.localeCompare(b.file)||a.page-b.page));if(partial)setError('Some notebooks were not scanned; results may be incomplete.');}}catch{if(alive.current&&gen===symbolGeneration.current)setError('Symbol search could not be completed.');}finally{if(alive.current&&gen===symbolGeneration.current)setSymbolBusy(false);}}
+  async function runSymbolSearch(){
+    const def=symbolDefs.find(d=>d.id===symbolId);
+    if(symbolBusy||!granted)return;
+    if(!def){setError('Select a searchable symbol first.');return;}
+    const gen=++symbolGeneration.current;
+    setSymbolBusy(true);setSymbolSearched(true);setError('');setSymbolHits([]);setResultPage(0);
+    const unique=new Map<string,KeywordHit>();
+    const publish=(hits:KeywordHit[])=>{
+      if(!alive.current||gen!==symbolGeneration.current)return;
+      for(const hit of hits)if(sameKeyword(hit.keyword,def.keyword))unique.set(JSON.stringify([hit.file,hit.page]),hit);
+      setSymbolHits([...unique.values()].sort((a,b)=>b.mtime-a.mtime||a.file.localeCompare(b.file)||a.page-b.page));
+    };
+    let partial=false;
+    try{publish(await cachedSymbolHits());}catch{partial=true;}
+    if(!alive.current||gen!==symbolGeneration.current)return;
+    if(def.registerKeyword!==false){
+      try{
+        const native=await scanKeywords(['/storage/emulated/0/Note','/storage/emulated/0/Document'],false);
+        publish(native.hits);partial=partial||native.truncated;
+      }catch{partial=true;}
+    }
+    if(alive.current&&gen===symbolGeneration.current){
+      if(partial)setError('Some symbol results could not be verified. Showing available matches.');
+      setSymbolBusy(false);
+    }
+  }
   useEffect(()=>{if(granted&&mode==='symbols'&&symbolRequest&&symbolDefs.some(d=>d.id===symbolId)){setSymbolRequest(false);void runSymbolSearch();}},[granted,mode,symbolDefs,symbolId,symbolRequest]);
   const changeMode=(m:SearchMode)=>{if(m===modeRef.current)return;symbolGeneration.current++;setSymbolBusy(false);setSymbolSearched(false);setSymbolHits([]);generation.current++;modeRef.current=m;setMode(m);rememberSearchMode(m);props.onModeChange?.(m);const q=hasTextQuery(m)&&hasTextQuery(mode)?query:'';setQuery(q);setActive(m==='stars'||q.trim()?{q,when:{kind:'all'},scope:null,starred:false}:null);setError('');setResultPage(0);refreshedSource.current=null;indexRef.current=null;setIndexState(null);setHeads([]);setFilter('all');setStarred(false);setWhen({kind:'all'});setScope(null);setSearchDates(m==='dates');setSymbolRequest(m==='symbols'&&!!symbolId);};
   // The results follow the index (it grows while reading) and the options, without losing the chosen chip.
@@ -345,7 +381,7 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
     setResultPage(0);
     const t = q.trim();
     if (t) setSettings(current=>({recent:[t,...current.recent.filter(x=>x.toLowerCase()!==t.toLowerCase())].slice(0,8)}));
-    if (!t && w.kind === 'all' && (!sc||(mode!=='all'&&mode!=='files')) && !star && mode!=='stars') {
+    if (!t && w.kind === 'all' && (!sc||(mode!=='all'&&mode!=='files')) && !star && mode!=='stars' && mode!=='keywords') {
       setActive(null);
       setError('');
       return;
@@ -438,7 +474,7 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
     {!!filterKinds.length&&<><Label left="Content"/>{([['all','Everything'],...chips] as [Filter,string][]).filter(([f])=>filterKinds.includes(f)).map(([f,l])=>radio(l,filter===f,()=>{setFilter(f);setResultPage(0);},f))}</>}
     <Label left="Folder scope"/><View style={{flexDirection:'row',alignItems:'center',minHeight:56}}><Pressable accessibilityRole="button" accessibilityLabel="Choose folder scope" onPress={()=>setFilterDetail(d=>d==='scope'?null:'scope')} style={{flex:1,flexDirection:'row',alignItems:'center',paddingVertical:12}}><Image source={approvedIcon('B02')} style={{width:24,height:24,marginRight:12}}/><Text style={[st.rowName,{flex:1}]} numberOfLines={2}>{scope?scope.replace(/^\/storage\/emulated\/0\//,''):'All folders'}</Text><Image source={approvedIcon('B22')} style={{width:22,height:22}}/></Pressable>{scope&&action('B57','Clear folder scope',()=>searchIn(null))}</View>{filterDetail==='scope'&&<SearchFolderScope initial={scope} notebooksOnly={mode==='symbols'} onCancel={()=>setFilterDetail(null)} onSelect={path=>{searchIn(path);setFilterDetail(null);}}/>}
    </ScrollView></PrettyWindow>:null;
-  const symbolWindow=page==='symbols'?<PrettyWindow title="Symbol management" testID="search-symbol-window" onClose={closeWindow}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:18}}><SymbolBoundary onClose={closeWindow}><SymbolPanel/></SymbolBoundary></ScrollView></PrettyWindow>:null;
+  const symbolWindow=page==='symbols'?<PrettyWindow title="Symbol management" testID="search-symbol-window" onClose={closeWindow}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:18}}><SymbolBoundary onClose={closeWindow}><SymbolPanel onScan={keys=>{scannedKeywords.current=keys;}}/></SymbolBoundary></ScrollView></PrettyWindow>:null;
   return <View style={st.screen}>
     <PrettyScreenHeader title="Search" left={{label:'Close',icon:'B57',onPress:props.onBack??props.onClose}} right={{label:'Settings',icon:'B17',onPress:openSettings,disabled:!props.onOpenSettings}}/>
     <View style={{flexDirection:'row',alignItems:'center',borderBottomWidth:1,borderColor:INK,minHeight:52}}>
@@ -461,6 +497,12 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
       {!!error&&<Text style={st.p}>{error}</Text>}
       {!allowed&&<><Text style={st.p}>Allow file access to search your notebooks and documents.</Text><Btn label="Allow file access" onPress={()=>setPermissionRetry(n=>n+1)}/></>}
       {progress&&<Text style={st.small}>{progress.what}… {progress.done} / {progress.total}</Text>}
+      {mode==='symbols'&&!symbolSearched&&granted&&<View>
+       {symbolDefs.map(d=><Pressable key={d.id} accessibilityRole="button" accessibilityLabel={'Find '+(d.name??d.keyword)} onPress={()=>chooseSymbol(d.id)} style={{minHeight:64,flexDirection:'row',alignItems:'center',gap:14,borderBottomWidth:1,borderColor:LINE}}>
+        <SymbolIcon symbol={d} size={40}/><Text style={st.rowName}>{d.name??d.keyword}</Text>
+       </Pressable>)}
+       {!symbolDefs.length&&<Text style={st.small}>No searchable symbols. Check Include in symbol search in Symbols settings.</Text>}
+      </View>}
       {symbolBusy&&<Text style={st.small}>Reading symbol index…</Text>}
       {showingResults?<>{res?.range&&<Text style={st.h2}>{shortDay(res.range.from)} – {shortDay(res.range.to)}</Text>}{!rows.length&&!progress&&!symbolBusy&&granted&&<><Text style={st.p}>No matching results.</Text><Text style={st.small}>Try a different term or remove an applied filter.</Text></>}{viewMode==='grid'?null:visible.map(row=><View key={row.key}><PrettyResultRow name={row.name} scale={scale} icon={row.icon}
         art={mode==='symbols'&&selectedSymbol?<SymbolIcon symbol={selectedSymbol} size={28*scale}/>:undefined}

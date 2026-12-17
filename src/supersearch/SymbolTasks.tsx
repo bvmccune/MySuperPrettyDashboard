@@ -25,6 +25,7 @@ export function SymbolTasks({symbols,recognitionEnabled,disabled=false}:{symbols
   <NativeToggle label="Automatic task creation" value={snapshot.autoTasks===true} onChange={value=>void change(value)} disabled={busy||disabled}
    help="Highlight each line of the associated task text, switch to your writing pen, then draw the assigned symbol last. No lasso or enclosure is required. The task is due today and linked to its exact notebook page. Each symbol can use No task creation, Inbox or an existing native list; recognition and this master switch must be enabled."/>
   <Text style={{...NATIVE_SMALL,marginTop:12}}>{assigned} assigned {assigned===1?'symbol':'symbols'}</Text>
+  {snapshot.autoTasks&&recognitionEnabled&&assigned>0&&<Text style={{...NATIVE_SMALL,marginTop:8}}>Highlight the task text first, then draw the assigned symbol beside it with your pen.</Text>}
   {snapshot.autoTasks&&(!recognitionEnabled||!assigned)&&<Text style={{...NATIVE_SMALL,color:'#000',marginTop:8}}>{!recognitionEnabled?'Automatic recognition is off. Enable it above.':'Choose a task destination in an individual symbol’s options.'}</Text>}
   {!!status&&<Text accessibilityRole="alert" style={{...NATIVE_SMALL,color:'#000',marginTop:8}}>{status}</Text>}
   {snapshot.autoTasks&&<Text accessibilityLiveRegion="polite" style={{...NATIVE_SMALL,marginTop:8}}>Last task attempt: {snapshot.taskStatus||'No attempt recorded in this session'}</Text>}

@@ -28,3 +28,15 @@ it('never overwrites a private symbol index after a transient read failure',asyn
  await expect(historicalSearch(()=>false,()=>{})).rejects.toThrow('Unavailable');
  expect(native.saveSymbolIndex.mock.calls).toHaveLength(writes);
 });
+
+it('retains matches after a keyword-only save and excludes a changed ink digest',async()=>{
+ const revisions=require('../notepage').readSymbolPageRevs as jest.Mock;
+ (discoverSymbolNotes as jest.Mock).mockResolvedValue({files:[{path,mtime:1}],truncated:false});
+ readPage.mockResolvedValue(require('../../tests/symbol-fixtures.cjs').sample);
+ native.symbolFileStamp.mockResolvedValue('3:120');
+ expect((await historicalSearch(()=>false,()=>{})).hits.length).toBe(1);
+ native.symbolFileStamp.mockResolvedValue('4:160');
+ expect((await cachedSymbolHits()).map(h=>h.page)).toEqual([1]);
+ revisions.mockResolvedValueOnce([{page:0,rev:'p:other'}]);
+ expect(await cachedSymbolHits()).toEqual([]);
+});

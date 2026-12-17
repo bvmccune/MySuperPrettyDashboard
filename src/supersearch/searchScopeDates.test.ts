@@ -16,3 +16,10 @@ it('always interprets numeric dates as US MM/DD',()=>{
  expect(findAllDates('03/04/2026',new Date(2026,0,20))).not.toContain('2026-04-03');
  expect(findAllDates('21/11/2026',new Date(2026,0,20))).not.toContain('2026-11-21');
 });
+it('finds native keyword labels by name, hashtag or blank keyword browsing',()=>{
+ const saved={...index,notes:{[path]:{...index.notes[path],kws:[{p:1,kw:'Hashtag [SS0031]'},{p:2,kw:'Other'}]}}};
+ const keywords={...options,mode:'keywords' as const};
+ for(const q of ['#','Hashtag','SS0031'])expect(search(saved,q,keywords).keywords.map(hit=>hit.p)).toEqual([1]);
+ expect(search(saved,'',keywords).keywords.map(hit=>hit.p)).toEqual([1,2]);
+ expect(search(saved,'',options).keywords).toEqual([]);
+});

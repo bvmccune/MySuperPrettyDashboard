@@ -56,7 +56,7 @@ export function SymbolPreferencesPane({onManageLibrary,onSelectSymbol,refreshKey
 }
 
 /** One maintenance window body. The saved library/editor lives in Settings. */
-export function SymbolPanel(){
+export function SymbolPanel({onScan}:{onScan?:(keys:string[])=>void}={}){
  const [symbols,setSymbols]=useState<SymbolDefinition[]>([]);
  const [available,setAvailable]=useState(false),[loading,setLoading]=useState(true),[libraryVisit,setLibraryVisit]=useState(0);
  const [hits,setHits]=useState<KeywordHit[]>([]),[busy,setBusy]=useState(false),[exporting,setExporting]=useState(false),[status,setStatus]=useState(''),[historical,setHistorical]=useState(false);
@@ -85,6 +85,7 @@ export function SymbolPanel(){
    const result=await historicalSearch(()=>cancel.current||!alive.current,(done,total)=>{if(alive.current)setStatus('Scanning '+done+' / '+total+' notebooks');},scope);
    if(alive.current){
     setHits(result.hits);setHistorical(true);
+    if(result.complete&&!cancel.current)onScan?.([...new Set(result.hits.map(h=>h.keyword))]);
     setStatus(cancel.current?'Scan cancelled. Completed results remain available.':result.complete?'Scan complete. Matching symbol and page pairs found — '+result.hits.length+'.':'Partial scan; '+result.failed+' unreadable files or pages.');
    }
   }catch{if(alive.current)setStatus('Historical search failed. Open a notebook before scanning the current notebook or folder.');}
@@ -159,6 +160,7 @@ export function SymbolPanel(){
   </View>
   <Text style={NATIVE_SMALL}>Pen events {snapshot.events??0} · Matches {snapshot.matches??0} · Keywords added {snapshot.writes??0} · Dropped {snapshot.dropped??0} · Errors {snapshot.errors??0}</Text>
   <Text style={NATIVE_SMALL}>Ink strokes {snapshot.ink??0} · Highlights {snapshot.markers??0} · Groups compared {snapshot.windows??0} · Rejected {snapshot.rejected??0}</Text>
+  <Text style={NATIVE_SMALL}>Live pen tracking — {snapshot.motionSeen?(snapshot.penDown?'pen down':'pen lifted'):'no motion received'}</Text>
   {!!snapshot.lastReject&&<Text style={NATIVE_SMALL}>Last rejection — {snapshot.lastReject}</Text>}
   {!!snapshot.message&&<Text style={NATIVE_SMALL}>{snapshot.message}</Text>}
   {!!snapshot.keywordStatus&&<Text style={NATIVE_SMALL}>{snapshot.keywordStatus}</Text>}

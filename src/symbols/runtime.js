@@ -37,7 +37,9 @@ function initialize(sdk,native){
  if(!engine){
   activeSdk=sdk;
   store=createStore({read:()=>native.loadSymbolLibrary(),write:v=>native.saveSymbolLibrary(v),prepareReset:previous=>prepareSymbolReset(native,previous),resetCaches:()=>resetSymbolOccurrenceCache(native)});
+  const timer=require('./notebook-timer').notebookTimer(native);
   automation=createAutomation({
+   ...timer,
    preview:(...args)=>require('./task-preview').previewCurrentTask(...args),
    submit:(draft,cancel)=>require('./task-preview').submitConfirmedTask(draft,cancel,true),
    enabled:()=>store.enabled()&&store.autoTasks()&&Object.values(store.routes()).some(isAssigned),
@@ -46,9 +48,11 @@ function initialize(sdk,native){
    onStatus:updateTask,
   });
   reconciler=createIdleReconciler({
+   ...timer,
    capture:async()=>{const path=unwrap(await sdk.PluginCommAPI.getCurrentFilePath()),page=unwrap(await sdk.PluginCommAPI.getCurrentPageNum());return safe(path)&&Number.isInteger(page)&&page>=0?{path,page}:null;},
    reconcile:async(page,cancel)=>{
     const pending=pendingConversions.filter(item=>item.loc.path===page.path&&item.loc.page===page.page);
+    if(pendingConversions.length&&!pending.length)conversionStatus='Notebook page changed before conversion.';
     pendingConversions=[];
     if(pending.length&&!cancel()&&motionSeen&&!penDown){
      const definitions=store.list().filter(s=>s.live!==false&&s.convert===true&&pending.some(item=>item.id===s.id));
@@ -86,13 +90,18 @@ function initialize(sdk,native){
     if(pendingConversions.length>=8)conversionStatus='Conversion queue full. Additional ink left unchanged.';
     else{
      pendingConversions.push({loc,id,strokes:strokes.map(s=>({num:s.num,points:s.points}))});
+     // Arm after a verified match too, in case page capture raced the pen-up event.
+     reconciler.activity();
      conversionStatus='Waiting for pen idle to check '+pendingConversions.length+' symbols.';
     }
     emit();
    }
   },()=>{highlights.clear();pendingConversions=[];invalidateTask();},()=>strokeCounts(store.list().filter(s=>s.live!==false)),emit);
   if(typeof sdk.PluginManager.registerPluginLifeListener==='function')lifeSubscription=sdk.PluginManager.registerPluginLifeListener({onMsg:message=>{
-   if([3,4,5].includes(message?.state)){invalidate();cleanupGeneration++;}
+   if([3,4,5].includes(message?.state)){
+    if(pendingConversions.length)conversionStatus='Notebook activity changed before conversion. No queued write was started.';
+    invalidate();cleanupGeneration++;
+   }
    if(message?.state===5){deactivate();engine.stop();ready=Promise.resolve(false);try{lifeSubscription?.remove?.();}catch{}lifeSubscription=null;}
    emit();
   }});
@@ -129,7 +138,7 @@ async function list(){await requireReady();return store.list();}
 function add(strokes){return change(()=>store.add(strokes));}
 function retrain(id,strokes){return change(()=>store.retrain(id,strokes));}
 function remove(id){return change(()=>store.remove(id));}
-function snapshot(){return {...(engine?.snapshot()??{enabled:false}),autoTasks:store?.autoTasks()??false,taskStatus,taskOperation:{...taskOperation},taskHistory:taskHistory.map(item=>({...item})),keywordStatus,conversionStatus,cleanupStatus,cleanup:cleanup?{...cleanup,busy:!!cleanupRun}:null};}
+function snapshot(){return {...(engine?.snapshot()??{enabled:false}),autoTasks:store?.autoTasks()??false,motionSeen,penDown,taskStatus,taskOperation:{...taskOperation},taskHistory:taskHistory.map(item=>({...item})),keywordStatus,conversionStatus,cleanupStatus,cleanup:cleanup?{...cleanup,busy:!!cleanupRun}:null};}
 async function routes(){await requireReady();return store.routes();}
 function setRoute(id,value){return change(()=>store.setRoute(id,value));}
 function setOptions(id,options){return change(()=>store.setOptions(id,options));}

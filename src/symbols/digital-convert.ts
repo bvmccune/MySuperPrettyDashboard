@@ -118,7 +118,7 @@ export async function convertSymbolPage(loc:Location,library:Definition[],cancel
   // Open-file atomic batch. Retain a private full-file recovery copy before a single mutation.
   for(const p of plans)for(const path of p.paths)await makeStroke(path,loc.page,p.thickness,created);
   if(cancel()||!same(await context(),loc)||await DashboardNative.symbolFileStamp(loc.path)!==stamp)return {status:'skipped',count:0};
-  backup=await DashboardNative.backupSymbolNotebook(loc.path,stamp);if(typeof backup!=='string'||!backup)return {status:'skipped',count:0};
+  backup=await DashboardNative.backupSymbolNotebook(loc.path,stamp);if(typeof backup!=='string'||!backup)return {status:'skipped',count:0,reason:'Notebook backup could not be verified.'};
   if(cancel()||!same(await context(),loc)||await DashboardNative.symbolFileStamp(loc.path)!==stamp||await pageIdAt(loc.path,loc.page)!==pageId)return {status:'skipped',count:0,backup};
   attempted=true;
   if(unwrap(await PluginCommAPI.batchUpdatePageElements(removed,created,loc.page,0))!==true)throw Error('Batch replacement refused');
@@ -133,7 +133,7 @@ export async function convertSymbolPage(loc:Location,library:Definition[],cancel
   return {status:'converted',count:plans.length,backup};
  }catch(error){
   // Never surface raw firmware messages (may contain notebook paths).
-  const known=['Unsupported mixed-element page','Save refused','Unreadable page','Unsupported geometry','Unstable stroke identity','Unsupported stroke coordinates','Stroke creation unavailable','Stroke construction failed','Batch replacement refused','Replacement save refused','Replacement could not be verified','Unrelated notebook metadata changed','Conversion cancelled'];
+  const known=['Unsupported stroke data','Incomplete stroke data','Missing stroke data','Unsupported mixed-element page','Save refused','Unreadable page','Unsupported geometry','Unstable stroke identity','Unsupported stroke coordinates','Stroke creation unavailable','Stroke construction failed','Batch replacement refused','Replacement save refused','Replacement could not be verified','Unrelated notebook metadata changed','Conversion cancelled'];
   const reason=error instanceof Error&&known.includes(error.message)?error.message:'Notebook operation could not be verified';
   return {status:attempted?'recovery':'skipped',count:0,backup,reason};
  }

@@ -167,6 +167,14 @@ public class DashboardNativeModule extends ReactContextBaseJavaModule {
 
     private final Handler main = new Handler(Looper.getMainLooper());
 
+    // Runs when the notebook owns the foreground and React timers may pause.
+    // No ink, file references or authorization to write cross this boundary.
+    @ReactMethod
+    public void waitForNotebookIdle(double millis, Promise promise) {
+        if (!(millis >= 100 && millis <= 5000)) { promise.resolve(false); return; }
+        if (!main.postDelayed(() -> promise.resolve(true), (long) millis)) promise.resolve(false);
+    }
+
     // Overlay state is static → one bubble per process; last position survives hide/show.
     private static WindowManager wm;
     private static View overlayView;

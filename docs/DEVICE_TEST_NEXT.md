@@ -1,6 +1,10 @@
 # Next SmartyNote device test
 
-**01.17 development.** Keep 00.11.137 available for rollback. The device confirmed ordinary Inbox creation and symbol teaching in 276. Preserve the existing library on upgrade.
+**01.18 development.** Verify on the previously scanned notebook first. Open Symbols, select a taught symbol from the results area, and verify exact-page opening. Scan the current notebook, close management and verify that a single matched symbol opens its results automatically. Search Keywords by its human-readable name and confirm the displayed page. A count of one symbol/page pair may represent many marks.
+
+Live test on a disposable page only. Write a fresh line, highlight the words with the native highlighter, switch to the black writing pen and draw an assigned mark beside the highlight. Let the notebook sit idle. Check the last task status and verify the native task and page link. Test conversion independently with an isolated mark. Check live motion, match counts, queued or failed conversion status and reopen the note. An earlier historical scan cannot generate a task.
+
+**Earlier baseline.** Keep 00.11.137 available for rollback. The device confirmed ordinary Inbox creation and symbol teaching in 276. Preserve the existing library on upgrade.
 
 ## Recognition first
 

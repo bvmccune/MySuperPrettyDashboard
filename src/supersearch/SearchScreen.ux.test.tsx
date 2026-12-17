@@ -156,3 +156,18 @@ it('reloads edited symbols on Settings return and clears a deleted selection wit
  await press('Choose symbol');expect(find('New symbol')).toBeTruthy();await press('Dismiss symbol menu');await press('Settings');library.mockResolvedValue([]);await press('Return from shared Settings');
  expect(text('Select symbol')).toBe(true);expect(text('Updated symbol')).toBe(false);expect(find('Remove filter Last week')).toBeTruthy();expect(closed).not.toHaveBeenCalled();
 });
+
+it('shows taught symbols immediately and opens the sole scanned match even when keyword retrieval fails',async()=>{
+ const library=require('../symbols/runtime').list as jest.Mock;
+ library.mockResolvedValue([{id:'fixture',name:'Grid',keyword:'SS0090',icon:[],registerKeyword:true}]);
+ (cachedSymbolHits as jest.Mock).mockResolvedValue([{file:'/storage/emulated/0/Note/Found.note',page:1,keyword:'SS0090',mtime:100}]);
+ (require('../scanner').scanKeywords as jest.Mock).mockRejectedValueOnce(Error('unavailable'));
+ await render({initialMode:'symbols',initialQuery:'',initialSubmit:false});
+ expect(find('Find Grid')).toBeTruthy();
+ await press('Choose symbol');await press('Manage symbols');
+ await act(async()=>app.root.findByType('SymbolPanel' as any).props.onScan(['SS0090']));
+ await act(async()=>back?.());
+ expect(text('Found.note')).toBe(true);
+ expect(find('Open Found.note page 1')).toBeTruthy();
+ expect(cachedSymbolHits).toHaveBeenCalledTimes(1);
+});

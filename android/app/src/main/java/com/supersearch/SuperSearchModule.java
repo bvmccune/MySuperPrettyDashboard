@@ -58,13 +58,10 @@ import java.util.zip.ZipInputStream;
  */
 public class SuperSearchModule extends ReactContextBaseJavaModule {
     /** Raise when what scanNote / scanMark return changes: only that kind of file is read again. */
-    private static final int NOTE_READER = 3;
-    private static final int MARK_READER = 3;
+    private static final int NOTE_READER = 4;
+    private static final int MARK_READER = 4;
 
     private static final Pattern PAGE = Pattern.compile("<PAGE(\\d+):(\\d+)>");
-    private static final Pattern KEYWORDS = Pattern.compile("<KEYWORD_[^:>]*:(\\d+)>");
-    private static final Pattern KWPAGE = Pattern.compile("<KEYWORDPAGE:(\\d+)>");
-    private static final Pattern KWTEXT = Pattern.compile("<KEYWORD:([^>]*)>");
     private static final Pattern PAGEID = Pattern.compile("<PAGEID:P(\\d{14})");
     private static final Pattern RTEXT = Pattern.compile("<RECOGNTEXT:(\\d+)>");
     private static final Pattern RFILE = Pattern.compile("<RECOGNFILE:(\\d+)>");
@@ -463,17 +460,12 @@ public class SuperSearchModule extends ReactContextBaseJavaModule {
 
     private static WritableArray keywords(RandomAccessFile r, long len, String foot) throws Exception {
         WritableArray kws = Arguments.createArray();
-        Matcher km = KEYWORDS.matcher(foot);
-        while (km.find()) {
-            String k = new String(block(r, len, Long.parseLong(km.group(1))), StandardCharsets.UTF_8);
-            Matcher kp = KWPAGE.matcher(k), kt = KWTEXT.matcher(k);
-            if (kp.find() && kt.find() && !kt.group(1).trim().isEmpty()) {
-                WritableMap e = Arguments.createMap();
-                e.putInt("p", Integer.parseInt(kp.group(1)));
-                e.putString("kw", kt.group(1).trim());
-                kws.pushMap(e);
-            }
-        }
+        NotebookKeywords.scan(r, len, foot, (page, text) -> {
+            WritableMap e = Arguments.createMap();
+            e.putInt("p", page);
+            e.putString("kw", text);
+            kws.pushMap(e);
+        });
         return kws;
     }
 

@@ -737,7 +737,9 @@ export function search(index: Index, query: string, o: SearchOptions): Results {
   const starred = !!o.starred||mode==='stars';
   const pageMode=mode==='all'||mode==='handwriting'||mode==='typed'||mode==='stars'||mode==='dates';
   const split = splitQuery(query);
-  const terms = parseTerms(split.rest);
+  const hashQuery=mode==='keywords'&&query.trim()==='#';
+  const browseKeywords=mode==='keywords'&&!query.trim();
+  const terms = parseTerms(hashQuery?'Hashtag':split.rest);
   const words = terms.words.length > 0 || terms.phrases.length > 0;
   const r = split.day ? {from: split.day, to: split.day} : whenRange(o.when);
   const m = words ? matcher(terms, s.fuzzy) : null;
@@ -758,7 +760,7 @@ export function search(index: Index, query: string, o: SearchOptions): Results {
     dayWords: r && r.from === r.to ? dayWords(r.from) : [],
   };
   const scopeOnly = !words && !r && !starred && !!o.scope && (mode==='all'||mode==='files');
-  if (!words && !r && !starred && !scopeOnly) return res;
+  if (!words && !r && !starred && !scopeOnly && !browseKeywords) return res;
   const inScope = (p: string) => !o.scope || p.startsWith(o.scope + '/');
   const wanted = fold(split.rest).replace(/[\s_.-]+/g, ' ').trim();
 
@@ -822,9 +824,9 @@ export function search(index: Index, query: string, o: SearchOptions): Results {
     }
     if (hit.pages.length) res.pages.push(hit);
     if (ment.pages.length) res.mentions.push(ment);
-    if (m && !starred&&(mode==='all'||mode==='keywords'))
+    if ((m||browseKeywords) && !starred&&(mode==='all'||mode==='keywords'))
       for (const k of rec.kws) {
-        if (!m.test(prep(k.kw))) continue;
+        if (!browseKeywords&&!m?.test(prep(k.kw))&&!(hashQuery&&k.kw.includes('#'))) continue;
         const pg = rec.pages.find(x => x.p === k.p);
         if (r && (!pg || !reasonChips(pg, pagePrep(pg, kwText(rec.kws, pg.p), rec.mtime), r, s).length)) continue;
         res.keywords.push({path, name: base.name, p: k.p, t: k.kw});
@@ -861,7 +863,7 @@ export function search(index: Index, query: string, o: SearchOptions): Results {
     }
     if (pageMode && !m && !starred && r && !hit.pages.length && inR(keyOf(new Date(rec.mtime)), r)) hit.note = `Writing last changed ${when(new Date(rec.mtime), r)}`;
     if (hit.pages.length || hit.note) res.pdf.push(hit);
-    if (m && !starred&&(mode==='all'||mode==='keywords')) for (const k of rec.kws) if (m.test(prep(k.kw))) {
+    if ((m||browseKeywords) && !starred&&(mode==='all'||mode==='keywords')) for (const k of rec.kws) if (browseKeywords||m?.test(prep(k.kw))||(hashQuery&&k.kw.includes('#'))) {
       const pg=rec.pages.find(p=>p.p===k.p);
       if(r&&(!pg||!inR(stampDay(pg.created),r)))continue;
       res.keywords.push({path: doc, name: baseName(doc), p: k.p, t: k.kw});
