@@ -42,11 +42,15 @@ export function NativeToggle({label,value,onChange,disabled=false,help,descripti
    <View style={{flex:1,minWidth:0}}><View style={{flexDirection:'row',alignItems:'center',flexWrap:'wrap'}}><Text style={{...NATIVE_TEXT,flexShrink:1}}>{label}</Text>{help&&<NativeHelp title={label}>{help}</NativeHelp>}</View>
     {description&&<Text style={NATIVE_SMALL}>{description}</Text>}
    </View>
-   <View style={{alignItems:'center',minWidth:78}}>
+   <Pressable accessibilityRole="switch" accessibilityLabel={label} accessibilityState={{checked:value,disabled}}
+    disabled={disabled} onPress={()=>onChange(!value)}
+    style={{alignItems:'center',justifyContent:'center',minWidth:96,minHeight:62,opacity:disabled?.45:1}}>
+    <View pointerEvents="none" importantForAccessibility="no-hide-descendants" style={{alignItems:'center'}}>
     <Switch accessibilityRole="switch" accessibilityLabel={label} accessibilityState={{checked:value,disabled}} value={value} onValueChange={onChange} disabled={disabled}
      trackColor={{false:'#999',true:'#000'}} thumbColor="#fff" ios_backgroundColor="#999"/>
     <Text accessible={false} style={{fontSize:12,color:'#000'}}>{value?'ON':'OFF'}</Text>
-   </View>
+    </View>
+   </Pressable>
   </View><NativeRule/>
  </View>;
 }

@@ -51,8 +51,8 @@ it('starts with an honest empty library and puts saved rows directly in Settings
 it('persists independent global switches and counts Inbox and named routes',async()=>{
  runtime.routes.mockResolvedValue({'custom-4':{kind:'inbox'}});
  await act(async()=>{app=create(<SymbolPreferencesPane onManageLibrary={()=>{}} onSelectSymbol={()=>{}}/>);});
- await act(async()=>toggle('Automatic recognition').props.onValueChange(false));expect(runtime.setEnabled).toHaveBeenCalledWith(false);
- await act(async()=>toggle('Automatic task creation').props.onValueChange(false));expect(runtime.setAutoTasks).toHaveBeenCalledWith(false);
+ await tap('Automatic recognition');expect(runtime.setEnabled).toHaveBeenCalledWith(false);
+ await tap('Automatic task creation');expect(runtime.setAutoTasks).toHaveBeenCalledWith(false);
  expect(JSON.stringify(app!.toJSON())).toContain('assigned');expect(JSON.stringify(app!.toJSON())).not.toContain('GoogleSansFlex');
 });
 
@@ -119,13 +119,13 @@ it('preserves option drafts across a separately saved drawing, then discards onl
  await act(async()=>ref.current!.requestLeave(depart));await tap('Discard');expect(depart).toHaveBeenCalledTimes(1);expect(runtime.setOptions).not.toHaveBeenCalled();expect(runtime.retrain).toHaveBeenCalledTimes(1);
 });
 
-it('shows canonical output independently of the handwriting and keeps conversion disabled until chosen',async()=>{
+it('previews the taught drawing without offering a predefined catalog',async()=>{
  await act(async()=>{app=create(<SymbolSettings symbol={{...definition(),digitalKind:null,digitalIcon:null}} close={()=>{}} saved={()=>{}}/>);});
- expect(toggle('Digital symbol conversion').props.disabled).toBe(true);
- await tap('Choose digital output');await tap('Circle');
+ expect(JSON.stringify(app!.toJSON())).not.toContain('Choose digital output');
  expect(toggle('Digital symbol conversion').props.disabled).toBe(false);
- const previews=app!.root.findAllByType(SymbolIcon);expect(previews[0].props.paths).toEqual(definition().example);expect(previews[1].props.paths).not.toEqual(definition().example);
- await tap('Save symbol');expect(runtime.setOptions).toHaveBeenCalledWith('custom-4',expect.objectContaining({digitalKind:'circle'}));
+ const previews=app!.root.findAllByType(SymbolIcon);
+ expect(previews[0].props.paths).toEqual(definition().example);
+ expect(previews[1].props.paths).toEqual(require('../symbols/clean-ink').cleanInk(definition().example));
 });
 
 it('keeps unknown cleanup distinct from completion and offers one retry without a nested page',async()=>{

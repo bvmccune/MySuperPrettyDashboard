@@ -157,6 +157,8 @@ export function SymbolPanel(){
    <NativeButton label="Register scanned symbols as keywords" disabled={busy||!historical||hits.length===0} onPress={registerHistory}/>
    <NativeButton label="Convert scanned symbols" disabled={busy||!historical||hits.length===0||!symbols.some(symbol=>symbol.convert===true)} onPress={convertHistory}/>
   </View>
+  <Text style={NATIVE_SMALL}>Pen events {snapshot.events??0} · Matches {snapshot.matches??0} · Keywords added {snapshot.writes??0} · Dropped {snapshot.dropped??0} · Errors {snapshot.errors??0}</Text>
+  {!!snapshot.message&&<Text style={NATIVE_SMALL}>{snapshot.message}</Text>}
   {!!snapshot.keywordStatus&&<Text style={NATIVE_SMALL}>{snapshot.keywordStatus}</Text>}
   {!!snapshot.conversionStatus&&<Text style={NATIVE_SMALL}>{snapshot.conversionStatus}</Text>}
   {!!status&&<Text accessibilityRole="alert" style={{...NATIVE_SMALL,color:'#000',marginBottom:20}}>{status}</Text>}

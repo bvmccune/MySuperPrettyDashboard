@@ -11,7 +11,7 @@ const templates=require('../symbols/digital-templates');
 export type SymbolDestination={kind:'none'}|{kind:'inbox'}|{kind:'list';id:string;name?:string};
 export type SymbolSettingsHandle={requestLeave:(proceed:()=>void)=>void;requestBack:()=>void};
 type Options={name:string;live:boolean;registerKeyword:boolean;searchable:boolean;convert:boolean;digitalKind:string|null;route:SymbolDestination};
-const optionsFor=(s:SymbolDefinition):Options=>({name:s.name??s.keyword,live:s.live!==false,registerKeyword:s.registerKeyword!==false,searchable:s.searchable!==false,convert:s.convert===true,digitalKind:s.digitalKind??null,route:{kind:'none'}});
+const optionsFor=(s:SymbolDefinition):Options=>({name:s.name??s.keyword,live:s.live!==false,registerKeyword:s.registerKeyword!==false,searchable:s.searchable!==false,convert:s.convert===true,digitalKind:s.digitalKind??'drawing',route:{kind:'none'}});
 function destination(value:any):SymbolDestination{
  if(value==null||value.kind==='none')return {kind:'none'};
  if(typeof value==='string'&&value)return {kind:'list',id:value};
@@ -27,7 +27,7 @@ export const SymbolSettings=forwardRef<SymbolSettingsHandle,{symbol:SymbolDefini
  const [currentSymbol,setCurrentSymbol]=useState(symbol),[options,setOptions]=useState<Options>(()=>optionsFor(symbol)),[renaming,setRenaming]=useState(false);
  const baseline=useRef<Options>(optionsFor(symbol));
  const [lists,setLists]=useState<{id:string;name:string}[]>([]),[routeReady,setRouteReady]=useState(false),[listError,setListError]=useState(false),[listVisit,setListVisit]=useState(0);
- const [busy,setBusy]=useState(false),[error,setError]=useState(''),[retraining,setRetraining]=useState(false),[chooseOutput,setChooseOutput]=useState(false),[choice,setChoice]=useState<SymbolDestination|null>(null);
+ const [busy,setBusy]=useState(false),[error,setError]=useState(''),[retraining,setRetraining]=useState(false),[choice,setChoice]=useState<SymbolDestination|null>(null);
  const [prompt,setPrompt]=useState<'delete'|'convert'|null>(null),[pending,setPending]=useState<(()=>void)|null>(null);
  const lock=useRef(false),alive=useRef(true);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
@@ -52,7 +52,6 @@ export const SymbolSettings=forwardRef<SymbolSettingsHandle,{symbol:SymbolDefini
   // departure must never unmount it during a pen stroke or verified write.
   if(retraining)return;
   if(choice){setChoice(null);return;}
-  if(chooseOutput){setChooseOutput(false);return;}
   if(prompt){setPrompt(null);return;}
   if(dirty)setPending(()=>proceed);else proceed();
  };
@@ -85,13 +84,11 @@ export const SymbolSettings=forwardRef<SymbolSettingsHandle,{symbol:SymbolDefini
    const previous=baseline.current.digitalKind,next=updated.digitalKind??null;
    baseline.current={...baseline.current,digitalKind:next,convert:updated.convert===true};
    setCurrentSymbol(updated);
-   setOptions(old=>({...old,digitalKind:old.digitalKind===previous?next:old.digitalKind,convert:old.convert&&!!(old.digitalKind===previous?next:old.digitalKind)}));
+   setOptions(old=>({...old,digitalKind:old.digitalKind===previous?next:old.digitalKind,convert:false}));
   }
   saved(list);
  }
  const output:number[][][]|null=options.digitalKind?templates.preview(options.digitalKind,currentSymbol.icon):null;
- const outputChoices:{id:string;label:string;icon:number[][][]}[]=templates.choices();
- const outputName=outputChoices.find(c=>c.id===options.digitalKind)?.label??'Choose digital output';
  const disabled=busy||retraining;
  return <View testID="symbol-settings-pane">
   <View style={{flexDirection:'row',alignItems:'center',gap:10,marginBottom:14}}>
@@ -107,12 +104,12 @@ export const SymbolSettings=forwardRef<SymbolSettingsHandle,{symbol:SymbolDefini
    <View style={{flex:1,alignItems:'center'}}><Text style={{...NATIVE_SMALL,marginBottom:12}}>Saved sample</Text><SymbolIcon symbol={currentSymbol} paths={currentSymbol.example??currentSymbol.icon} size={112}/></View>
    <View style={{flex:1,alignItems:'center'}}><Text style={{...NATIVE_SMALL,marginBottom:12}}>Digital symbol</Text><SymbolIcon symbol={currentSymbol} paths={output} size={112}/></View>
   </View>
-  <View style={{flexDirection:'row',alignItems:'center',gap:10,marginBottom:18}}><View style={{flex:1}}><NativeButton label={outputName} onPress={()=>setChooseOutput(true)} disabled={disabled}/></View><NativeHelp title="Digital output">Choose the standardized shape shown in the Digital symbol preview. This is the actual output template used for conversion. An uncertain shape is left unselected until you choose; your saved handwriting sample stays unchanged.</NativeHelp></View>
   <NativeRule/>
   <NativeToggle label="Recognize new handwriting" value={options.live} onChange={value=>set('live',value)} disabled={disabled} help="Recognize this taught shape in new handwriting. This remains independent of native keywords, search visibility, conversion and task destination."/>
   <NativeToggle label="Register native keyword" value={options.registerKeyword} onChange={value=>set('registerKeyword',value)} disabled={disabled} help="Register a native page keyword for this symbol when recognized. Turning this off does not erase existing page keywords. The readable name retains the symbol's stable identity."/>
   <NativeToggle label="Include in symbol search" value={options.searchable} onChange={value=>set('searchable',value)} disabled={disabled} help="Include recognized occurrences in Symbol search. A task-only symbol can remain hidden from search; keyword registration is independent."/>
-  <NativeToggle label="Digital symbol conversion" value={options.convert} onChange={value=>value?setPrompt('convert'):set('convert',false)} disabled={disabled||!options.digitalKind} help="Use the standardized Digital symbol shown above for future verified conversions. Existing pages change only through an explicit historical conversion in Symbol management. Original notebooks are retained for recovery; unrelated handwriting is preserved."/>
+  {options.digitalKind!=='drawing'&&<NativeButton label="Use my cleaned drawing" disabled={disabled} onPress={()=>setOptions(o=>({...o,digitalKind:'drawing',convert:false}))}/>}
+  <NativeToggle label="Digital symbol conversion"  value={options.convert} onChange={value=>value?setPrompt('convert'):set('convert',false)} disabled={disabled||!options.digitalKind} help="Use the preview above for future verified conversions. Existing pages change only through an explicit historical conversion in Symbol management. Original notebooks are retained for recovery; unrelated handwriting is preserved."/>
   {!options.digitalKind&&<Text style={{...NATIVE_SMALL,marginTop:10}}>Choose a digital output to enable conversion.</Text>}
   <View style={{flexDirection:'row',alignItems:'center',paddingVertical:18,borderBottomWidth:1,borderColor:'#000'}}>
    <Pressable accessibilityRole="button" accessibilityLabel="Task destination" disabled={disabled||!routeReady} onPress={()=>setChoice({...options.route})} style={{flex:1,minHeight:60,justifyContent:'center',opacity:!routeReady?.4:1}}>
@@ -131,7 +128,6 @@ export const SymbolSettings=forwardRef<SymbolSettingsHandle,{symbol:SymbolDefini
     {listError&&<><Text accessibilityRole="alert" style={{...NATIVE_SMALL,marginVertical:14}}>Native lists could not be read. Your current assignment is retained until you explicitly change it.</Text><NativeButton label="Retry native task lists" icon="B06" onPress={()=>setListVisit(v=>v+1)}/></>}
    </ScrollView>
   </PrettyWindow>}
-  {chooseOutput&&<PrettyWindow title="Digital output" onClose={()=>setChooseOutput(false)} closeLabel="Cancel" testID="symbol-output-window"><ScrollView contentContainerStyle={{padding:24}}>{outputChoices.map(item=><Pressable key={item.id} accessibilityRole="radio" accessibilityLabel={item.label} accessibilityState={{checked:options.digitalKind===item.id}} onPress={()=>{set('digitalKind',item.id);setChooseOutput(false);}} style={{minHeight:74,flexDirection:'row',alignItems:'center',gap:18,borderBottomWidth:1,paddingVertical:10}}><SymbolIcon symbol={currentSymbol} paths={item.icon} size={48}/><Text style={{...NATIVE_TEXT,flex:1}}>{item.label}</Text>{options.digitalKind===item.id&&<Image source={approvedIcon('B63')} style={{width:27,height:27}}/>}</Pressable>)}</ScrollView></PrettyWindow>}
   {retraining&&<SymbolTeacher title="Edit symbol drawing" initial={currentSymbol.example??currentSymbol.icon} close={()=>setRetraining(false)} save={redraw}/>}
   {pending&&<NativePrompt message={'Save changes to “'+(options.name||'this symbol')+'”?'} onClose={()=>setPending(null)} actions={[
    {label:'Keep editing',onPress:()=>setPending(null)},
@@ -139,6 +135,6 @@ export const SymbolSettings=forwardRef<SymbolSettingsHandle,{symbol:SymbolDefini
    {label:'Save',onPress:()=>void save(pending),disabled:busy||!options.name.trim()},
   ]}/>}
   {prompt==='delete'&&<NativePrompt message={'Delete “'+options.name+'”? Existing handwriting and native keywords are preserved.'} onClose={()=>setPrompt(null)} actions={[{label:'Cancel',onPress:()=>setPrompt(null)},{label:'Delete',onPress:()=>void remove()}]}/>}
-  {prompt==='convert'&&<NativePrompt message="Enable conversion to the selected digital output? Verified isolated matches use this template; original notebooks are retained for recovery." onClose={()=>setPrompt(null)} actions={[{label:'Cancel',onPress:()=>setPrompt(null)},{label:'Enable',onPress:()=>{set('convert',true);setPrompt(null);}}]}/>}
+  {prompt==='convert'&&<NativePrompt message="Enable conversion to the selected digital output? Verified isolated matches use the preview above. Original notebooks are retained for recovery." onClose={()=>setPrompt(null)} actions={[{label:'Cancel',onPress:()=>setPrompt(null)},{label:'Enable',onPress:()=>{set('convert',true);setPrompt(null);}}]}/>}
  </View>;
 });

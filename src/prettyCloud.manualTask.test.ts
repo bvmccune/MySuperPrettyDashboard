@@ -49,5 +49,20 @@ it('creates an unfiled Inbox task with no custom group read or selection',async(
  });
  (globalThis as any).fetch=fetcher;
  expect(await createNativeTodo({title:'Synthetic inbox task',due:null,listId:null})).toBe('inbox-fixture');
- expect(row.taskListId).toBeNull();expect(fetcher.mock.calls.some(([url])=>url.endsWith('/group/all'))).toBe(false);
+ expect(row.links).toBeNull();expect(row.taskListId).toBeNull();expect(fetcher.mock.calls.some(([url])=>url.endsWith('/group/all'))).toBe(false);
+});
+
+it('verifies a numeric Inbox ID on a later page without posting twice',async()=>{
+ let posts=0,row:any;
+ (globalThis as any).fetch=async(url:string,opts:any)=>{
+  const request=JSON.parse(opts.body);
+  if(url.endsWith('/task')){
+   posts++;row={...request,taskId:752,taskListId:'',isDeleted:'N'};return response({taskId:752});
+  }
+  if(url.endsWith('/task/all'))return response(request.nextPageTokens==='page-two'?
+   {scheduleTask:[row]}:{scheduleTask:[],nextPageToken:'page-two'});
+  throw Error('Unexpected request');
+ };
+ expect(await createNativeTodo({title:'Later page',due:null,listId:null})).toBe('752');
+ expect(posts).toBe(1);
 });

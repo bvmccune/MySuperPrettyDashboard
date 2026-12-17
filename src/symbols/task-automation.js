@@ -17,7 +17,7 @@ function createAutomation({preview,submit,enabled,routes,ready=()=>true,onStatus
    if(timer===null)timer=schedule(()=>{timer=null;drain();},delay);return;
   }
   const job=pending;pending=null;running=true;active=job;
-  const cancelled=()=>job.generation!==generation||!enabled();
+  const cancelled=()=>job.generation!==generation||!enabled()||!ready();
   void (async()=>{
    try{
     if(cancelled())return;

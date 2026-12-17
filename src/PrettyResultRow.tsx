@@ -11,7 +11,7 @@ export function PrettyResultRow({name,icon,art,page,detail,trailing,onPress,scal
 }){
  return <View style={{position:'relative'}}>
   <TouchableOpacity accessibilityRole="button" accessibilityLabel={'Open '+name+(page?' page '+page:'')} onPress={onPress}
-   style={{minHeight:68*scale,paddingVertical:10*scale,paddingHorizontal:4*scale,flexDirection:'row',alignItems:'center',gap:12*scale}}>
+   style={{minHeight:Math.max(44,52*scale),paddingVertical:5*scale,paddingHorizontal:4*scale,flexDirection:'row',alignItems:'center',gap:12*scale}}>
    <View style={{width:30*scale,alignItems:'center'}}>{art??(icon?<Image source={approvedIcon(icon)} resizeMode="contain" style={{width:26*scale,height:26*scale}}/>:null)}</View>
    <View style={{flex:1,minWidth:0}}><Text numberOfLines={1} style={{fontFamily:SCREEN_FONT,fontSize:SCREEN_BODY*scale,color:'#000'}}>{name}</Text>{detail}</View>
    {(page||trailing)?<View style={{alignItems:'flex-end',maxWidth:'30%'}}>

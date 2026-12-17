@@ -331,8 +331,8 @@ export async function createLinkedSymbolTask(draft:SymbolTaskDraft,cancel:()=>bo
  linkedTaskAccounts.set(draft,token);
  invalidateTaskMemory();
  const response=await cloudRequest('/file/schedule/task',body,token,'POST');
- if(typeof response.taskId!=='string'||!response.taskId)throw Error('Task creation returned no ID; do not retry.');
- return response.taskId;
+ if(!createdTaskId(response.taskId))throw Error('Task creation returned no ID; do not retry.');
+ return createdTaskId(response.taskId);
 }
 export async function verifyLinkedSymbolTask(id:string,draft:SymbolTaskDraft):Promise<boolean>{
  const {verified}=require('./symbols/task-payload');
@@ -340,13 +340,17 @@ export async function verifyLinkedSymbolTask(id:string,draft:SymbolTaskDraft):Pr
  if(!token)throw Error('Reconnect Supernote Cloud in Settings.');
  const expected=linkedTaskAccounts.get(draft);
  if(expected&&expected!==token)return false;
+ return verifyCreatedTask(token,id,row=>verified(row,draft,taskNoteLink,localDate));
+}
+
+async function verifyCreatedTask(token:string,id:string,accept:(row:any)=>boolean):Promise<boolean>{
  let nextPageTokens:string|undefined;
  const seen=new Set<string>();
  for(let page=0;page<20;page++){
   const response=await cloudCall('/file/schedule/task/all',{maxResults:1000,...(nextPageTokens?{nextPageTokens}:{})},token);
   if(await DashboardNative.secureLoadTodoToken()!==token||!Array.isArray(response.scheduleTask))return false;
   const matches=response.scheduleTask.filter((row:any)=>String(row?.taskId)===id);
-  if(matches.length)return matches.length===1&&verified(matches[0],draft,taskNoteLink,localDate);
+  if(matches.length)return matches.length===1&&accept(matches[0]);
   const next=response.nextPageToken;
   if(next==null||next==='')return false;
   if(typeof next!=='string'||seen.has(next))return false;
@@ -359,6 +363,10 @@ export async function verifyLinkedSymbolTask(id:string,draft:SymbolTaskDraft):Pr
  * reservation prevents a second POST after an uncertain result, even across
  * screen close, plugin restart, or a repeated click. No title or account
  * credential is stored in the journal. */
+function createdTaskId(value:unknown):string {
+ if(typeof value==='string')return value.trim();
+ return typeof value==='number'&&Number.isSafeInteger(value)&&value>0?String(value):'';
+}
 let manualTaskBusy=false;
 const uncertainManual='Task creation could not be confirmed. Check native To-do; this attempt will not be submitted again.';
 export async function createNativeTodo(draft:{title:string;due:string|null;listId:string|null},verifyOnly=false):Promise<string>{
@@ -377,9 +385,9 @@ export async function createNativeTodo(draft:{title:string;due:string|null;listI
   const currentToken=async()=>await DashboardNative.secureLoadTodoToken()===token;
   const verify=async(id:string)=>{
    if(!await currentToken())return false;
-   const after=await cloudCall('/file/schedule/task/all',{maxResults:1000},token);
-   const row=Array.isArray(after.scheduleTask)&&after.scheduleTask.find((r:any)=>String(r?.taskId)===id);
-   return !!row&&String(row.isDeleted).toUpperCase()!=='Y'&&row.status==='needsAction'&&row.title===title&&(row.taskListId??null)===draft.listId&&localDate(row.dueTime)===draft.due&&!taskNoteLink(row)&&await currentToken();
+   return verifyCreatedTask(token,id,row=>
+    String(row.isDeleted).toUpperCase()!=='Y'&&row.status==='needsAction'&&row.title===title&&
+    (row.taskListId===''?null:row.taskListId??null)===draft.listId&&localDate(row.dueTime)===draft.due&&!taskNoteLink(row));
   };
   const finish=async(id:string)=>{
    // Native confirmation is authoritative even if cleanup of the local
@@ -402,16 +410,23 @@ export async function createNativeTodo(draft:{title:string;due:string|null;listI
   try{if(!await currentToken())throw Error('Task account changed. No task sent.');}
   catch(error){await taskJournal.discardUnsent(key);throw error;}
   invalidateTaskMemory();
+  let stage='Cloud submission failed or returned no usable response.';
   try{
-   const response=await cloudRequest('/file/schedule/task',{title,detail:null,dueTime,status:'needsAction',taskListId:draft.listId,links:[]},token,'POST');
-   const id=typeof response.taskId==='string'?response.taskId:'';
+   const response=await cloudRequest('/file/schedule/task',{title,detail:null,dueTime,status:'needsAction',taskListId:draft.listId,links:null},token,'POST');
+   const id=createdTaskId(response.taskId);
+   stage='Cloud response did not contain a task ID.';
    if(!id)throw Error('Missing task ID');
+   stage='Task ID received but local confirmation could not be saved.';
    await taskJournal.put(key,{status:'pending',id});
+   stage='Task ID received but the saved task did not verify.';
    for(let attempt=0;attempt<3;attempt++){
     try{if(await verify(id))return await finish(id);}catch{}
     if(attempt<2)await new Promise<void>(resolve=>setTimeout(resolve,400));
    }
    throw Error('Task not verified');
-  }catch{throw Error(uncertainManual);}
+  }catch(error){
+   if(error instanceof Error&&error.message.startsWith('Supernote session expired.'))stage='Session expired. Reconnect in Settings.';
+   throw Error(stage+' '+uncertainManual);
+  }
  }finally{manualTaskBusy=false;}
 }

@@ -183,3 +183,22 @@ it('does not let finger UI events block handwriting tasks and tears down listene
  expect(fixture.sdk.__listeners.has('event_pen_up')).toBe(false);expect(fixture.sdk.__listeners.has('motion_event')).toBe(false);
  expect(fixture.runtime.snapshot().enabled).toBe(false);
 });
+
+it('retains a completed gesture when ordinary writing resumes before the idle timer',async()=>{
+ const fixture=await setup();
+ await fixture.gesture();
+ await fixture.emit(element(70,10,line(600,700,60)));
+ await jest.advanceTimersByTimeAsync(1200);await flush();
+ expect(fixture.posts).toBe(1);
+ expect(fixture.sdk.PluginCommAPI.recognizeElements).toHaveBeenCalledWith([fixture.text,fixture.dot],{width:1404,height:1872});
+ await fixture.close();
+});
+
+it('rejects the pending gesture after navigating to another page',async()=>{
+ const fixture=await setup();await fixture.gesture();
+ fixture.sdk.__context.page++;
+ await jest.advanceTimersByTimeAsync(1200);await flush();
+ expect(fixture.posts).toBe(0);
+ expect(fixture.sdk.PluginCommAPI.recognizeElements).not.toHaveBeenCalled();
+ await fixture.close();
+});

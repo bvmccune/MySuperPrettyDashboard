@@ -11,7 +11,7 @@ function setup(){
  return {coordinator,preview,submit,disable:()=>{enabled=false;},change:()=>{assignments={symbol:'other'};},tick:async()=>{for(const [id,fn] of [...timers]){timers.delete(id);fn();}await flush();}};
 }
 test('opted-in highlighted selection creates exactly one task after debounce',async()=>{const s=setup();s.coordinator.offer({kind:'highlight',page:0});expect(s.submit).not.toHaveBeenCalled();await s.tick();expect(s.preview).toHaveBeenCalledTimes(1);expect(s.submit).toHaveBeenCalledTimes(1);});
-test('new pen activity cancels pending highlighted selection',async()=>{const s=setup();s.coordinator.offer({kind:'highlight',page:0});s.coordinator.invalidate();await s.tick();expect(s.preview).not.toHaveBeenCalled();});
+test('explicit invalidation cancels pending highlighted selection',async()=>{const s=setup();s.coordinator.offer({kind:'highlight',page:0});s.coordinator.invalidate();await s.tick();expect(s.preview).not.toHaveBeenCalled();});
 test('disabled automation never submits',async()=>{const s=setup();s.disable();s.coordinator.offer({kind:'highlight',page:0});await s.tick();expect(s.submit).not.toHaveBeenCalled();});
 test('route changes while OCR is pending prevent submission',async()=>{const s=setup();let resolve;s.preview.mockImplementation(()=>new Promise(r=>{resolve=r;}));s.coordinator.offer({kind:'highlight',page:0});await s.tick();s.change();resolve({symbolId:'symbol',listId:'list'});await flush();expect(s.submit).not.toHaveBeenCalled();});
 test('retired enclosure or historical offers do not request OCR or submit',async()=>{const s=setup();s.coordinator.offer({kind:'enclosure',page:0});await s.tick();expect(s.preview).not.toHaveBeenCalled();expect(s.submit).not.toHaveBeenCalled();});

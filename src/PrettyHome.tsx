@@ -497,7 +497,8 @@ export function PrettyHome({config,nonce,onSettings}:{
     finally{taskMutation.current=false;setTaskBusy(false);}
   };
   const openEvent=(event:AgendaEvent)=>setSelectedEvent(event);
-  const eventDetails=(event:AgendaEvent)=><>                <View style={{padding:17*s,borderWidth:1,borderColor:DARK_GRAY,
+  const eventDetails=(event:AgendaEvent)=><>
+                <View style={{padding:17*s,borderWidth:1,borderColor:DARK_GRAY,
                   borderRadius:0,marginTop:8*s}}>
                   <Txt native size={30*s} bold style={{marginTop:10*s,marginBottom:18*s}}>
                     {event.summary}

@@ -1,6 +1,17 @@
 # Next SmartyNote device test
 
-Use **[SmartyNote-01.15.275.snplg](https://github.com/bvmccune/MySuperPrettyDashboard/releases/download/v01.15.275/SmartyNote-01.15.275.snplg)**, verified in [RELEASE_VERIFICATION.md](RELEASE_VERIFICATION.md). The displayed build, plugin manifest and filename must match. This remains device-review cycle **01.15**; production rollback **00.11.137** stays available.
+**01.16 development.** Build 275 is the failed device baseline. Use a verified candidate only. Keep 00.11.137 available for rollback.
+
+## Independent feasibility checks
+
+Use a disposable notebook with ordinary black main-layer ink and synthetic text. Record the build and stage reached without publishing notebook contents. Stop at the first failure in each independent path.
+
+1. Create one ordinary Inbox task. Verify it in native To-do after synchronization. If confirmation is uncertain, inspect native To-do before any further submission.
+2. Teach a hashtag and reopen the library. With tasks and conversion off, draw it again. Check pen events, matches, keyword writes and exact-page search separately. A keyword alone proves neither replacement nor task creation.
+3. Enable only conversion alongside recognition. Draw a slightly uneven hashtag away from unrelated writing, wait for idle, then close and reopen the note. Compare it with the digital preview. Require preserved neighboring strokes, a recovery copy and a searchable result. Stop on a recovery warning.
+4. Disable conversion. Assign Inbox and enable task automation. Highlight a synthetic handwritten line, draw the hashtag last and continue writing elsewhere. Verify one task, only the highlighted words, today’s due date and the exact page link in native To-do. Check that reopening does not duplicate the task.
+5. Test both paths together only after separate passes. A successful cloud readback does not establish native synchronization.
+
 
 The source implementation and automated/package gates are recorded separately. This is the physical acceptance sequence for all changed and retained flows, using the existing [126 requirement IDs](ACTIVE_REQUIREMENTS.md). No new design approval is required before testing.
 
@@ -33,8 +44,8 @@ If anything fails, record the exact action, visible status and build. The previo
 
 Requirements: Y04, Y15–Y17.
 
-1. Open the representative symbol's options. Compare **Saved sample** with **Digital symbol**. Choose the intended canonical output if it is not inferred, for example a regular star or square with X.
-2. The output preview must have straight/snapped edges, regular geometry and clean intersections. It must not simply repeat the rough sample.
+1. Compare **Saved sample** with **Digital symbol**. A new symbol should derive its output from the drawing. Check that no catalog choice is required.
+2. Verify clean lines and preserved intersections. A shape that differs from the intended symbol fails acceptance even when the write succeeds.
 3. Save with conversion off, draw a recognized symbol and confirm ink is retained. Then enable conversion for that symbol and draw another.
 4. On a supported notebook page, let processing finish, leave the notebook, reopen it and confirm the clean replacement persists. Nearby handwriting, highlights, unrelated dots and other metadata must remain unchanged.
 5. Search for the converted symbol and open its exact page. Reopening/rescanning must not repeatedly convert it or create a second task.

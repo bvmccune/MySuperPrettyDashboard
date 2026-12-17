@@ -20,8 +20,9 @@ const catalog=[
 ];
 const clone=x=>JSON.parse(JSON.stringify(x));
 function choices(){return clone(catalog);}
-function isKind(kind){return kind===null||catalog.some(x=>x.id===kind);}
+function isKind(kind){return kind===null||kind==='drawing'||catalog.some(x=>x.id===kind);}
 function preview(kind,example){
+ if(kind==='drawing')return require('./clean-ink').cleanInk(example);
  const item=catalog.find(x=>x.id===kind);if(!item)return null;
  if((kind==='rectangle'||kind==='ellipse')&&Array.isArray(example)&&example.length){
   let l=Infinity,r=-Infinity,t=Infinity,b=-Infinity;for(const path of example)for(const p of path){l=Math.min(l,p[0]);r=Math.max(r,p[0]);t=Math.min(t,p[1]);b=Math.max(b,p[1]);}

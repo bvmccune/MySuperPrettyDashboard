@@ -14,7 +14,7 @@ it('starts empty and accepts a deliberate point, line and an unrestricted many-s
  const io=memory(),store=createStore(io);await store.init();expect(store.list()).toEqual([]);
  await store.add([{points:[{x:8,y:9}]}]);await store.add(line);await store.add(many(12));
  expect(store.list().map(x=>x.example.length)).toEqual([1,1,12]);
- expect(store.list().map(x=>x.digitalKind)).toEqual(['dot','line',null]);
+ expect(store.list().map(x=>x.digitalKind)).toEqual(['drawing','drawing','drawing']);
  const reloaded=createStore(io);await reloaded.init();expect(reloaded.list()).toEqual(store.list());
  expect(require('./three-symbols').scan(line).hits).toEqual([]);
 });
@@ -53,7 +53,7 @@ it('does not reset a library when the pre-reset ownership snapshot cannot be ver
 });
 it('keeps task, keyword, search, recognition and conversion independent with explicit digital selection',async()=>{
  const io=memory(),store=createStore(io);await store.init();await store.add(many(7));const d=store.list()[0];
- await expect(store.setOptions(d.id,{convert:true})).rejects.toThrow(/Choose a digital output/);
+ expect(d.digitalKind).toBe('drawing');expect(d.convert).toBe(false);
  await store.setOptions(d.id,{digitalKind:'cross',convert:true,live:false,searchable:false,registerKeyword:true,route:{kind:'inbox'}});
  const selected=store.list()[0];expect(selected).toMatchObject({digitalKind:'cross',convert:true,live:false,searchable:false,registerKeyword:true});expect(selected.digitalIcon).toEqual(digital.preview('cross'));
  await store.setRoute(d.id,{kind:'none'});expect(store.routes()).toEqual({});expect(store.list()[0].convert).toBe(true);
@@ -117,4 +117,29 @@ it('recognizes a taught closed shape from a different pen-down location in eithe
  const circle=(phase,reverse=false)=>[{points:Array.from({length:65},(_,i)=>({x:100+40*Math.cos((reverse?-1:1)*i*Math.PI/32+phase),y:100+40*Math.sin((reverse?-1:1)*i*Math.PI/32+phase)}))}];
  const d=teach(circle(0),4);
  expect(match(circle(Math.PI/2),[d])).toBe(d.id);expect(match(circle(Math.PI*.71,true),[d])).toBe(d.id);
+});
+
+it('cleans a taught hashtag and feeds its own geometry to the native replacement planner',async()=>{
+ const ink=[[[23,10],[24,42],[22,90]],[[65,12],[64,85]],[[8,33],[90,34]],[[10,67],[87,66]]]
+  .map(path=>({points:path.map(([x,y])=>({x,y}))}));
+ const store=createStore(memory());await store.init();await store.add(ink);
+ const d=store.list()[0];
+ expect(d.digitalIcon).toHaveLength(4);
+ expect(d.digitalIcon[0]).toHaveLength(2);
+ expect(d.digitalIcon[0][0][0]).toBeCloseTo(d.digitalIcon[0][1][0]);
+ expect(d.digitalIcon[2][0][1]).toBeCloseTo(d.digitalIcon[2][1][1]);
+ const plan=planDigitalSymbol({hit:{id:d.id,strokeIds:[0,1,2,3]},definition:{...d,convert:true},strokes:ink.map((s,i)=>({...s,layer:0,elementIndex:i+1})),pageWidth:1404,pageHeight:1872});
+ expect(plan.paths).toHaveLength(4);
+ await store.setOptions(d.id,{convert:true});await store.retrain(d.id,line);
+ expect(store.list()[0].convert).toBe(false);
+});
+
+it('accepts a lifted pen at a bow-tie corner but rejects disconnected strokes',()=>{
+ const path=points=>({points:points.map(([x,y])=>({x,y}))});
+ const bow=[[0,0],[80,80],[80,0],[0,80],[0,0]];
+ const d=teach([path(bow)],4);
+ const lifted=[path(bow.slice(0,3)),path([[79,1],...bow.slice(3)])];
+ expect(match(lifted,[d])).toBe(d.id);
+ expect(detect(lifted,[d])).toHaveLength(1);
+ expect(match([lifted[0],path([[60,18],...bow.slice(3)])],[d])).toBeNull();
 });

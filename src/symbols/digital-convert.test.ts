@@ -85,3 +85,20 @@ it('converts with the actual SDK empty-array sentinel and preserves native thick
  expect(NativeModules.NativePluginAPI.opElementPointData).toHaveBeenCalledWith('stroke-1',0,0,[],[],[]);
  expect(original.filter(s=>s.numInPage>=100).every(s=>s.thickness===2.5)).toBe(true);
 });
+
+it('uses a newly taught hashtag for live replacement, readback and subsequent search',async()=>{
+ const {createStore}=require('./private-library');
+ let disk=null as string|null;
+ const store=createStore({read:async()=>disk,write:async(v:string)=>{disk=v;return true;}});
+ await store.init();
+ const ink=[[[41,18],[45,68],[38,148]],[[99,19],[103,146]],[[20,62],[136,57]],[[20,114],[138,110]]]
+  .map(path=>({points:path.map(([x,y])=>({x,y}))}));
+ await store.add(ink);const id=store.list()[0].id;await store.setOptions(id,{convert:true});
+ original=[...ink.map((s,i)=>e(i+1,s.points)),e(5,[{x:400,y:400}])];
+ const selection={id,strokes:ink.map((s,i)=>({num:i+1,points:s.points}))};
+ const result=await convertSymbolPage(loc,store.list(),()=>false,selection);
+ expect(result.status).toBe('converted');
+ expect(original.map(s=>s.numInPage)).toEqual([5,100,101,102,103]);
+ const rows=await Promise.all(original.map(async s=>({points:await s.stroke.points.getRange(0,await s.stroke.points.size())})));
+ expect(detect(rows,store.list()).map((h:any)=>h.id)).toEqual([id]);
+});

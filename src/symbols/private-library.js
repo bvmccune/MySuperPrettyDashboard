@@ -56,15 +56,14 @@ function createStore(io){
   autoTasks:()=>ready&&state.autoTasks,setAutoTasks:v=>change(s=>({...s,autoTasks:v===true})),
   enabled:()=>ready&&state.enabled,setEnabled:v=>change(s=>({...s,enabled:v===true})),
   add:strokes=>change(s=>{
-   if(match(strokes,list()))throw Error('Similar symbol already exists');const x=teach(strokes,s.next++),digitalKind=digital.infer(x.example);
+   if(match(strokes,list()))throw Error('Similar symbol already exists');const x=teach(strokes,s.next++),digitalKind='drawing';
    s.custom.push({id:x.id,keyword:x.keyword,example:x.example});s.options[x.id]={name:'Symbol '+x.id.slice(7),registerKeyword:true,searchable:true,live:true,convert:false,digitalKind};return s;
   }),
   retrain:(id,strokes)=>change(s=>{
    const old=list().find(x=>x.id===id);if(!old)throw Error('Unknown symbol');if(match(strokes,list().filter(x=>x.id!==id)))throw Error('Similar symbol already exists');
    const example=normalize(strokes);s.custom=s.custom.map(x=>x.id===id?{...x,example}:x);
-   // An explicitly chosen output stays selected; a previously unassigned output
-   // may acquire a conservative suggestion. Conversion remains its own option.
-   s.options[id]={...optionsFor(old),digitalKind:old.digitalKind??digital.infer(example)};return s;
+   // A changed drawing needs fresh opt-in before replacing any notebook ink.
+   s.options[id]={...optionsFor(old),digitalKind:'drawing',convert:false};return s;
   }),
   remove:id=>change(s=>{if(!s.custom.some(x=>x.id===id))throw Error('Unknown symbol');delete s.routes[id];delete s.options[id];s.custom=s.custom.filter(x=>x.id!==id);return s;}),
  };

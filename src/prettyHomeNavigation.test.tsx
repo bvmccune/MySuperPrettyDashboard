@@ -245,6 +245,9 @@ it('calendar shortcut opens native calendar; dashboard agenda remains separate',
   const detailWindow=app!.root.findByType(PrettyWindow);
   expect(detailWindow.props.testID).toBe('event-details-window');
   expect(detailWindow.props.title).toBe('Event details');
+  for(const parent of detailWindow.findAll(n=>typeof n.type==='string'&&String(n.type)!=='Text')){
+    expect(parent.children.filter(child=>typeof child==='string')).toEqual([]);
+  }
   expect(showsRange(todayKey)).toBe(true);
   expect(app!.root.findAllByType('Text' as any).some(n=>n.props.children==='Seven-day agenda')).toBe(true);
   expect(app!.root.findAllByType('Text' as any).some(n=>(Array.isArray(n.props.children)?n.props.children.join(''):n.props.children)===selectedHeading)).toBe(true);

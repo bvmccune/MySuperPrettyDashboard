@@ -13,7 +13,7 @@ type Definition={id:string;icon:number[][][];example?:number[][][];digitalKind?:
 type Hint={id:string;strokes:{num:number;points:Point[]}[]};
 type Stroke={element:any;elementIndex:number;layer:number;points:Point[];raw:Point[];penType:number;color:number;thickness:number;pressure:any[];flags:any[];angles:any[];contours:any[];recogn:any[];erase:any[];markerDirection:any[];userData:string};
 type Location={path:string;page:number};
-type Outcome={status:'converted'|'skipped'|'recovery';count:number;backup?:string};
+type Outcome={status:'converted'|'skipped'|'recovery';count:number;backup?:string;reason?:string};
 let locked=false;
 type Geometry={width:number;height:number};
 const px=(p:Point):Point=>({x:p.x,y:p.y});
@@ -80,10 +80,10 @@ export async function convertSymbolPage(loc:Location,library:Definition[],cancel
   if(active&&unwrap(await PluginNoteAPI.saveCurrentNote())!==true)throw Error('Save refused');
   if(cancel())return {status:'skipped',count:0};
   const size=unwrap(await PluginFileAPI.getPageSize(loc.path,loc.page));if(!Number.isFinite(size?.width)||!Number.isFinite(size?.height)||size.width<=0||size.height<=0)return {status:'skipped',count:0};
-  const permission=await PluginManager.hasPermission('plugin.permission.FILE:WRITE');if(permission!==1&&permission!==2)return {status:'skipped',count:0};
+  const permission=await PluginManager.hasPermission('plugin.permission.FILE:WRITE');if(permission!==1&&permission!==2)return {status:'skipped',count:0,reason:'Notebook write permission unavailable.'};
   const stamp=await DashboardNative.symbolFileStamp(loc.path),fileId=await noteStableFileId(loc.path),pageId=await pageIdAt(loc.path,loc.page);
-  if(!stamp||!fileId||!pageId)return {status:'skipped',count:0};
-  before=await snapshot(loc,cancel);const plans=candidates(before.strokes,library,before.size,hint);if(!plans.length||cancel())return {status:'skipped',count:0};
+  if(!stamp||!fileId||!pageId)return {status:'skipped',count:0,reason:'Notebook or page identity unavailable.'};
+  before=await snapshot(loc,cancel);const plans=candidates(before.strokes,library,before.size,hint);if(!plans.length||cancel())return {status:'skipped',count:0,reason:'No isolated, changed symbol could be verified on the saved page.'};
   // Closed-file writes use an isolated staging copy. The SDK is never allowed to mutate the original closed note directly.
   const removed=plans.flatMap(p=>p.sourceIndices),paths=plans.flatMap(p=>p.paths);
   if(!active){
@@ -128,6 +128,11 @@ export async function convertSymbolPage(loc:Location,library:Definition[],cancel
   if(await DashboardNative.verifySymbolBackupPages(backup,loc.page)!==true)throw Error('Unrelated notebook metadata changed');
   if(await DashboardNative.markSymbolBackupVerified(backup)!==true)throw Error('Recovery state unavailable');
   return {status:'converted',count:plans.length,backup};
- }catch{return {status:attempted?'recovery':'skipped',count:0,backup};}
+ }catch(error){
+  // Never surface raw firmware messages (may contain notebook paths).
+  const known=['Unsupported mixed-element page','Save refused','Unreadable page','Unsupported geometry','Unstable stroke identity','Unsupported stroke coordinates','Stroke creation unavailable','Stroke construction failed','Batch replacement refused','Replacement save refused','Replacement could not be verified','Unrelated notebook metadata changed','Conversion cancelled'];
+  const reason=error instanceof Error&&known.includes(error.message)?error.message:'Notebook operation could not be verified';
+  return {status:attempted?'recovery':'skipped',count:0,backup,reason};
+ }
  finally{if(backup&&!attempted)await DashboardNative.discardSymbolStage(backup).catch(()=>{});if(before)await release(before.elements);if(after)await release(after.elements);await release(created);locked=false;}
 }

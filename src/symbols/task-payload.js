@@ -19,7 +19,7 @@ function payload(d){
  return {title:d.title.trim(),detail:null,dueTime,status:'needsAction',taskListId:d.listId,links:encodeUtf8(JSON.stringify(link))};
 }
 function verified(row,d,readLink,readDate){
- if(!row||String(row.isDeleted).toUpperCase()==='Y'||row.status!=='needsAction'||row.title!==d.title.trim()||(row.taskListId??null)!==d.listId||readDate(row.dueTime)!==d.due)return false;
+ if(!row||String(row.isDeleted).toUpperCase()==='Y'||row.status!=='needsAction'||row.title!==d.title.trim()||(row.taskListId===''?null:row.taskListId??null)!==d.listId||readDate(row.dueTime)!==d.due)return false;
  const link=readLink(row);
  return !!link&&link.fileId===d.fileId&&link.pageId===d.pageId&&link.path===d.path&&link.page===d.page+1;
 }

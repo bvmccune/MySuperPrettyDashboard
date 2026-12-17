@@ -53,7 +53,7 @@ export function SymbolTeacher({close,save,title='Teach a new symbol',initial}:{c
  }
  return <PrettyWindow title={title} onClose={cancel} closeLabel="Cancel" closeDisabled={busy||drawing}
   rightAction={{label:'Save',accessibilityLabel:'Save drawing',onPress:()=>void submit(),disabled:busy||drawing||!hasInk}}
-  widthFraction={.84} heightFraction={.82} testID="symbol-teacher-window">
+  widthFraction={.68} heightFraction={.62} testID="symbol-teacher-window">
   <View style={{flex:1,padding:24,minHeight:0}}>
    <View style={{alignSelf:'flex-end',marginBottom:14}}><NativeButton label="Clear drawing" disabled={busy||drawing} onPress={clear}/></View>
    <View testID="symbol-drawing-pad" onLayout={initialize} style={{flex:1,minHeight:120,borderWidth:1,borderColor:'#000'}}>

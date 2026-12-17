@@ -28,7 +28,7 @@ function startMotion(sdk){if(motionSubscription)return;try{motionSubscription=sd
  // Finger interaction with Settings is not a writing-pen gesture.
  const stylus=m.toolType===2||(Array.isArray(m.pointers)&&m.pointers.some(pointer=>pointer?.toolType===2));
  if(!stylus&&!(action===3&&penDown))return;
- motionSeen=true;if(action===0||action===2){if(!penDown){penDown=true;pendingConversion=null;automation?.invalidate();reconciler?.invalidate();}}else if(action===1||action===3){penDown=false;}
+ motionSeen=true;if(action===0||action===2){if(!penDown){penDown=true;reconciler?.invalidate();}}else if(action===1||action===3){penDown=false;}
 }});}catch{motionSeen=false;keywordStatus='Pen motion monitoring is unavailable.';emit();}}
 function stopMotion(){try{motionSubscription?.remove();}catch{}motionSubscription=null;motionSeen=false;penDown=false;}
 function invalidateTask(){automation?.invalidate();}
@@ -49,17 +49,18 @@ function initialize(sdk,native){
    capture:async()=>{const path=unwrap(await sdk.PluginCommAPI.getCurrentFilePath()),page=unwrap(await sdk.PluginCommAPI.getCurrentPageNum());return safe(path)&&Number.isInteger(page)&&page>=0?{path,page}:null;},
    reconcile:async(page,cancel)=>{
     const pending=pendingConversion;pendingConversion=null;
+    if(pending)conversionStatus='Checking saved strokes and page permissions';
     if(pending&&pending.loc.path===page.path&&pending.loc.page===page.page&&!cancel()){
      const definition=store.list().find(s=>s.id===pending.id&&s.live!==false&&s.convert===true);
      if(definition&&motionSeen&&!penDown){
       const result=await require('./digital-convert').convertSymbolPage(page,[definition],()=>cancel()||penDown||!motionSeen,{id:pending.id,strokes:pending.strokes});
-      if(result.status==='recovery'){conversionStatus='Conversion stopped. An original notebook recovery copy is available.';return [];}
+      if(result.status==='recovery'){conversionStatus=(result.reason||'Conversion stopped')+'. Original recovery copy available.';emit();return [];}
       if(result.status==='converted'){
-       conversionStatus='Digital symbol saved and verified';
+       conversionStatus='Digital symbol saved and verified';emit();
        if(!cancel())try{if(!await require('./historical-search').refreshActiveSymbolFile(page,cancel))conversionStatus='Digital symbol saved; search index refresh needed';}catch{conversionStatus='Digital symbol saved; search index refresh needed';}
        return [];
       }
-      conversionStatus='Symbol recognized; digital conversion was not applied because this page or match could not be verified.';
+      conversionStatus=result.reason||'The page or symbol could not be verified.';emit();
      }
     }
     const removed=await require('./owned-keywords').reconcileCurrentPage(store.list(),cancel,page).catch(()=>[]);
@@ -76,10 +77,12 @@ function initialize(sdk,native){
    return {hits:id?[{id,strokeIds:strokes.map((_,i)=>i)}]:[]};
   },label,require('./owned-keywords').registerOwned,(loc,points,meta)=>{
    if(Object.values(store.routes()).some(isAssigned)){highlights.stroke(loc,points,meta);if(meta.penType===11&&store.autoTasks())updateTask(highlights.pending()?'Highlight received; draw an assigned task symbol':'Marker could not be selected');}
-  },()=>{invalidateTask();reconciler.activity();},(loc,id,strokes)=>{
+  },()=>{reconciler.activity();},(loc,id,strokes)=>{
    const hadHighlight=highlights.pending()>0;const hint=highlights.match(loc,id,strokes);if(hint&&isAssigned(store.routes()[id]))automation.offer(hint);else if(hadHighlight&&store.autoTasks())updateTask(isAssigned(store.routes()[id])?'Highlight and symbol did not form a verified selection':'Recognized symbol has no task destination');
-   if(definition(id)?.convert===true&&motionSeen&&!penDown)pendingConversion={loc,id,strokes:strokes.map(s=>({num:s.num,points:s.points}))};
-  },()=>{highlights.clear();pendingConversion=null;},()=>strokeCounts(store.list().filter(s=>s.live!==false)),emit);
+   if(definition(id)?.convert===true&&!motionSeen){
+    conversionStatus='No stylus motion received. Ink was left unchanged.';
+   }else if(definition(id)?.convert===true)pendingConversion={loc,id,strokes:strokes.map(s=>({num:s.num,points:s.points}))};
+  },()=>{highlights.clear();pendingConversion=null;invalidateTask();},()=>strokeCounts(store.list().filter(s=>s.live!==false)),emit);
   if(typeof sdk.PluginManager.registerPluginLifeListener==='function')lifeSubscription=sdk.PluginManager.registerPluginLifeListener({onMsg:message=>{
    if([3,4,5].includes(message?.state)){invalidate();cleanupGeneration++;}
    if(message?.state===5){deactivate();engine.stop();ready=Promise.resolve(false);try{lifeSubscription?.remove?.();}catch{}lifeSubscription=null;}

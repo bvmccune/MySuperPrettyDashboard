@@ -64,11 +64,25 @@ const outputSample=definition=>{
  if(!Array.isArray(definition.digitalIcon)||!definition.digitalIcon.length)return null;
  try{return normalize(definition.digitalIcon.map(points=>({points:points.map(p=>({x:p[0],y:p[1]}))})));}catch{return null;}
 };
-function strokeCounts(library,{includeDigital=true}={}){return [...new Set(library.filter(x=>!x.disabled).flatMap(x=>[x.example?.length,...(includeDigital?[x.digitalIcon?.length]:[])]).filter(n=>Number.isSafeInteger(n)&&n>0))].sort((a,b)=>b-a);}
+// Accept a single extra pen lift only when neighboring paths almost touch.
+// Do not merge disconnected strokes or dots into a task trigger.
+function splitCost(input,example){
+ if(input.length!==example.length+1||example.length!==1)return Infinity;
+ let best=Infinity;
+ for(let i=0;i<input.length-1;i++){
+  const a=input[i],b=input[i+1],end=a.at(-1);
+  if(a.length<2||b.length<2||Math.hypot(end[0]-b[0][0],end[1]-b[0][1])>.035)continue;
+  if([a,b].some(path=>!path.some(p=>Math.hypot(p[0]-path[0][0],p[1]-path[0][1])>.1)))continue;
+  const joined=[...input.slice(0,i),a.concat(b),...input.slice(i+2)];
+  best=Math.min(best,distance(joined,example,.055)+.01);
+ }
+ return best;
+}
+function strokeCounts(library,{includeDigital=true}={}){return [...new Set(library.filter(x=>!x.disabled).flatMap(x=>[x.example?.length,...(x.example?.length===1?[x.example.length+1]:[]),...(includeDigital?[x.digitalIcon?.length]:[])]).filter(n=>Number.isSafeInteger(n)&&n>0))].sort((a,b)=>b-a);}
 function match(strokes,library,{includeDigital=false}={}){
  let input;try{input=normalize(strokes);}catch{return null;}
  const ranked=library.filter(x=>x.example&&!x.disabled).map(x=>{
-  const digital=includeDigital?outputSample(x):null;return {id:x.id,d:Math.min(distance(input,x.example,.09),digital?distance(input,digital,.09):Infinity)};
+  const digital=includeDigital?outputSample(x):null;return {id:x.id,d:Math.min(distance(input,x.example,.09),splitCost(input,x.example),digital?distance(input,digital,.09):Infinity)};
  }).filter(x=>Number.isFinite(x.d)).sort((a,b)=>a.d-b.d);
  return ranked[0]?.d<.065&&(!ranked[1]||ranked[1].d-ranked[0].d>.025)?ranked[0].id:null;
 }
