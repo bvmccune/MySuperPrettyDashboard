@@ -18,6 +18,18 @@ function simplify(points){
 }
 function cleanInk(example){
  if(!example?.length)return null;
+ // Regularize intersecting pairs from the user's own proportions. Keep
+ // stroke order and direction, align opposite ends, and center both gaps.
+ if(require('./structural-match').structure(example)==='grid'){
+  const axis=path=>Math.abs(path.at(-1)[0]-path[0][0])>Math.abs(path.at(-1)[1]-path[0][1])?0:1;
+  const center=(path,i)=>(path[0][i]+path.at(-1)[i])/2;
+  return example.map(path=>{
+   const i=axis(path),j=1-i,other=example.find(p=>p!==path&&axis(p)===i);
+   const fixed=.5+(center(path,j)-center(other,j))/2;
+   const ends=path[0][i]<path.at(-1)[i]?[0,1]:[1,0];
+   return ends.map(v=>i===0?[v,fixed]:[fixed,v]);
+  });
+ }
  const paths=example.map(path=>{
   const out=simplify(path);
   if(out.length===2){

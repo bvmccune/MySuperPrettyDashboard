@@ -1,6 +1,6 @@
 # SmartyNote — active requirements and status
 
-**01.16 development after review of 01.15.275.** Device testing reported failures in teaching, toggles, keyword registration, symbol search, automatic tasks, ordinary Inbox creation and event details. Usability defects include the drawing window, list density and shortcut icon keyboard. Treat all earlier implementation claims below as historical until the affected flows pass on hardware. See [device verification](DEVICE_TEST_NEXT.md) for independent acceptance criteria.
+**01.17 development after physical review of 01.16.276.** Ordinary dashboard Inbox creation, teaching and the digital preview worked. Live recognition recorded events but no matches. Notebook conversion and automatic tasks remain unverified. Preserve saved definitions. Rebuild the occurrence index under the new matcher on the next scan. See [device verification](DEVICE_TEST_NEXT.md).
 
 ## Authority and scope
 
@@ -240,7 +240,7 @@ Sources: [version script](../scripts/versioning.py), [01.14 ledger](01.14-device
 
 | ID | Current requirement | Status and remaining work |
 |---|---|---|
-| V01 | Preserve production rollback 00.11.137. Advance to 01.16.BBB following physical feedback on 275. | BBB is the immutable build workflow number. |
+| V01 | Preserve production rollback 00.11.137. Advance to 01.17.BBB following physical feedback on 276. | BBB is the immutable build workflow number. |
 | V02 | Embed actual version in plugin manifest/dashboard/package and `.snplg` filename; correct 257/258/259/260/262 to 01.14.BBB using original sources. Failed 261 has no package. Preserve original source/tag history. | **Verified release records:** corrected five release assets exist with the expected names; reconstruction workflow/ledger exists. No binary reinspection was performed in this audit. |
 | V03 | Pass TypeScript, meaningful regression suites, independent validation, native build and package/icon/license/privacy checks before supplying a complete device-test candidate. | **Passed and published:** both workflows pass at application source 74f50c9: TypeScript, 313 Jest tests/34 suites, 39 Node tests, 78 Java assertions, 83 Worker tests, approved assets, native compilation and package checks. Downloaded 01.15.275 matches the release SHA-256; exact evidence is in RELEASE_VERIFICATION.md. |
 | V04 | Close real Manta checks for native navigation, previews, handwriting/recognition, task routing, persistent conversion, visual fit and performance before claiming accepted production functionality. | **Device open:** the revised implementation repairs identified source failures; the next Manta batch must establish actual physical success. No new physical test has been completed. |

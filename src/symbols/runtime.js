@@ -9,7 +9,7 @@ const {createIdleReconciler}=require('./idle-reconcile');
 const {nativeKeyword}=require('./symbol-keywords');
 const {safe,unwrap}=require('./keyword-prototype');
 let engine,store,ready,automation,reconciler,activeSdk,taskStatus='',keywordStatus='';
-let tail=Promise.resolve(),pendingConversion=null,conversionStatus='';
+let tail=Promise.resolve(),pendingConversions=[],conversionStatus='';
 let motionSubscription=null,lifeSubscription=null,motionSeen=false,penDown=false;
 let taskOperation={phase:'idle',message:'',sequence:0},taskHistory=[];
 let cleanupStatus='',cleanup=null,cleanupRun=null,cleanupGeneration=0;
@@ -32,7 +32,7 @@ function startMotion(sdk){if(motionSubscription)return;try{motionSubscription=sd
 }});}catch{motionSeen=false;keywordStatus='Pen motion monitoring is unavailable.';emit();}}
 function stopMotion(){try{motionSubscription?.remove();}catch{}motionSubscription=null;motionSeen=false;penDown=false;}
 function invalidateTask(){automation?.invalidate();}
-function invalidate(){pendingConversion=null;highlights.clear();invalidateTask();reconciler?.invalidate();}
+function invalidate(){pendingConversions=[];highlights.clear();invalidateTask();reconciler?.invalidate();}
 function initialize(sdk,native){
  if(!engine){
   activeSdk=sdk;
@@ -48,20 +48,18 @@ function initialize(sdk,native){
   reconciler=createIdleReconciler({
    capture:async()=>{const path=unwrap(await sdk.PluginCommAPI.getCurrentFilePath()),page=unwrap(await sdk.PluginCommAPI.getCurrentPageNum());return safe(path)&&Number.isInteger(page)&&page>=0?{path,page}:null;},
    reconcile:async(page,cancel)=>{
-    const pending=pendingConversion;pendingConversion=null;
-    if(pending)conversionStatus='Checking saved strokes and page permissions';
-    if(pending&&pending.loc.path===page.path&&pending.loc.page===page.page&&!cancel()){
-     const definition=store.list().find(s=>s.id===pending.id&&s.live!==false&&s.convert===true);
-     if(definition&&motionSeen&&!penDown){
-      const result=await require('./digital-convert').convertSymbolPage(page,[definition],()=>cancel()||penDown||!motionSeen,{id:pending.id,strokes:pending.strokes});
-      if(result.status==='recovery'){conversionStatus=(result.reason||'Conversion stopped')+'. Original recovery copy available.';emit();return [];}
-      if(result.status==='converted'){
-       conversionStatus='Digital symbol saved and verified';emit();
-       if(!cancel())try{if(!await require('./historical-search').refreshActiveSymbolFile(page,cancel))conversionStatus='Digital symbol saved; search index refresh needed';}catch{conversionStatus='Digital symbol saved; search index refresh needed';}
-       return [];
-      }
-      conversionStatus=result.reason||'The page or symbol could not be verified.';emit();
+    const pending=pendingConversions.filter(item=>item.loc.path===page.path&&item.loc.page===page.page);
+    pendingConversions=[];
+    if(pending.length&&!cancel()&&motionSeen&&!penDown){
+     const definitions=store.list().filter(s=>s.live!==false&&s.convert===true&&pending.some(item=>item.id===s.id));
+     const result=await require('./digital-convert').convertSymbolPage(page,definitions,()=>cancel()||penDown||!motionSeen,pending);
+     if(result.status==='recovery'){conversionStatus=(result.reason||'Conversion stopped')+'. Original recovery copy available.';emit();return [];}
+     if(result.status==='converted'){
+      conversionStatus='Saved and verified '+result.count+' of '+pending.length+' queued symbols.';emit();
+      if(!cancel())try{if(!await require('./historical-search').refreshActiveSymbolFile(page,cancel))conversionStatus='Digital symbol saved; search index refresh needed';}catch{conversionStatus='Digital symbol saved; search index refresh needed';}
+      emit();return [];
      }
+     conversionStatus=result.reason||'The page or symbol could not be verified.';emit();
     }
     const removed=await require('./owned-keywords').reconcileCurrentPage(store.list(),cancel,page).catch(()=>[]);
     if(!cancel())await require('./historical-search').refreshActiveSymbolFile(page,cancel);
@@ -79,10 +77,20 @@ function initialize(sdk,native){
    if(Object.values(store.routes()).some(isAssigned)){highlights.stroke(loc,points,meta);if(meta.penType===11&&store.autoTasks())updateTask(highlights.pending()?'Highlight received; draw an assigned task symbol':'Marker could not be selected');}
   },()=>{reconciler.activity();},(loc,id,strokes)=>{
    const hadHighlight=highlights.pending()>0;const hint=highlights.match(loc,id,strokes);if(hint&&isAssigned(store.routes()[id]))automation.offer(hint);else if(hadHighlight&&store.autoTasks())updateTask(isAssigned(store.routes()[id])?'Highlight and symbol did not form a verified selection':'Recognized symbol has no task destination');
+   if(!hadHighlight&&store.autoTasks()&&isAssigned(store.routes()[id])&&!automation.busy()){
+    updateTask('Symbol recognized without a preceding highlight. Highlight the task text first, then draw the symbol.');
+   }
    if(definition(id)?.convert===true&&!motionSeen){
     conversionStatus='No stylus motion received. Ink was left unchanged.';
-   }else if(definition(id)?.convert===true)pendingConversion={loc,id,strokes:strokes.map(s=>({num:s.num,points:s.points}))};
-  },()=>{highlights.clear();pendingConversion=null;invalidateTask();},()=>strokeCounts(store.list().filter(s=>s.live!==false)),emit);
+   }else if(definition(id)?.convert===true){
+    if(pendingConversions.length>=8)conversionStatus='Conversion queue full. Additional ink left unchanged.';
+    else{
+     pendingConversions.push({loc,id,strokes:strokes.map(s=>({num:s.num,points:s.points}))});
+     conversionStatus='Waiting for pen idle to check '+pendingConversions.length+' symbols.';
+    }
+    emit();
+   }
+  },()=>{highlights.clear();pendingConversions=[];invalidateTask();},()=>strokeCounts(store.list().filter(s=>s.live!==false)),emit);
   if(typeof sdk.PluginManager.registerPluginLifeListener==='function')lifeSubscription=sdk.PluginManager.registerPluginLifeListener({onMsg:message=>{
    if([3,4,5].includes(message?.state)){invalidate();cleanupGeneration++;}
    if(message?.state===5){deactivate();engine.stop();ready=Promise.resolve(false);try{lifeSubscription?.remove?.();}catch{}lifeSubscription=null;}

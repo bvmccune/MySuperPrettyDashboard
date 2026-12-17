@@ -202,3 +202,23 @@ it('rejects the pending gesture after navigating to another page',async()=>{
  expect(fixture.sdk.PluginCommAPI.recognizeElements).not.toHaveBeenCalled();
  await fixture.close();
 });
+
+it('distinguishes ordinary taught grids from a highlighted task with a second symbol assigned',async()=>{
+ const ink=(paths:number[][][])=>paths.map(path=>({points:path.map(([x,y])=>({x,y}))}));
+ const taught=ink([[[30,0],[30,100]],[[70,0],[70,100]],[[0,30],[100,30]],[[0,70],[100,70]]]);
+ const f=await setup({kind:'inbox'},taught);
+ await f.runtime.add(ink([[[0,0],[100,0],[100,100],[0,100],[0,0]],[[23,45],[45,76],[105,-12]]]));
+ const second=(await f.runtime.list())[1].id;
+ await f.runtime.setOptions(second,{registerKeyword:false,convert:false});
+ await f.runtime.setRoute(second,{kind:'inbox'});
+ const mark=ink([[[90,245],[0,250]],[[40,214],[35,316]],[[10,275],[110,275]],[[68,315],[72,220]]]);
+ const write=async(base:number)=>{for(let i=0;i<4;i++)await f.emit(element(base+i,16,mark[i].points));};
+ await write(10);
+ await jest.advanceTimersByTimeAsync(1200);await flush();
+ expect(f.runtime.snapshot()).toMatchObject({matches:1,ink:4,markers:0,rejected:0});
+ expect(f.posts).toBe(0);
+ await f.emit(element(20,11,line(185,250,160)));await write(21);
+ await jest.advanceTimersByTimeAsync(1200);await flush();
+ expect(f.runtime.snapshot()).toMatchObject({matches:2,ink:8,markers:1,taskOperation:{phase:'verified'}});
+ expect(f.posts).toBe(1);await f.close();
+});

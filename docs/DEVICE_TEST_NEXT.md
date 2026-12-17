@@ -1,6 +1,13 @@
 # Next SmartyNote device test
 
-**01.16 development.** Build 275 is the failed device baseline. Use a verified candidate only. Keep 00.11.137 available for rollback.
+**01.17 development.** Keep 00.11.137 available for rollback. The device confirmed ordinary Inbox creation and symbol teaching in 276. Preserve the existing library on upgrade.
+
+## Recognition first
+
+1. With a saved, enabled hashtag, run Scan existing handwriting for the current notebook. This read-only recognition pass should report one symbol/page pair for a page containing three hashtags. It does not replay live tasks or alter ink.
+2. In a disposable notebook, draw a new four-stroke hashtag with no highlight. Confirm a live match and no task. Check ink, highlights, groups compared and rejection reason if matches stay at zero. Live counters exclude the historical scan.
+3. Test the two independent paths below with new marks. Use isolated black ink on the main layer. Test one assigned mark after highlighting a synthetic line of text. A mark alone must never submit a task.
+4. On an upgrade from 276 skip the one-time empty library check. The migration below applies only to fresh or pre-migration installations.
 
 ## Independent feasibility checks
 

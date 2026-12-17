@@ -2,6 +2,7 @@
 // Only deliberately taught definitions enter the library. Recognition samples
 // remain separate from the selected clean digital output.
 const SAMPLES=16;
+const {structure}=require('./structural-match');
 function normalize(strokes){
  if(!Array.isArray(strokes)||!strokes.length||strokes.some(s=>!Array.isArray(s.points)||!s.points.length||s.points.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y))))throw Error('Draw a symbol before saving');
  let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
@@ -78,11 +79,16 @@ function splitCost(input,example){
  }
  return best;
 }
-function strokeCounts(library,{includeDigital=true}={}){return [...new Set(library.filter(x=>!x.disabled).flatMap(x=>[x.example?.length,...(x.example?.length===1?[x.example.length+1]:[]),...(includeDigital?[x.digitalIcon?.length]:[])]).filter(n=>Number.isSafeInteger(n)&&n>0))].sort((a,b)=>b-a);}
+function strokeCounts(library,{includeDigital=true}={}){return [...new Set(library.filter(x=>!x.disabled).flatMap(x=>[x.example?.length,...(x.example&&structure(x.example)==='checked'?[2,3]:[]),...(x.example?.length===1?[x.example.length+1]:[]),...(includeDigital?[x.digitalIcon?.length]:[])]).filter(n=>Number.isSafeInteger(n)&&n>0))].sort((a,b)=>b-a);}
 function match(strokes,library,{includeDigital=false}={}){
  let input;try{input=normalize(strokes);}catch{return null;}
- const ranked=library.filter(x=>x.example&&!x.disabled).map(x=>{
-  const digital=includeDigital?outputSample(x):null;return {id:x.id,d:Math.min(distance(input,x.example,.09),splitCost(input,x.example),digital?distance(input,digital,.09):Infinity)};
+ const active=library.filter(x=>x.example&&!x.disabled);
+ // Geometry supplements the strict matcher only when exactly one taught
+ // definition has that structure. A name, route or output never authorizes it.
+ const kind=structure(input);
+ const compatible=kind?active.filter(x=>structure(x.example)===kind):[];
+ const ranked=active.map(x=>{
+  const digital=includeDigital?outputSample(x):null;return {id:x.id,d:Math.min(compatible.length===1&&compatible[0]===x ? .035 : Infinity,distance(input,x.example,.09),splitCost(input,x.example),digital?distance(input,digital,.09):Infinity)};
  }).filter(x=>Number.isFinite(x.d)).sort((a,b)=>a.d-b.d);
  return ranked[0]?.d<.065&&(!ranked[1]||ranked[1].d-ranked[0].d>.025)?ranked[0].id:null;
 }

@@ -44,15 +44,18 @@ async function makeStroke(points:Point[],page:number,thickness:number,handles:an
  for(let i=0;i<points.length;i++){const p=points[i],q={x:Math.round(p.x),y:Math.round(p.y)};if(!await e.stroke.points.add(i,q)||!await e.stroke.pressures.add(i,2000)||!await e.stroke.flagDraw.add(i,true))throw Error('Stroke construction failed');}
  return e;
 }
-function candidates(strokes:Stroke[],library:Definition[],size:Geometry,hint?:Hint){
+function candidates(strokes:Stroke[],library:Definition[],size:Geometry,hint?:Hint|Hint[]){
  // One-point ink is eligible only when a deliberately taught definition matches.
+ const hints=hint?(Array.isArray(hint)?hint:[hint]):null;
  const eligible=strokes.filter(s=>s.penType!==11&&s.points.length>=1),hits=detect(eligible,library);
  const result:{sourceIndices:number[];paths:Point[][];thickness:number}[]=[];
  for(const hit of hits){
   if(hit.ambiguous)continue; // Search-only heuristic: never delete uncertain source ink.
-  const definition=library.find(d=>d.id===hit.id&&d.convert===true);if(!definition||hint&&hit.id!==hint.id)continue;
+  const definition=library.find(d=>d.id===hit.id&&d.convert===true);if(!definition)continue;
   const selected=hit.strokeIds.map((i:number)=>eligible[i]);if(selected.some((s:Stroke)=>!s||s.penType===11||s.color!==0||s.erase.length||s.userData))continue;
-  if(hint&&(selected.length!==hint.strokes.length||!hint.strokes.every(h=>selected.some((s:Stroke)=>s.elementIndex===h.num&&samePath(s.points,h.points,1.5)))))continue;
+  if(hints&&!hints.some(candidate=>candidate.id===hit.id&&candidate.strokes.length===selected.length&&
+    new Set(candidate.strokes.map(h=>h.num)).size===selected.length&&
+    candidate.strokes.every(h=>selected.some((s:Stroke)=>s.elementIndex===h.num&&samePath(s.points,h.points,1.5)))))continue;
   const remapped={...hit,strokeIds:selected.map((s:Stroke)=>strokes.indexOf(s))};
   const plan=planDigitalSymbol({hit:remapped,definition,strokes,pageWidth:size.width,pageHeight:size.height});
   if(!plan||matchingPaths(selected.map((s:Stroke)=>s.points),plan.paths,2.5))continue;
@@ -62,11 +65,11 @@ function candidates(strokes:Stroke[],library:Definition[],size:Geometry,hint?:Hi
   if(!Number.isFinite(thickness)||thickness<=0)continue;
   // Never overlap another proposed replacement.
   if(result.some(p=>p.sourceIndices.some(i=>plan.sourceIndices.includes(i))))continue;
-  result.push({...plan,thickness});if(hint)break;
+  result.push({...plan,thickness});
  }
  return result;
 }
-export async function convertSymbolPage(loc:Location,library:Definition[],cancel:()=>boolean,hint?:Hint):Promise<Outcome>{
+export async function convertSymbolPage(loc:Location,library:Definition[],cancel:()=>boolean,hint?:Hint|Hint[]):Promise<Outcome>{
  if(locked||cancel()||!safe(loc.path)||!Number.isInteger(loc.page)||loc.page<0||!library.some(d=>d.convert))return {status:'skipped',count:0};
  locked=true;let backup:string|undefined;let attempted=false;let before:Awaited<ReturnType<typeof snapshot>>|undefined;let after:Awaited<ReturnType<typeof snapshot>>|undefined;const created:any[]=[];
  try{

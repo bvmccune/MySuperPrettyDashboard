@@ -102,3 +102,17 @@ it('uses a newly taught hashtag for live replacement, readback and subsequent se
  const rows=await Promise.all(original.map(async s=>({points:await s.stroke.points.getRange(0,await s.stroke.points.size())})));
  expect(detect(rows,store.list()).map((h:any)=>h.id)).toEqual([id]);
 });
+
+it('replaces several exact queued matches together and leaves an unrequested match untouched',async()=>{
+ const ink=[[[15,0],[22,60]],[[40,0],[47,60]],[[0,20],[60,17]],[[0,43],[60,40]]]
+  .map(path=>({points:path.map(([x,y])=>({x,y}))}));
+ const d=require('./symbol-library').teach(ink,4);
+ const digitalIcon=require('./clean-ink').cleanInk(d.example);
+ const rows=[0,1,2].flatMap(group=>ink.map((s,i)=>({num:group*4+i+1,points:s.points.map(p=>({x:p.x+100*group+20,y:p.y+50}))})));
+ original=rows.map(row=>e(row.num,row.points));
+ const result=await convertSymbolPage(loc,[{...d,convert:true,digitalKind:'drawing',digitalIcon}],()=>false,
+  [0,8].map(start=>({id:d.id,strokes:rows.slice(start,start+4)})));
+ expect(result).toMatchObject({status:'converted',count:2});
+ expect(PluginCommAPI.batchUpdatePageElements).toHaveBeenCalledTimes(1);
+ expect(original.filter(s=>s.numInPage<100).map(s=>s.numInPage)).toEqual([5,6,7,8]);
+});

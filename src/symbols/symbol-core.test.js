@@ -143,3 +143,30 @@ it('accepts a lifted pen at a bow-tie corner but rejects disconnected strokes',(
  expect(detect(lifted,[d])).toHaveLength(1);
  expect(match([lifted[0],path([[60,18],...bow.slice(3)])],[d])).toBeNull();
 });
+
+describe('taught geometry',()=>{
+ const ink=paths=>paths.map(path=>({points:path.map(([x,y])=>({x,y}))}));
+ const hash=ink([[[30,0],[30,100]],[[70,0],[70,100]],[[0,30],[100,30]],[[0,70],[100,70]]]);
+ const redraw=ink([[[90,45],[0,50]],[[40,14],[35,116]],[[10,75],[110,75]],[[68,115],[72,20]]]);
+ const check=[[23,45],[45,76],[105,-12]];
+ const single=ink([[[0,0],[100,0],[100,100],[0,100],[0,0]],check]);
+ const split=ink([[[0,1],[0,88],[120,96]],[[122,95],[121,0],[0,3]],[[12,35],[32,70],[98,8]]]);
+ it('matches only a learned four-intersection grid, despite reordered and reversed strokes',()=>{
+  const d=teach(hash,4);
+  expect(distance(normalize(redraw),d.example)).toBeGreaterThan(.065);
+  expect(match(redraw,[])).toBeNull();
+  expect(match(redraw,[d])).toBe(d.id);
+  expect(match(redraw,[d,teach(hash,5)])).toBeNull();
+  expect(match(ink([[[0,0],[100,0]],[[0,100],[100,100]],[[0,0],[0,100]],[[100,0],[100,100]]]),[d])).toBeNull();
+  expect(match([...hash.slice(0,3),...ink([[[140,50],[210,50]]])],[d])).toBeNull();
+ });
+ it('accepts one- or two-stroke frames around a check without absorbing an extra dot',()=>{
+  for(const [a,b] of [[single,split],[split,single]]){
+   const d=teach(a,4);
+   expect(match(b,[d])).toBe(d.id);
+   expect(detect(b,[d])).toHaveLength(1);
+   expect(match([...b,...ink([[[51,51]]])],[d])).toBeNull();
+  }
+  expect(match(ink([[[0,0],[100,0],[100,100],[0,100],[0,0]],[[10,50],[95,50]]]),[teach(single,4)])).toBeNull();
+ });
+});
