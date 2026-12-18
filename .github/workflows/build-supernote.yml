@@ -7,6 +7,7 @@ on:
     branches:
       - development/smartynote-four-quadrants
       - development/symbol-task-integration
+      - release/dashboard-01.18
 
 concurrency:
   group: smartynote-${{ github.ref }}
@@ -111,7 +112,7 @@ jobs:
           set -euo pipefail
           ./node_modules/.bin/tsc --noEmit --pretty false
 
-      - name: Test complete application and symbol integration
+      - name: Test dashboard and verify removal of custom symbol hooks
         shell: bash
         run: |
           set -euo pipefail
@@ -218,12 +219,13 @@ jobs:
                   unwanted = sorted(n for n in all_names if any(token in n.lower() for token in retired))
                   assert not unwanted, "Retired packaged assets: " + repr(unwanted)
                   dex = b"".join(native.read(n) for n in native.namelist() if n.endswith(".dex"))
-                  for class_name in (b"Lcom/dashboard/DashboardPackage;", b"Lcom/dashboard/SmartyNoteInkView;", b"Lcom/dashboard/SmartyNoteInkViewManager;", b"Lcom/dashboard/InkStrokeBuffer;"):
-                      assert class_name in dex, "Native pen component missing from package: " + repr(class_name)
+                  assert b"Lcom/dashboard/DashboardPackage;" in dex, "Dashboard native module missing"
+                  for removed in (b"Lcom/dashboard/SmartyNoteInkView;", b"Lcom/dashboard/SmartyNoteInkViewManager;", b"Lcom/dashboard/InkStrokeBuffer;", b"Lcom/dashboard/SymbolRecovery;"):
+                      assert removed not in dex, "Retired component packaged: " + repr(removed)
               for name in files:
                   if name.endswith(".bundle"):
                       payload=package.read(name)
-                      for text in (b"Dashboard Clip", b"Dashboard To-do", b"Weather Iconic", b"Amaze! Amaze! Amaze!", b"api.open-meteo.com"):
+                      for text in (b"Teach a new symbol", b"Automatic task creation", b"Symbol management", b"Dashboard Clip", b"Dashboard To-do", b"Weather Iconic", b"Amaze! Amaze! Amaze!", b"api.open-meteo.com"):
                           assert text not in payload, "Retired runtime feature: "+repr(text)
               assert "licenses/SuperDashboard-MIT.txt" in files
               assert "licenses/SuperSearch-MIT.txt" in files
@@ -246,26 +248,6 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Normalize existing release descriptions
-        if: github.ref == 'refs/heads/development/smartynote-four-quadrants'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          gh api --paginate "repos/${{ github.repository }}/releases?per_page=100" \
-            --jq '.[] | [.id, .tag_name, (.body // "")] | @base64' |
-          while IFS= read -r entry; do
-            row="$(printf '%s' "$entry" | base64 --decode)"
-            id="$(jq -r '.[0]' <<<"$row")"
-            tag="$(jq -r '.[1]' <<<"$row")"
-            old="$(jq -r '.[2]' <<<"$row")"
-            note="Version $tag."
-            if [[ "$old" != "$note" ]]; then
-              gh api --method PATCH "repos/${{ github.repository }}/releases/$id" -f body="$note" --silent
-            fi
-          done
-
       - name: Publish direct SNPLG development download
         if: github.ref == 'refs/heads/development/smartynote-four-quadrants' || github.ref == 'refs/heads/development/symbol-task-integration'
         env:
@@ -280,3 +262,24 @@ jobs:
             --title "SmartyNote ${SMARTYNOTE_VERSION} (build $GITHUB_RUN_NUMBER)" \
             --notes "Version ${SMARTYNOTE_VERSION}." \
             --prerelease
+
+      - name: Publish and verify production SmartyNote
+        if: github.ref == 'refs/heads/release/dashboard-01.18' && github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="v${SMARTYNOTE_VERSION}"
+          asset="SmartyNote-${SMARTYNOTE_VERSION}.snplg"
+          file="build/outputs/$asset"
+          digest="$(sha256sum "$file" | cut -d' ' -f1)"
+          gh release create "$tag" "$file" --target "$GITHUB_SHA" --draft             --title "SmartyNote ${SMARTYNOTE_VERSION}"             --notes "Dashboard release with native keyword browsing, task pagination, linked-note verification and more compact Recent and Search rows. Retains native Stars and manual To-do. Experimental custom symbols and automated tasks are removed. Automated checks passed. Physical Manta acceptance remains open. SHA-256: $digest"
+          mkdir -p "$RUNNER_TEMP/verified"
+          gh release download "$tag" --pattern "$asset" --dir "$RUNNER_TEMP/verified"
+          cmp "$file" "$RUNNER_TEMP/verified/$asset"
+          gh release edit "$tag" --draft=false --prerelease=false --latest
+          gh release view "$tag" --json isDraft,isPrerelease,assets,url,targetCommitish > "$RUNNER_TEMP/release.json"
+          jq -e --arg sha "$GITHUB_SHA" --arg name "$asset" '.isDraft == false and .isPrerelease == false and .targetCommitish == $sha and any(.assets[]; .name == $name and .size > 0)' "$RUNNER_TEMP/release.json"
+          jq -r '.url, .assets[].url' "$RUNNER_TEMP/release.json"
+          sha256sum "$file"

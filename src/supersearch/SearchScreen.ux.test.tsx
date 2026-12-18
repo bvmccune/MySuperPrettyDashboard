@@ -1,11 +1,8 @@
 jest.mock('react-native',()=>({NativeModules:{},requireNativeComponent:(name:string)=>name,Image:'Image',Pressable:'Pressable',TouchableOpacity:'TouchableOpacity',ScrollView:'ScrollView',Text:'Text',TextInput:'TextInput',Switch:'Switch',View:'View',Modal:'Modal',KeyboardAvoidingView:'KeyboardAvoidingView',StyleSheet:{create:(s:any)=>s},useWindowDimensions:()=>({width:760,height:950})}));
 jest.mock('sn-plugin-lib',()=>({PluginManager:{hasPermission:jest.fn(async()=>1),requestPermission:jest.fn(async()=>1)},PluginNoteAPI:{}}));
 jest.mock('../PrettyPageGallery',()=>({PageGallery:'PageGallery'}));
-jest.mock('../symbols/historical-search',()=>({cachedSymbolHits:jest.fn(async()=>[])}));
 jest.mock('../scanner',()=>({scanKeywords:jest.fn(async()=>({hits:[],truncated:false}))}));
 jest.mock('./headings',()=>({cachedHeadings:jest.fn(async()=>[]),refreshHeadings:jest.fn(async()=>({rows:[],failed:0}))}));
-jest.mock('./SymbolPanel',()=>({SymbolPanel:'SymbolPanel'}));
-jest.mock('../symbols/runtime',()=>({list:jest.fn(async()=>[])}));
 jest.mock('./engine',()=>{const empty={v:1,filesSig:0,files:[],notes:{},marks:{}};const real=jest.requireActual('./engine');return {...real,loadSettings:jest.fn(),saveSettings:jest.fn(),loadIndex:jest.fn(async()=>empty),loadModeIndex:jest.fn(async()=>empty),updateIndex:jest.fn(async()=>empty),currentFile:jest.fn(async()=>null)};});
 import React from 'react';
 import {act,create,ReactTestRenderer} from 'react-test-renderer';
@@ -14,7 +11,6 @@ import {SearchScreen,SearchScreenProps} from './SearchScreen';
 import {SearchSettingsPane,persistSearchSettings} from './SearchSettingsPane';
 import {DEFAULT_SETTINGS,Index,loadSettings,saveSettings,Settings,updateIndex,UpdateOptions} from './engine';
 import {PluginManager} from 'sn-plugin-lib';
-import {cachedSymbolHits} from '../symbols/historical-search';
 let app:ReactTestRenderer;
 let back:(()=>void)|null=null;
 let stored:Settings;
@@ -42,8 +38,6 @@ beforeEach(()=>{
  (loadSettings as jest.Mock).mockReset().mockImplementation(async()=>({...stored,recent:[...stored.recent]}));
  (saveSettings as jest.Mock).mockReset().mockImplementation(async(next:Settings)=>{stored={...next,recent:[...next.recent]};return true;});
  (updateIndex as jest.Mock).mockReset().mockResolvedValue(empty);
- (cachedSymbolHits as jest.Mock).mockReset().mockResolvedValue([]);
- (require('../symbols/runtime').list as jest.Mock).mockReset().mockResolvedValue([]);
 });
 afterEach(async()=>{if(app)await act(async()=>app.unmount());});
 
@@ -80,12 +74,6 @@ it('denied access has a retry action without leaving Search',async()=>{
  await render();expect(text('Allow file access to search your notebooks and documents.')).toBe(true);expect(updateIndex).not.toHaveBeenCalled();
  const retry=app.root.findAllByType('Pressable' as any).find(n=>n.findAllByType('Text' as any).some(t=>t.props.children==='Allow file access'))!;
  await act(async()=>retry.props.onPress());expect(updateIndex).toHaveBeenCalledTimes(1);
-});
-
-it('keeps Symbol search separate and opens management as a window over its current mode',async()=>{
- await render();await press('Search type: Files and folders');expect(find('Symbols')).toBeUndefined();await press('Dismiss search type menu');await press('Symbol search');expect(find('Choose symbol')).toBeTruthy();expect(find('Search query')).toBeUndefined();
- await press('Settings');expect(openSettings).toHaveBeenCalledWith('symbols');await press('Choose symbol');await press('Manage symbols');expect(byId('search-symbol-window')).toBeTruthy();expect(find('Choose symbol')).toBeTruthy();
- await act(async()=>app.root.findAllByType('Modal' as any)[0].props.onRequestClose());expect(byId('search-symbol-window')).toBeUndefined();expect(find('Choose symbol')).toBeTruthy();expect(closed).not.toHaveBeenCalled();
 });
 
 it('keeps one annotation switch, fixed US dates and retained settings after a failed save',async()=>{
@@ -143,31 +131,24 @@ it('preserves a pending settings save through return and merges every subsequent
  await press('Settings');expect(find('Include newly added pages').props.accessibilityState.checked).toBe(false);
 });
 
-it('reloads edited symbols on Settings return and clears a deleted selection without resetting filters',async()=>{
- const library=require('../symbols/runtime').list as jest.Mock;
- const original={id:'fixture',name:'Original symbol',keyword:'original',icon:[],registerKeyword:false};
- library.mockResolvedValue([original]);
- (cachedSymbolHits as jest.Mock).mockResolvedValue([{file:'/storage/emulated/0/Note/Fixture.note',page:2,keyword:'original',mtime:Date.now()}]);
- await renderWithSettings({initialMode:'symbols',initialQuery:'',initialSymbolId:'fixture'});expect(text('Original symbol')).toBe(true);
- await press('Filter / Sort');await selectRadio('Last week');await press('Done');const readsBeforeSettings=library.mock.calls.length;await press('Settings');expect(library).toHaveBeenCalledTimes(readsBeforeSettings);
- library.mockResolvedValue([{...original,name:'Updated symbol',keyword:'updated'},{id:'new',name:'New symbol',keyword:'new',icon:[],registerKeyword:false}]);
- (cachedSymbolHits as jest.Mock).mockResolvedValue([{file:'/storage/emulated/0/Note/Fixture.note',page:3,keyword:'updated',mtime:Date.now()}]);
- await press('Return from shared Settings');expect(library).toHaveBeenCalledTimes(readsBeforeSettings+1);expect(text('Updated symbol')).toBe(true);expect(text('Original symbol')).toBe(false);expect(cachedSymbolHits).toHaveBeenCalledTimes(2);expect(find('Remove filter Last week')).toBeTruthy();
- await press('Choose symbol');expect(find('New symbol')).toBeTruthy();await press('Dismiss symbol menu');await press('Settings');library.mockResolvedValue([]);await press('Return from shared Settings');
- expect(text('Select symbol')).toBe(true);expect(text('Updated symbol')).toBe(false);expect(find('Remove filter Last week')).toBeTruthy();expect(closed).not.toHaveBeenCalled();
+const keywordPath='/storage/emulated/0/Note/Review.note';
+const keywordIndex=(p:number):Index=>({...empty,notes:{[keywordPath]:{
+ mtime:1,size:100,rv:4,kws:[{p,kw:'Follow up'}],pages:[{p,created:'',first:0,last:0,text:'',boxes:''}]
+}}});
+it('browses blank Keywords from Home and opens the updated exact page after refresh',async()=>{
+ const openFile=jest.fn();
+ (updateIndex as jest.Mock).mockResolvedValue(keywordIndex(1));
+ await renderWithSettings({initialMode:'keywords',initialQuery:'',openFile});
+ expect(find('Open Review page 1')).toBeTruthy();
+ expect((updateIndex as jest.Mock).mock.calls[0][2].metadataOnly).toBe(true);
+ (updateIndex as jest.Mock).mockResolvedValue(keywordIndex(3));
+ await press('Settings');await press('Refresh search index');await press('Return from shared Settings');
+ expect(find('Open Review page 1')).toBeUndefined();
+ await press('Open Review page 3');expect(openFile).toHaveBeenCalledWith(keywordPath,3);
 });
-
-it('shows taught symbols immediately and opens the sole scanned match even when keyword retrieval fails',async()=>{
- const library=require('../symbols/runtime').list as jest.Mock;
- library.mockResolvedValue([{id:'fixture',name:'Grid',keyword:'SS0090',icon:[],registerKeyword:true}]);
- (cachedSymbolHits as jest.Mock).mockResolvedValue([{file:'/storage/emulated/0/Note/Found.note',page:1,keyword:'SS0090',mtime:100}]);
- (require('../scanner').scanKeywords as jest.Mock).mockRejectedValueOnce(Error('unavailable'));
- await render({initialMode:'symbols',initialQuery:'',initialSubmit:false});
- expect(find('Find Grid')).toBeTruthy();
- await press('Choose symbol');await press('Manage symbols');
- await act(async()=>app.root.findByType('SymbolPanel' as any).props.onScan(['SS0090']));
- await act(async()=>back?.());
- expect(text('Found.note')).toBe(true);
- expect(find('Open Found.note page 1')).toBeTruthy();
- expect(cachedSymbolHits).toHaveBeenCalledTimes(1);
+it('switching from a blank file query to Keywords runs without a second tap',async()=>{
+ (updateIndex as jest.Mock).mockResolvedValue(keywordIndex(1));
+ await render({initialQuery:''});expect(updateIndex).not.toHaveBeenCalled();
+ await press('Search type: Files and folders');await press('Keywords');
+ expect(find('Open Review page 1')).toBeTruthy();
 });

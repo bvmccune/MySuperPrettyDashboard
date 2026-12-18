@@ -281,12 +281,11 @@ export function PrettyHome({config,nonce,onSettings}:{
   const [searchMode,setSearchMode]=useState<SearchMode>('all');
   const searchModeChanged=useRef(false);
   useEffect(()=>{let live=true;void loadSearchMode().then(m=>{if(live&&!searchModeChanged.current)setSearchMode(m);});return()=>{live=false;};},[]);
-  const changeSearchMode=(m:SearchMode)=>{if(m==='symbols')return;searchModeChanged.current=true;setSearchMode(m);setSearchText('');};
+  const changeSearchMode=(m:SearchMode)=>{searchModeChanged.current=true;setSearchMode(m);setSearchText('');};
   const [searchText,setSearchText]=useState('');
   const [searchQuery,setSearchQuery]=useState('');
   const [searchLaunchMode,setSearchLaunchMode]=useState<SearchMode>('all');
   const openSearch=()=>{setSearchLaunchMode(searchMode);setSearchQuery(searchText.trim());setSearchText('');setOverlay('search');};
-  const openSymbolSearch=()=>{setSearchLaunchMode('symbols');setSearchQuery('');setSearchText('');setOverlay('search');};
   const openStarsSearch=()=>{setSearchLaunchMode('stars');setSearchQuery('');setSearchText('');setOverlay('search');};
   const nativeSearch=()=>{setSearchText('');setSearchQuery('');setOverlay(null);launchApp(APPS.search);};
   const [quickEditIndex,setQuickEditIndex]=useState<number|null>(null);
@@ -461,7 +460,15 @@ export function PrettyHome({config,nonce,onSettings}:{
   });
   const mutateTask=async(item:Task,change:{complete?:true;title?:string;due?:string|null;listId?:string|null;delete?:true})=>{
     if(taskMutation.current)return;taskMutation.current=true;++taskReadGeneration.current;setTaskLoading(false);setTaskBusy(true);setMutationError('');
-    try{await updateNativeTodo(item.id,change);const result=await readNativeSupernoteTasks();setTasks(result.tasks);setTaskFresh(true);setTaskError(result.truncated?'Supernote returned an incomplete task list.':'');setSelectedTask(null);setDatePickerOpen(false);setOverlay(null);}
+    try{
+      await updateNativeTodo(item.id,change);
+      setSelectedTask(null);setDatePickerOpen(false);setOverlay(null);setTaskFresh(false);
+      try{
+        const result=await readNativeSupernoteTasks();
+        setTasks(result.tasks);setTaskFresh(true);
+        setTaskError(result.truncated?'Supernote returned an incomplete task list.':'');
+      }catch{setTaskError('Task updated. Refresh the dashboard to update the list.');}
+    }
     catch(e:any){setMutationError(String(e?.message??e));}finally{taskMutation.current=false;setTaskBusy(false);}
   };
   const openCreateTask=()=>{
@@ -643,11 +650,6 @@ export function PrettyHome({config,nonce,onSettings}:{
             <Glyph name="search" size={27*s}/>
           </TouchableOpacity>
         </View>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Symbol search" onPress={openSymbolSearch}
-          hitSlop={{left:5*s,right:5*s,top:6*s,bottom:6*s}}
-          style={{marginLeft:14*s,width:43.5*s,height:55*s,alignItems:'center',justifyContent:'center'}}>
-          <Glyph name="A01" size={45*s}/>
-        </TouchableOpacity>
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Choose note name, type, template"
           onPress={()=>setOverlay('new-note')} hitSlop={{left:5*s,right:5*s,top:6*s,bottom:6*s}}
           style={{marginLeft:14*s,marginRight:11.75*s,width:43.5*s,height:55*s,alignItems:'center',justifyContent:'center'}}>

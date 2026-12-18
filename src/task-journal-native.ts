@@ -1,4 +1,4 @@
-/** One shared serial journal for manual and handwritten native task writes. */
+/** Preserve the existing journal key across upgrades for manual task retries. */
 import {NativeModules} from 'react-native';
 const {createJournal}=require('./task-journal');
 const {DashboardNative}=NativeModules;

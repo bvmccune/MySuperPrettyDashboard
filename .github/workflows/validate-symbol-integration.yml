@@ -1,5 +1,5 @@
 
-name: Validate Symbol Integration
+name: Validate Dashboard
 
 on:
   workflow_dispatch:
@@ -81,7 +81,7 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
-      - name: Test symbol integration helpers
+      - name: Test dashboard boundaries
         run: node --test tests/*.node.cjs
 
       - name: Check TypeScript types

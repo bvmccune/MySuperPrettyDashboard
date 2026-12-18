@@ -9,10 +9,6 @@ else
   ink_compiler=(java -m jdk.compiler/com.sun.tools.javac.Main)
 fi
 "${ink_compiler[@]}" -d "$ink_test_dir" \
-  "$ink_project_dir/android/app/src/main/java/com/dashboard/InkStrokeBuffer.java" \
-  "$ink_project_dir/android/app/src/test/java/com/dashboard/InkStrokeBufferTest.java"
-java -cp "$ink_test_dir" com.dashboard.InkStrokeBufferTest
-"${ink_compiler[@]}" -d "$ink_test_dir" \
   "$ink_project_dir/android/app/src/main/java/com/supersearch/NotebookKeywords.java" \
   "$ink_project_dir/android/app/src/test/java/com/supersearch/NotebookKeywordsTest.java"
 java -cp "$ink_test_dir" com.supersearch.NotebookKeywordsTest

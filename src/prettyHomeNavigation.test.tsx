@@ -60,7 +60,6 @@ jest.mock('./prettyPrefs',()=>({
 jest.mock('./supersearch/SearchScreen',()=>({SearchScreen:'SearchScreen'}));
 jest.mock('./PrettyRecentPages',()=>({PrettyRecentPages:'PrettyRecentPages'}));
 jest.mock('./supersearch/SearchSettingsPane',()=>({SearchSettingsPane:'SearchSettingsPane'}));
-jest.mock('./supersearch/SymbolPanel',()=>({SymbolPreferencesPane:'SymbolPreferencesPane',SymbolPanel:'SymbolPanel'}));
 import React from 'react';
 import {act,create,ReactTestRenderer} from 'react-test-renderer';
 import {NativeModules} from 'react-native';
@@ -408,7 +407,7 @@ it('calendar picker month cells include Monday-first and leap day',()=>{
   expect(cells).toHaveLength(42);
 });
 
-it('uses the former Stardust slot for separate Symbol search and keeps plugin Settings',async()=>{
+it('retains New Note and Settings without custom symbol search',async()=>{
   load.mockResolvedValue(DEFAULT_PRETTY);
   const onSettings=jest.fn();
   await act(async()=>{app=create(<PrettyHome config={null} nonce={0} onSettings={onSettings}/>);});
@@ -419,10 +418,7 @@ it('uses the former Stardust slot for separate Symbol search and keeps plugin Se
   expect(profile).toBeUndefined();expect(search).toBeTruthy();
   const symbols=buttons.find(n=>n.props.accessibilityLabel==='Symbol search')!;
   const note=buttons.find(n=>n.props.accessibilityLabel==='Choose note name, type, template')!;
-  expect(symbols).toBeTruthy();expect(symbols.props.style.marginLeft).toBe(note.props.style.marginLeft);expect(symbols.props.style.width).toBe(note.props.style.width);expect(buttons.indexOf(search)).toBeLessThan(buttons.indexOf(symbols));expect(buttons.indexOf(symbols)).toBeLessThan(buttons.indexOf(note));
-  await act(async()=>{symbols.props.onPress();});
-  const symbolScreen=app!.root.findByType('SearchScreen' as any);expect(symbolScreen.props.initialMode).toBe('symbols');expect(symbolScreen.props.initialQuery).toBe('');
-  await act(async()=>{symbolScreen.props.onClose();});
+  expect(symbols).toBeUndefined();expect(note).toBeTruthy();
   expect(app!.root.findAll(n=>typeof n.type==='string'&&n.props.testID==='retired-profile-space').length).toBe(0);
   expect(openNativeSettings).not.toHaveBeenCalled();
   await act(async()=>{gear.props.onPress();});

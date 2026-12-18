@@ -99,3 +99,24 @@ it('shows only a valid fresh-enough encrypted snapshot before network refresh',a
   expect(fetcher).toHaveBeenCalledTimes(1);
   await readNativeSupernoteTasks(true);expect(fetcher).toHaveBeenCalledTimes(2);
  });
+it('loads and edits a linked task on a later page and verifies the same origin',async()=>{
+ let saved=row;
+ fetcher.mockImplementation(async(_url,req)=>{
+  const body=JSON.parse(req.body);
+  if(req.method==='PUT'){saved=body;return ok({success:true});}
+  return ok(body.nextPageTokens==='second'?{scheduleTask:[saved]}:{scheduleTask:[],nextPageToken:'second'});
+ });
+ expect((await readNativeSupernoteTasks()).tasks[0].id).toBe('one');
+ await updateNativeTodo('one',{title:'Updated'});
+ expect(saved.title).toBe('Updated');expect(saved.links).toEqual(row.links);
+ expect(fetcher.mock.calls.filter(([,r])=>r.method==='PUT')).toHaveLength(1);
+});
+it('refuses edits when the cloud repeats a cursor',async()=>{
+ fetcher.mockImplementation(()=>ok({scheduleTask:[],nextPageToken:'again'}));
+ await expect(updateNativeTodo('one',{delete:true})).rejects.toThrow('Incomplete');
+ expect(fetcher.mock.calls.map(([,r])=>r.method)).toEqual(['POST','POST']);
+});
+it('rejects a rename readback that lost the notebook link',async()=>{
+ fetcher.mockImplementationOnce(()=>ok({scheduleTask:[row]})).mockImplementationOnce(()=>ok({success:true})).mockImplementationOnce(()=>ok({scheduleTask:[{...row,title:'Updated',links:[]}]}));
+ await expect(updateNativeTodo('one',{title:'Updated'})).rejects.toThrow('did not confirm');
+});

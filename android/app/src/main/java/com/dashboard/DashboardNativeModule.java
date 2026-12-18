@@ -51,92 +51,6 @@ import java.util.List;
  *  - writeFile / appendLog: persistence & on-device logging (SDK has no writeFile)
  */
 public class DashboardNativeModule extends ReactContextBaseJavaModule {
-    private static final Object SYMBOL_RECOVERY_LOCK=new Object();
-    private SymbolRecovery symbolRecovery() throws java.io.IOException {return new SymbolRecovery(getReactApplicationContext());}
-    @ReactMethod public void backupSymbolNotebook(String path,String expected,Promise p){synchronized(SYMBOL_RECOVERY_LOCK){try{p.resolve(symbolRecovery().create(path,expected,false));}catch(Exception e){p.resolve(null);}}}
-    @ReactMethod public void prepareSymbolStage(String path,String expected,Promise p){synchronized(SYMBOL_RECOVERY_LOCK){try{org.json.JSONObject a=symbolRecovery().prepare(path,expected);WritableMap out=Arguments.createMap();out.putString("token",a.getString("token"));out.putString("path",a.getString("path"));p.resolve(out);}catch(Exception e){p.resolve(null);}}}
-    @ReactMethod public void discardSymbolStage(String token,Promise p){synchronized(SYMBOL_RECOVERY_LOCK){try{p.resolve(symbolRecovery().discard(token));}catch(Exception e){p.resolve(false);}}}
-    @ReactMethod public void verifySymbolStagePages(String token,int page,Promise p){synchronized(SYMBOL_RECOVERY_LOCK){try{p.resolve(symbolRecovery().verifyStage(token,page));}catch(Exception e){p.resolve(false);}}}
-    @ReactMethod public void verifySymbolBackupPages(String token,int page,Promise p){synchronized(SYMBOL_RECOVERY_LOCK){try{p.resolve(symbolRecovery().verifyLive(token,page));}catch(Exception e){p.resolve(false);}}}
-    @ReactMethod public void commitSymbolStage(String token,String expected,Promise p){synchronized(SYMBOL_RECOVERY_LOCK){try{p.resolve(symbolRecovery().commitStage(token,expected));}catch(Exception e){p.resolve(false);}}}
-    @ReactMethod public void markSymbolBackupVerified(String token,Promise p){synchronized(SYMBOL_RECOVERY_LOCK){try{p.resolve(symbolRecovery().markVerified(token));}catch(Exception e){p.resolve(false);}}}
-    @ReactMethod public void listSymbolBackups(Promise p){synchronized(SYMBOL_RECOVERY_LOCK){try{p.resolve(symbolRecovery().list());}catch(Exception e){p.reject("RECOVERY","Recovery storage unavailable");}}}
-    @ReactMethod public void exportSymbolBackup(String token,Promise p){synchronized(SYMBOL_RECOVERY_LOCK){try{p.resolve(symbolRecovery().export(token));}catch(Exception e){p.reject("RECOVERY","Recovery export could not be verified");}}}
-    @ReactMethod
-    public void loadSymbolLibrary(Promise promise) {
-        try { promise.resolve(getReactApplicationContext().getSharedPreferences("symbol_library_v1", Context.MODE_PRIVATE).getString("state", null)); }
-        catch (Exception e) { promise.reject("SYMBOL_STORAGE", "Cannot read symbol library"); }
-    }
-    @ReactMethod
-    public void saveSymbolLibrary(String value, Promise promise) {
-        try {
-            if (value == null) { promise.reject("SYMBOL_STORAGE", "Invalid symbol library"); return; }
-            // Retain the user's complete teaching samples. Storage failures are
-            // reported and read back by the caller; no arbitrary byte/stroke cap.
-            new org.json.JSONObject(value);
-            boolean ok = getReactApplicationContext().getSharedPreferences("symbol_library_v1", Context.MODE_PRIVATE).edit().putString("state", value).commit();
-            if (ok) promise.resolve(true); else promise.reject("SYMBOL_STORAGE", "Cannot save symbol library");
-        } catch (Exception e) { promise.reject("SYMBOL_STORAGE", "Cannot save symbol library"); }
-    }
-
-    @ReactMethod
-    public void loadSymbolIndex(Promise promise) {
-        try { promise.resolve(getReactApplicationContext().getSharedPreferences("symbol_index_v1", Context.MODE_PRIVATE).getString("state", null)); }
-        catch (Exception e) { promise.reject("SYMBOL_INDEX", "Cannot read symbol index"); }
-    }
-    @ReactMethod
-    public void saveSymbolIndex(String value, Promise promise) {
-        try {
-            if (value == null || value.length() > 2000000) { promise.reject("SYMBOL_INDEX", "Invalid index size"); return; }
-            boolean ok = getReactApplicationContext().getSharedPreferences("symbol_index_v1", Context.MODE_PRIVATE).edit().putString("state", value).commit();
-            if (ok) promise.resolve(true); else promise.reject("SYMBOL_INDEX", "Cannot save symbol index");
-        } catch (Exception e) { promise.reject("SYMBOL_INDEX", "Cannot save symbol index"); }
-    }
-    /** Hash a saved note stroke block without loading its contents into JavaScript. */
-    @ReactMethod
-    public void hashSymbolStrokeBlock(String path, double offset, double expectedSize, Promise promise) {
-        try {
-            File f = new File(path).getCanonicalFile();
-            String root = Environment.getExternalStorageDirectory().getCanonicalPath();
-            String actual = f.getPath();
-            if (!(actual.startsWith(root + "/Note/") || actual.startsWith(root + "/Document/")) ||
-                !actual.toLowerCase(java.util.Locale.ROOT).endsWith(".note") || !f.isFile() || !f.canRead() ||
-                offset != (long) offset || expectedSize != (long) expectedSize) { promise.resolve(null); return; }
-            long modified = f.lastModified();
-            try (java.io.RandomAccessFile raf = new java.io.RandomAccessFile(f, "r")) {
-                long size = raf.length(), off = (long) offset;
-                if (size != (long) expectedSize || off <= 0 || off > size - 4) { promise.resolve(null); return; }
-                raf.seek(off);
-                long len = Integer.toUnsignedLong(Integer.reverseBytes(raf.readInt()));
-                if (len > 64L * 1024 * 1024 || len > size - off - 4) { promise.resolve(null); return; }
-                java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
-                byte[] buf = new byte[32768];
-                for (long left = len; left > 0;) {
-                    int count = (int) Math.min(buf.length, left);
-                    raf.readFully(buf, 0, count);
-                    digest.update(buf, 0, count);
-                    left -= count;
-                }
-                if (raf.length() != size || f.lastModified() != modified) { promise.resolve(null); return; }
-                StringBuilder out = new StringBuilder(64);
-                for (byte value : digest.digest()) out.append(String.format(java.util.Locale.ROOT, "%02x", value & 0xff));
-                promise.resolve(out.toString());
-            }
-        } catch (Exception ignored) { promise.resolve(null); }
-    }
-
-    @ReactMethod
-    public void symbolFileStamp(String path, Promise promise) {
-        try {
-            File f = new File(path).getCanonicalFile();
-            String root = Environment.getExternalStorageDirectory().getCanonicalPath();
-            String actual = f.getPath();
-            if (!(actual.startsWith(root + "/Note/") || actual.startsWith(root + "/Document/")) || !actual.toLowerCase(java.util.Locale.ROOT).endsWith(".note") || !f.isFile() || !f.canRead()) { promise.resolve(null); return; }
-            long time = f.lastModified(), size = f.length();
-            promise.resolve(time > 0 && size > 0 ? time + ":" + size : null);
-        } catch (Exception e) { promise.resolve(null); }
-    }
-
     @ReactMethod
     public void loadSymbolTaskJournal(Promise promise) {
         try { promise.resolve(getReactApplicationContext().getSharedPreferences("symbol_task_journal_v1", Context.MODE_PRIVATE).getString("state", null)); }
@@ -151,29 +65,8 @@ public class DashboardNativeModule extends ReactContextBaseJavaModule {
         } catch (Exception e) { promise.reject("TASK_JOURNAL", "Cannot persist task journal"); }
     }
 
-    @ReactMethod
-    public void loadSymbolOwnership(Promise promise) {
-        try { promise.resolve(getReactApplicationContext().getSharedPreferences("symbol_ownership_v1", Context.MODE_PRIVATE).getString("state", null)); }
-        catch (Exception e) { promise.reject("SYMBOL_OWNERSHIP", "Cannot read ownership"); }
-    }
-    @ReactMethod
-    public void saveSymbolOwnership(String value, Promise promise) {
-        try {
-            if (value == null || value.length() > 2000000) { promise.reject("SYMBOL_OWNERSHIP", "Invalid ownership size"); return; }
-            if (!getReactApplicationContext().getSharedPreferences("symbol_ownership_v1", Context.MODE_PRIVATE).edit().putString("state", value).commit()) { promise.reject("SYMBOL_OWNERSHIP", "Cannot persist ownership"); return; }
-            promise.resolve(true);
-        } catch (Exception e) { promise.reject("SYMBOL_OWNERSHIP", "Cannot persist ownership"); }
-    }
-
     private final Handler main = new Handler(Looper.getMainLooper());
 
-    // Runs when the notebook owns the foreground and React timers may pause.
-    // No ink, file references or authorization to write cross this boundary.
-    @ReactMethod
-    public void waitForNotebookIdle(double millis, Promise promise) {
-        if (!(millis >= 100 && millis <= 5000)) { promise.resolve(false); return; }
-        if (!main.postDelayed(() -> promise.resolve(true), (long) millis)) promise.resolve(false);
-    }
 
     // Overlay state is static → one bubble per process; last position survives hide/show.
     private static WindowManager wm;

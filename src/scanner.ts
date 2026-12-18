@@ -679,18 +679,3 @@ export function parentFolder(path: string): string {
   const dir = path.substring(0, path.lastIndexOf('/'));
   return dir.substring(dir.lastIndexOf('/') + 1) || dir;
 }
-
-export async function discoverSymbolNotes(scope?:string,cancel:()=>boolean=()=>false):Promise<{files:NoteFile[];truncated:boolean}>{
- const roots=['/storage/emulated/0/Note','/storage/emulated/0/Document'];
- if(!scope)return walkNotes(roots,cancel);
- if(!roots.some(r=>scope===r||scope.startsWith(r+'/'))||scope.split('/').some(p=>p.startsWith('.')))throw Error('Unsupported scan scope');
- if(cancel())return {files:[],truncated:true};
- if(/\.note$/i.test(scope)){
-  const parent=scope.slice(0,scope.lastIndexOf('/'));
-  const rows=await DashboardNative.listDir(parent);
-  if(!Array.isArray(rows)||cancel())return {files:[],truncated:true};
-  const file=(rows as DirEntry[]).find(e=>e.path===scope&&!e.isDir);
-  return {files:file?[{path:file.path,mtime:file.mtime}]:[],truncated:!file};
- }
- return walkNotes([scope],cancel);
-}

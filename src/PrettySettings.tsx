@@ -14,20 +14,15 @@ import {SCREEN_BODY} from './PrettyScreen';
 import {approvedIcon,ApprovedIcon} from './approvedIcons';
 import {BUILD_LABEL} from './prettyBuild';
 import {NativeHelp} from './PrettyNativeControls';
-import {SymbolSettings,SymbolSettingsHandle} from './supersearch/SymbolSettings';
-import {SymbolDefinition} from './supersearch/SymbolTeacher';
 import {DottedRule} from './PrettyDivider';
 import {PrettyWindow} from './PrettyWindow';
 import {SearchSettingsPane} from './supersearch/SearchSettingsPane';
-import {SymbolPreferencesPane} from './supersearch/SymbolPanel';
-function SettingsSymbols({close}:{close:()=>void}){const {SymbolPanel}=require('./supersearch/SymbolPanel');const {SymbolBoundary}=require('./supersearch/SymbolBoundary');return <SymbolBoundary onClose={close}><SymbolPanel/></SymbolBoundary>;}
 
-export type SettingsSection='calendar'|'todo'|'search'|'symbols'|'about';
+export type SettingsSection='calendar'|'todo'|'search'|'about';
 const SECTIONS:ReadonlyArray<{id:SettingsSection;label:string;icon:ApprovedIcon}>=[
   {id:'calendar',label:'Calendar',icon:'B49'},
   {id:'todo',label:'To Do Sync',icon:'B19'},
   {id:'search',label:'Search',icon:'B16'},
-  {id:'symbols',label:'Symbols',icon:'A01'},
   {id:'about',label:'About',icon:'B81'},
 ];
 
@@ -62,17 +57,13 @@ export function PrettySettings({initialSection='calendar',onClose,onBackHandler,
   const [password,setPassword] = useState('');
   const [code,setCode] = useState('');
   const [progress,setProgress] = useState<LoginProgress|null>(null);
-  const [manageSymbols,setManageSymbols]=useState(false);
-  const [symbolRevision,setSymbolRevision]=useState(0);
-  const [editingSymbol,setEditingSymbol]=useState<SymbolDefinition|null>(null),[symbolBusy,setSymbolBusy]=useState(false);
-  const editor=useRef<SymbolSettingsHandle>(null);
   const lastInitial=useRef(initialSection);
   const [calendarState,setCalendarState] = useState<CalendarResult>(()=>currentCalendar());
   const [calendarConfigured,setCalendarConfigured] = useState(false);
   const [calendarTokenInput,setCalendarTokenInput]=useState('');
   const [calendarTokenConfigured,setCalendarTokenConfigured]=useState(false);
   const [calendarSourceInput,setCalendarSourceInput] = useState('');
-  useEffect(()=>{if(lastInitial.current!==initialSection){lastInitial.current=initialSection;const next=()=>{setSection(initialSection);setEditingSymbol(null);setStatus('');};if(editor.current)editor.current.requestLeave(next);else next();}},[initialSection]);
+  useEffect(()=>{if(lastInitial.current!==initialSection){lastInitial.current=initialSection;const next=()=>{setSection(initialSection);setStatus('');};next();}},[initialSection]);
   useEffect(() => {
     let live=true;
     (async()=>{
@@ -90,11 +81,10 @@ export function PrettySettings({initialSection='calendar',onClose,onBackHandler,
   // Connection actions persist independently; leaving Settings must not
   // rewrite unrelated shortcut preferences from an older screen snapshot.
   const returnToCaller=useCallback(()=>{if(onClose)onClose();else setRoute('dashboard');},[onClose]);
-  const close = useCallback(() => {if(busy||symbolBusy)return;if(editor.current)editor.current.requestLeave(returnToCaller);else returnToCaller();},[busy,symbolBusy,returnToCaller]);
-  const back=useCallback(()=>{if(busy||symbolBusy)return;if(editor.current)editor.current.requestBack();else close();},[busy,symbolBusy,close]);
+  const close=useCallback(()=>{if(!busy)returnToCaller();},[busy,returnToCaller]);
+  const back=close;
   useEffect(()=>{onBackHandler?.(back);return()=>onBackHandler?.(null);},[back,onBackHandler]);
-  const chooseSection=(next:SettingsSection)=>{if(busy||symbolBusy)return;const proceed=()=>{setSection(next);setEditingSymbol(null);setStatus('');};if(editor.current)editor.current.requestLeave(proceed);else proceed();};
-  const closeSymbols = () => {setManageSymbols(false);setSymbolRevision(v=>v+1);};
+  const chooseSection=(next:SettingsSection)=>{if(!busy){setSection(next);setStatus('');}};
   const attempt = async(fn:()=>Promise<void>)=>{
     if(busy)return;setBusy(true);setStatus('');
     try {await fn();}
@@ -148,18 +138,16 @@ export function PrettySettings({initialSection='calendar',onClose,onBackHandler,
   return (
     <View style={styles.screen}>
       <View testID="settings-native-header" style={styles.header}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close Settings" disabled={busy||symbolBusy} accessibilityState={{disabled:busy||symbolBusy}} onPress={close} style={[styles.headerLeft,{opacity:busy||symbolBusy?.4:1}]}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close Settings" disabled={busy} accessibilityState={{disabled:busy}} onPress={close} style={[styles.headerLeft,{opacity:busy?.4:1}]}>
           <Image source={approvedIcon('B57')} style={{width:28,height:28,tintColor:'#fff'}}/><Text style={styles.headerText}>Settings</Text>
         </TouchableOpacity>
         <View style={styles.headerRight}>
-          {editingSymbol&&<TouchableOpacity accessibilityRole="button" accessibilityLabel="Back to Symbols" disabled={busy||symbolBusy} onPress={back} style={{width:52,minHeight:62,alignItems:'center',justifyContent:'center'}}><Image source={approvedIcon('B21')} style={{width:27,height:27,tintColor:'#fff'}}/></TouchableOpacity>}
-          <Text style={[styles.headerText,{flex:1,textAlign:'center'}]}>{editingSymbol?'Symbol settings':SECTIONS.find(item=>item.id===section)?.label}</Text>
-          {editingSymbol&&<View style={{width:52}}/>}
+          <Text style={[styles.headerText,{flex:1,textAlign:'center'}]}>{SECTIONS.find(item=>item.id===section)?.label}</Text>
         </View>
       </View>
       <View style={styles.root}>
       <ScrollView testID="settings-category-rail" style={styles.rail} contentContainerStyle={{paddingTop:8}} showsVerticalScrollIndicator={false}>
-        {SECTIONS.map(item=><TouchableOpacity key={item.id} accessibilityRole="tab" accessibilityLabel={item.label+' settings'} accessibilityState={{selected:section===item.id,disabled:busy||symbolBusy}} disabled={busy||symbolBusy} onPress={()=>chooseSection(item.id)} style={styles.category}>
+        {SECTIONS.map(item=><TouchableOpacity key={item.id} accessibilityRole="tab" accessibilityLabel={item.label+' settings'} accessibilityState={{selected:section===item.id,disabled:busy}} disabled={busy} onPress={()=>chooseSection(item.id)} style={styles.category}>
           <DottedRule/>
           <Image source={approvedIcon(item.icon)} resizeMode="contain" style={{width:30,height:30}}/><Text style={styles.categoryText}>{item.label}</Text>
           {section===item.id&&<View style={styles.selectedMarker}/>}
@@ -195,7 +183,7 @@ export function PrettySettings({initialSection='calendar',onClose,onBackHandler,
           <Action filled disabled={busy} onPress={syncCalendar}>Refresh Pretty Calendar now</Action>
         </View>}
         {section==='todo'&&<View>
-          <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><TextLine>Supernote To-do connection</TextLine><NativeHelp title="To Do Sync">Connect your existing Supernote To-do account. Enable native To-do cloud sync on the device. Changes use the same tasks and lists. The password and verification code are not saved; the session is stored privately. Automatic handwritten tasks are configured in Symbols.</NativeHelp></View>
+          <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><TextLine>Supernote To-do connection</TextLine><NativeHelp title="To Do Sync">Connect your existing Supernote To-do account. Enable native To-do cloud sync on the device. Changes use the same tasks and lists. The password and verification code are not saved; the session is stored privately.</NativeHelp></View>
           {connected?(
             <View style={{marginTop:9}}>
               <TextLine>Connected to Supernote To-do</TextLine>
@@ -219,7 +207,6 @@ export function PrettySettings({initialSection='calendar',onClose,onBackHandler,
           )}
         </View>}
         {section==='search'&&<SearchSettingsPane/>}
-        {section==='symbols'&&(editingSymbol?<SymbolSettings key={editingSymbol.id} ref={editor} symbol={editingSymbol} close={()=>{setEditingSymbol(null);setSymbolRevision(v=>v+1);}} saved={()=>setSymbolRevision(v=>v+1)} onBusyChange={setSymbolBusy}/>:<SymbolPreferencesPane onManageLibrary={()=>setManageSymbols(true)} onSelectSymbol={setEditingSymbol} refreshKey={symbolRevision}/>)}
         {section==='about'&&<>
           <Group title="SmartyNote"><TextLine>Version {BUILD_LABEL} · Supernote plugin</TextLine><TextLine faint>Calendar events use the separate read-only Pretty Calendar feed. Your original SuperDashboard settings remain separate.</TextLine></Group>
           <Group title="Dashboard navigation"><TextLine faint>Tap SmartyNote to return to your notebook. Hold a shortcut to edit it. Hold Search to open native Search.</TextLine></Group>
@@ -229,7 +216,6 @@ export function PrettySettings({initialSection='calendar',onClose,onBackHandler,
       {!!status&&<View style={styles.status}><ScrollView style={{flex:1,maxHeight:320}}><TextLine>{status}</TextLine></ScrollView><Action small onPress={()=>setStatus('')}>Dismiss</Action></View>}
       </View>
       </View>
-      {manageSymbols&&<PrettyWindow title="Symbol management" onClose={closeSymbols} widthFraction={.88} heightFraction={.84} testID="settings-symbol-library-window"><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:22}}><SettingsSymbols close={closeSymbols}/></ScrollView></PrettyWindow>}
     </View>
   );
 }

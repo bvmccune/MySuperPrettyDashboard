@@ -178,9 +178,9 @@ export async function loadIndex(metadataOnly=false): Promise<Index> {
   const i = await readJson<Index>(metadataOnly?'metadata-index.json':'index.json');
   return i && i.v === VERSION && i.notes && i.marks && Array.isArray(i.files) ? i : EMPTY();
 }
-/** Names and symbols do not need the persisted handwriting index. */
+/** Names do not need the persisted handwriting index. */
 export function loadModeIndex(mode:string,query=''):Promise<Index>{
-  if(mode==='files'||mode==='symbols')return Promise.resolve(EMPTY());
+  if(mode==='files')return Promise.resolve(EMPTY());
   return loadIndex(mode==='keywords'||mode==='headings'||(mode==='stars'&&!query.trim()));
 }
 
@@ -370,6 +370,15 @@ async function updateIndexInternal(index: Index, s: Settings, o: UpdateOptions):
   }
   o.onProgress('', 0, 0);
   if (dirty) await writeJson(cacheName, next);
+  if (fresh && !metadataOnly && !o.isCancelled?.()) {
+    // A Settings refresh rebuilds the full index. Keyword, heading and Star
+    // browsing use a separate cache. Keep its fallback rows on read failure,
+    // but force native revalidation even when a file retained its size/time.
+    const metadata = await loadIndex(true);
+    for (const row of Object.values(metadata.notes)) row.rv = -1;
+    for (const row of Object.values(metadata.marks)) row.rv = -1;
+    if (!o.isCancelled?.()) await writeJson('metadata-index.json', metadata);
+  }
   return next;
 }
 

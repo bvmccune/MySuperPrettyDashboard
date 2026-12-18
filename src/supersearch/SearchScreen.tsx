@@ -1,5 +1,5 @@
 /** Integrated Search results with floating filters and shared plugin Settings. */
-import {SearchMode,SearchModeSelector,SymbolSelector,rememberSearchMode} from './SearchMode';
+import {SearchMode,SearchModeSelector,rememberSearchMode} from './SearchMode';
 import {approvedIcon,ApprovedIcon} from '../approvedIcons';
 import {PageGallery} from '../PrettyPageGallery';
 import {PrettyDatePickerWindow} from '../PrettyTaskDatePicker';
@@ -9,12 +9,7 @@ import {observeSearchIndex,observeSearchSettings,persistSearchSettings,readSearc
 import {PrettyMetadataControls} from '../PrettyMetadataControls';
 import {DEFAULT_METADATA,MetadataCriteria,metadataLabel,metadataFilterActive,relevantMetadata,applicableMetadata,useNativeResultMetadata} from '../prettyMetadataSort';
 import {SearchFolderScope} from './SearchFolderScope';
-import {SymbolBoundary} from './SymbolBoundary';
-import {SymbolIcon,SymbolDefinition} from './SymbolTeacher';
-import {cachedSymbolHits} from '../symbols/historical-search';
-import {scanKeywords,KeywordHit} from '../scanner';
 import {refreshHeadings,cachedHeadings} from './headings';
-import {SymbolPanel} from './SymbolPanel';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions} from 'react-native';
 import {PluginManager, PluginNoteAPI} from 'sn-plugin-lib';
@@ -46,7 +41,6 @@ import {
   whenRange,
 } from './engine';
 
-const {sameKeyword}=require('../symbols/symbol-keywords');
 const {contentFilters,resultOrder,galleryRows,sourceKey,hasTextQuery}=require('./search-presentation');
 const INK = '#000000';
 const GREY = '#555555';
@@ -58,12 +52,10 @@ export interface SearchScreenProps {
   initialQuery?: string;
   initialMode?: SearchMode;
   initialSubmit?: boolean;
-  initialSymbolId?: string;
   onModeChange?: (mode:SearchMode)=>void;
   onNativeSearch?: () => void;
   /** Show shared plugin Settings over this mounted Search visit. */
-  onOpenSettings?: (section:'search'|'symbols') => void;
-  /** Parent Settings overlay state; refreshes the symbol library on return. */
+  onOpenSettings?: (section:'search') => void;
   settingsOpen?: boolean;
   /** Back to the page that opened it (SuperHubOne's home screen). */
   onBack?: () => void;
@@ -167,7 +159,7 @@ function unifiedResults(res:Results|null,filter:Filter,index:Index|null,mode:Sea
  return [...new Map(rows.map(row=>[row.key,row])).values()];
 }
 export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
-  const [page, setPage] = useState<'search' | 'filters' | 'symbols'>('search');
+  const [page, setPage] = useState<'search' | 'filters'>('search');
   const [searchDates,setSearchDates]=useState(!!props.initialSubmit&&props.initialMode==='dates'&&!props.initialQuery?.trim());
   const [mode,setMode]=useState<SearchMode>(props.initialMode??'all');
   const modeRef=useRef(mode);
@@ -179,13 +171,6 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
   const [permissionRetry,setPermissionRetry]=useState(0);
   const refreshedSource=useRef<string|null>(null);
   const [resultPage,setResultPage]=useState(0);
-  const [symbolDefs,setSymbolDefs]=useState<SymbolDefinition[]>([]),[symbolId,setSymbolId]=useState(props.initialSymbolId??''),[symbolHits,setSymbolHits]=useState<KeywordHit[]>([]),[symbolSearched,setSymbolSearched]=useState(false),[symbolBusy,setSymbolBusy]=useState(false);
-  const symbolGeneration=useRef(0);
-  const scannedKeywords=useRef<string[]|null>(null);
-  const [symbolRequest,setSymbolRequest]=useState(!!props.initialSubmit&&!!props.initialSymbolId);
-  const symbolState=useRef({definitions:symbolDefs,id:symbolId,searched:symbolSearched,busy:symbolBusy});
-  symbolState.current={definitions:symbolDefs,id:symbolId,searched:symbolSearched,busy:symbolBusy};
-  const symbolRuntime=require('../symbols/runtime');
   const [viewMode,setViewMode]=useState<'list'|'grid'>('list');
 
   const {width,height}=useWindowDimensions();
@@ -195,7 +180,7 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
   const [metadata,setMetadata]=useState<MetadataCriteria>(DEFAULT_METADATA);
   const [progress, setProgress] = useState<{what: string; done: number; total: number} | null>(null);
   const [query, setQuery] = useState(props.initialQuery?.trim() ?? '');
-  const [active, setActive] = useState<Active | null>(()=>props.initialQuery?.trim()||(props.initialSubmit&&props.initialMode==='stars')?{q:props.initialQuery?.trim()??'',when:{kind:'all'},scope:null,starred:false}:null);
+  const [active, setActive] = useState<Active | null>(()=>props.initialQuery?.trim()||(props.initialSubmit&&(props.initialMode==='stars'||props.initialMode==='keywords'))?{q:props.initialQuery?.trim()??'',when:{kind:'all'},scope:null,starred:false}:null);
   activeRef.current=active;
   const [when, setWhen] = useState<When>({kind: 'all'});
   const [filterDetail,setFilterDetail]=useState<'dates'|'scope'|null>(null);
@@ -232,7 +217,6 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
   const refresh = async (fresh = false): Promise<void> => {
     const currentMode=modeRef.current,gen=generation.current;
     const q=activeRef.current?.q??'',source=sourceKey(currentMode,q);
-    if(currentMode==='symbols')return;
     if (!alive.current) return;
     if (running.current) {
       again.current = (again.current ?? false) || fresh;
@@ -284,7 +268,7 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
       if(startInk&&grantedRef.current&&activeRef.current&&(modeRef.current==='all'||modeRef.current==='handwriting'))void refresh();
     });
     const stopIndex=observeSearchIndex(()=>{
-      if(alive.current&&grantedRef.current&&activeRef.current&&modeRef.current!=='symbols')void refresh();
+      if(alive.current&&grantedRef.current&&activeRef.current)void refresh();
     });
     return()=>{stopSettings();stopIndex();};
   },[]);
@@ -308,66 +292,11 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
 
   useEffect(()=>{if(!permissionRetry)return;let live=true;setPermissionBusy(true);void grant().then(ok=>{if(live&&alive.current){setAllowed(ok);setGranted(ok);if(ok)setError('');}}).finally(()=>{if(live)setPermissionBusy(false);});return()=>{live=false};},[permissionRetry]);
   const activeSource=active?sourceKey(mode,active.q):null;
-  useEffect(()=>{if(granted&&activeSource&&mode!=='symbols'&&refreshedSource.current!==activeSource)void refresh();},[granted,activeSource,mode]);
-  useEffect(()=>{
-    let live=true;
-    if(mode==='symbols'&&page==='search'&&!props.settingsOpen){
-      void symbolRuntime.list().then((defs:SymbolDefinition[])=>{
-        if(!live)return;
-        const available=defs.filter(d=>d.searchable!==false),current=symbolState.current;
-        const before=current.definitions.find(d=>d.id===current.id),after=available.find(d=>d.id===current.id);
-        setSymbolDefs(available);
-        const scanned=scannedKeywords.current;
-        scannedKeywords.current=null;
-        if(scanned){
-          const found=available.filter(d=>scanned.some(k=>sameKeyword(k,d.keyword)));
-          const target=found.find(d=>d.id===current.id)??(found.length===1?found[0]:null);
-          if(target){chooseSymbol(target.id);return;}
-          setSymbolHits([]);setSymbolSearched(false);setSymbolId('');
-          if(scanned.length&&!found.length)setError('The matching symbols are excluded from Search. Check their individual settings.');
-          return;
-        }
-        if(current.id&&(!after||(before&&(before.keyword!==after.keyword||before.registerKeyword!==after.registerKeyword)))){
-          symbolGeneration.current++;setSymbolHits([]);setSymbolSearched(false);setSymbolBusy(false);setResultPage(0);
-          if(!after)setSymbolId('');
-          setSymbolRequest(!!after&&(current.searched||current.busy));
-        }
-      }).catch(()=>{if(live)setError('Private symbol library unavailable.');});
-    }
-    return()=>{live=false;};
-  },[mode,page,props.settingsOpen]);
-  const chooseSymbol=(id:string)=>{symbolGeneration.current++;setSymbolId(id);setSymbolHits([]);setSymbolSearched(false);setSymbolBusy(false);setResultPage(0);setError('');setSymbolRequest(true);};
-  async function runSymbolSearch(){
-    const def=symbolDefs.find(d=>d.id===symbolId);
-    if(symbolBusy||!granted)return;
-    if(!def){setError('Select a searchable symbol first.');return;}
-    const gen=++symbolGeneration.current;
-    setSymbolBusy(true);setSymbolSearched(true);setError('');setSymbolHits([]);setResultPage(0);
-    const unique=new Map<string,KeywordHit>();
-    const publish=(hits:KeywordHit[])=>{
-      if(!alive.current||gen!==symbolGeneration.current)return;
-      for(const hit of hits)if(sameKeyword(hit.keyword,def.keyword))unique.set(JSON.stringify([hit.file,hit.page]),hit);
-      setSymbolHits([...unique.values()].sort((a,b)=>b.mtime-a.mtime||a.file.localeCompare(b.file)||a.page-b.page));
-    };
-    let partial=false;
-    try{publish(await cachedSymbolHits());}catch{partial=true;}
-    if(!alive.current||gen!==symbolGeneration.current)return;
-    if(def.registerKeyword!==false){
-      try{
-        const native=await scanKeywords(['/storage/emulated/0/Note','/storage/emulated/0/Document'],false);
-        publish(native.hits);partial=partial||native.truncated;
-      }catch{partial=true;}
-    }
-    if(alive.current&&gen===symbolGeneration.current){
-      if(partial)setError('Some symbol results could not be verified. Showing available matches.');
-      setSymbolBusy(false);
-    }
-  }
-  useEffect(()=>{if(granted&&mode==='symbols'&&symbolRequest&&symbolDefs.some(d=>d.id===symbolId)){setSymbolRequest(false);void runSymbolSearch();}},[granted,mode,symbolDefs,symbolId,symbolRequest]);
-  const changeMode=(m:SearchMode)=>{if(m===modeRef.current)return;symbolGeneration.current++;setSymbolBusy(false);setSymbolSearched(false);setSymbolHits([]);generation.current++;modeRef.current=m;setMode(m);rememberSearchMode(m);props.onModeChange?.(m);const q=hasTextQuery(m)&&hasTextQuery(mode)?query:'';setQuery(q);setActive(m==='stars'||q.trim()?{q,when:{kind:'all'},scope:null,starred:false}:null);setError('');setResultPage(0);refreshedSource.current=null;indexRef.current=null;setIndexState(null);setHeads([]);setFilter('all');setStarred(false);setWhen({kind:'all'});setScope(null);setSearchDates(m==='dates');setSymbolRequest(m==='symbols'&&!!symbolId);};
+  useEffect(()=>{if(granted&&activeSource&&refreshedSource.current!==activeSource)void refresh();},[granted,activeSource,mode]);
+  const changeMode=(m:SearchMode)=>{if(m===modeRef.current)return;generation.current++;modeRef.current=m;setMode(m);rememberSearchMode(m);props.onModeChange?.(m);const q=hasTextQuery(m)&&hasTextQuery(mode)?query:'';setQuery(q);setActive(m==='stars'||m==='keywords'||q.trim()?{q,when:{kind:'all'},scope:null,starred:false}:null);setError('');setResultPage(0);refreshedSource.current=null;indexRef.current=null;setIndexState(null);setHeads([]);setFilter('all');setStarred(false);setWhen({kind:'all'});setScope(null);setSearchDates(m==='dates');};
   // The results follow the index (it grows while reading) and the options, without losing the chosen chip.
   const res = useMemo(
-    () => (index && active && mode!=='symbols' ? search(index, active.q, {mode,when: active.when, settings, headings: heads, scope: active.scope, starred: active.starred}) : null),
+    () => (index && active ? search(index, active.q, {mode,when: active.when, settings, headings: heads, scope: active.scope, starred: active.starred}) : null),
     [index, active, mode, settings.fuzzy, settings.added, settings.sort, heads], // eslint-disable-line react-hooks/exhaustive-deps
   );
   // A date picker can open before an active search has populated the index.
@@ -396,12 +325,10 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
 
   const pickWhen = (w: When) => {
     setWhen(w);
-    if(mode==='symbols'){setResultPage(0);return;}
     go(query, w);
   };
   const searchIn = (path: string | null) => {
     setScope(path);
-    if(mode==='symbols'){setResultPage(0);return;}
     go(query, when, path);
   };
   const open = (path: string, page: number) => {
@@ -412,22 +339,13 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
     else props.openFolder(parentOf(path));
   };
 
-  const selectedSymbol=symbolDefs.find(d=>d.id===symbolId);
   const closeWindow=()=>{setFilterDetail(null);setPage('search');};
-  const openSettings=()=>props.onOpenSettings?.(mode==='symbols'?'symbols':'search');
+  const openSettings=()=>props.onOpenSettings?.('search');
   const back=()=>{if(page==='filters'&&filterDetail){setFilterDetail(null);return;}if(page!=='search'){closeWindow();return;}if(searchDates){setSearchDates(false);return;}(props.onBack??props.onClose)();};
   useEffect(()=>{props.onBackHandler?.(back);return()=>props.onBackHandler?.(null);},[page,filterDetail,searchDates,props.onBackHandler,props.onBack,props.onClose]);
   const baseRows=useMemo(()=>{
-    if(mode!=='symbols')return resultOrder(unifiedResults(res,filter,index,mode),settings.sort) as UnifiedResult[];
-    const range=whenRange(when);
-    return symbolHits.filter(h=>{
-      if(scope&&h.file!==scope&&!h.file.startsWith(scope+'/'))return false;
-      if(!range)return true;
-      const day=h.mtime>0?keyOf(new Date(h.mtime)):null;
-      return !!day&&day>=range.from&&day<=range.to;
-    }).sort((a,b)=>settings.sort==='newest'?b.mtime-a.mtime||a.file.localeCompare(b.file)||a.page-b.page:a.file.localeCompare(b.file)||a.page-b.page)
-    .map(h=>({key:'symbol:'+h.file+':'+h.page,path:h.file,page:h.page,name:h.file.split('/').pop()??h.file,body:selectedSymbol?.name??selectedSymbol?.keyword??'',icon:'A01' as ApprovedIcon,mtime:h.mtime} as UnifiedResult));
-  },[res,filter,index,mode,symbolHits,scope,selectedSymbol,when,settings.sort]);
+    return resultOrder(unifiedResults(res,filter,index,mode),settings.sort) as UnifiedResult[];
+  },[res,filter,index,mode,settings.sort]);
   const metadataFields=relevantMetadata(baseRows,true);
   const metadataFieldsKey=metadataFields.map(f=>f.key).join(',');
   const availableMetadata=applicableMetadata(metadata,metadataFields);
@@ -445,7 +363,7 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
   };
   const {rows,loading:metadataLoading,unknown:metadataUnknown}=useNativeResultMetadata(baseRows,currentMetadata,index);
   const dateReason=(row:UnifiedResult)=>res?.range?(row.nameHit?.why??row.pageHit?.chips.filter(c=>!c.t.startsWith('⛤')).map(c=>c.t).join(' · ')):undefined;
-  const showingResults=mode==='symbols'?symbolSearched:!!res;
+  const showingResults=!!res;
   const displayRows:UnifiedResult[]=viewMode==='grid'?galleryRows(rows):rows;
   const perPage=9,totalPages=Math.max(1,Math.ceil(displayRows.length/perPage)),shown=Math.min(resultPage,totalPages-1);
   const visible=viewMode==='grid'?displayRows.slice(shown*perPage,(shown+1)*perPage):displayRows;
@@ -464,29 +382,27 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
   const chooseDates=()=>setFilterDetail(d=>d==='dates'?null:'dates');
   const filterWindow=page==='filters'?<PrettyWindow title="Filter / Sort" testID="search-filter-window" widthFraction={.76} heightFraction={.8} onClose={back} rightAction={{label:'Done',onPress:closeWindow}}>
    <ScrollView contentContainerStyle={{padding:22,paddingBottom:32}}>
-    <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><Text style={st.small}>Filters apply immediately.</Text><Btn small label="Reset filters" onPress={()=>{setFilterDetail(null);setWhen({kind:'all'});setScope(null);setStarred(false);setFilter('all');setSettings({fuzzy:false,sort:'best'});setMetadata(DEFAULT_METADATA);setResultPage(0);if(mode!=='symbols')go(query,{kind:'all'},null,false);}}/></View>
-    <Label left={mode==='symbols'?'Notebook modified date':mode==='files'?'File modified date':'When'}/>
+    <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><Text style={st.small}>Filters apply immediately.</Text><Btn small label="Reset filters" onPress={()=>{setFilterDetail(null);setWhen({kind:'all'});setScope(null);setStarred(false);setFilter('all');setSettings({fuzzy:false,sort:'best'});setMetadata(DEFAULT_METADATA);setResultPage(0);go(query,{kind:'all'},null,false);}}/></View>
+    <Label left={mode==='files'?'File modified date':'When'}/>
     {([{kind:'all'},{kind:'week'},{kind:'month'}] as When[]).map(w=>radio(whenLabel(w),when.kind===w.kind,()=>pickWhen(w),w.kind))}
     {radio(when.kind==='custom'?whenLabel(when):'Choose dates…',when.kind==='custom',chooseDates,'custom')}{filterDetail==='dates'&&<SearchDateWindow busy={busy} from={when.kind==='custom'?when.from:''} to={when.kind==='custom'?when.to:''} onCancel={()=>setFilterDetail(null)} onDone={(from,to)=>{pickWhen({kind:'custom',from,to});setFilterDetail(null);}}/>}
-    <PrettyMetadataControls value={currentMetadata} onChange={changeMetadata} fields={metadataFields} search defaultLabel={mode==='symbols'?'Notebook name':'Best match'} scale={scale}/>
+    <PrettyMetadataControls value={currentMetadata} onChange={changeMetadata} fields={metadataFields} search defaultLabel={'Best match'} scale={scale}/>
     {showFuzzy&&<Tick on={settings.fuzzy} label="Close matches" onPress={()=>{setSettings({fuzzy:!settings.fuzzy});setResultPage(0);}}/>}
     {mode==='all'&&<Tick on={starred} label="Starred pages" onPress={()=>{setStarred(!starred);go(query,when,scope,!starred);}}/>}
     {!!filterKinds.length&&<><Label left="Content"/>{([['all','Everything'],...chips] as [Filter,string][]).filter(([f])=>filterKinds.includes(f)).map(([f,l])=>radio(l,filter===f,()=>{setFilter(f);setResultPage(0);},f))}</>}
-    <Label left="Folder scope"/><View style={{flexDirection:'row',alignItems:'center',minHeight:56}}><Pressable accessibilityRole="button" accessibilityLabel="Choose folder scope" onPress={()=>setFilterDetail(d=>d==='scope'?null:'scope')} style={{flex:1,flexDirection:'row',alignItems:'center',paddingVertical:12}}><Image source={approvedIcon('B02')} style={{width:24,height:24,marginRight:12}}/><Text style={[st.rowName,{flex:1}]} numberOfLines={2}>{scope?scope.replace(/^\/storage\/emulated\/0\//,''):'All folders'}</Text><Image source={approvedIcon('B22')} style={{width:22,height:22}}/></Pressable>{scope&&action('B57','Clear folder scope',()=>searchIn(null))}</View>{filterDetail==='scope'&&<SearchFolderScope initial={scope} notebooksOnly={mode==='symbols'} onCancel={()=>setFilterDetail(null)} onSelect={path=>{searchIn(path);setFilterDetail(null);}}/>}
+    <Label left="Folder scope"/><View style={{flexDirection:'row',alignItems:'center',minHeight:56}}><Pressable accessibilityRole="button" accessibilityLabel="Choose folder scope" onPress={()=>setFilterDetail(d=>d==='scope'?null:'scope')} style={{flex:1,flexDirection:'row',alignItems:'center',paddingVertical:12}}><Image source={approvedIcon('B02')} style={{width:24,height:24,marginRight:12}}/><Text style={[st.rowName,{flex:1}]} numberOfLines={2}>{scope?scope.replace(/^\/storage\/emulated\/0\//,''):'All folders'}</Text><Image source={approvedIcon('B22')} style={{width:22,height:22}}/></Pressable>{scope&&action('B57','Clear folder scope',()=>searchIn(null))}</View>{filterDetail==='scope'&&<SearchFolderScope initial={scope} notebooksOnly={false} onCancel={()=>setFilterDetail(null)} onSelect={path=>{searchIn(path);setFilterDetail(null);}}/>}
    </ScrollView></PrettyWindow>:null;
-  const symbolWindow=page==='symbols'?<PrettyWindow title="Symbol management" testID="search-symbol-window" onClose={closeWindow}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:18}}><SymbolBoundary onClose={closeWindow}><SymbolPanel onScan={keys=>{scannedKeywords.current=keys;}}/></SymbolBoundary></ScrollView></PrettyWindow>:null;
   return <View style={st.screen}>
     <PrettyScreenHeader title="Search" left={{label:'Close',icon:'B57',onPress:props.onBack??props.onClose}} right={{label:'Settings',icon:'B17',onPress:openSettings,disabled:!props.onOpenSettings}}/>
     <View style={{flexDirection:'row',alignItems:'center',borderBottomWidth:1,borderColor:INK,minHeight:52}}>
       <SearchModeSelector mode={mode} onChange={changeMode}/>
-      {mode==='symbols'?<SymbolSelector value={symbolId} onChange={chooseSymbol} definitions={symbolDefs} onManage={()=>setPage('symbols')}/>:<TextInput accessibilityLabel="Search query" value={query} onChangeText={setQuery} onSubmitEditing={()=>{setSearchDates(false);go(query);}} placeholder={mode==='dates'?'Choose a date':'Search'} placeholderTextColor="#777" returnKeyType="search" autoCorrect={false} autoCapitalize="none" style={{flex:1,minWidth:0,fontSize:21,color:INK,paddingHorizontal:12}}/>}
+      <TextInput accessibilityLabel="Search query" value={query} onChangeText={setQuery} onSubmitEditing={()=>{setSearchDates(false);go(query);}} placeholder={mode==='dates'?'Choose a date':'Search'} placeholderTextColor="#777" returnKeyType="search" autoCorrect={false} autoCapitalize="none" style={{flex:1,minWidth:0,fontSize:21,color:INK,paddingHorizontal:12}}/>
       {!!query&&action('B56','Clear search',()=>go(''))}
-      {mode!=='symbols'&&action('A01','Symbol search',()=>changeMode('symbols'))}
-      {mode==='dates'&&action('B13','Choose dates',()=>setSearchDates(v=>!v))}{action('B16','Search',()=>mode==='symbols'?void runSymbolSearch():mode==='dates'&&!query&&when.kind==='all'?setSearchDates(true):(setSearchDates(false),go(query)),true)}
+      {mode==='dates'&&action('B13','Choose dates',()=>setSearchDates(v=>!v))}{action('B16','Search',()=>mode==='dates'&&!query&&when.kind==='all'?setSearchDates(true):(setSearchDates(false),go(query)),true)}
 
     </View>
     <View style={{flexDirection:'row',alignItems:'center',borderBottomWidth:1,borderColor:LINE,paddingLeft:14,minHeight:48}}>
-      <Text style={[st.rowPath,{flex:1}]}>{permissionBusy?'Checking access…':symbolBusy||(!index&&active)?'Searching…':showingResults?pl(displayRows.length,viewMode==='grid'?'preview':'result'):'Search your notebooks and files'}</Text>
+      <Text style={[st.rowPath,{flex:1}]}>{permissionBusy?'Checking access…':(!index&&active)?'Searching…':showingResults?pl(displayRows.length,viewMode==='grid'?'preview':'result'):'Search your notebooks and files'}</Text>
       {<>{action('B35','Filter / Sort',()=>{setFilterDetail(null);setPage('filters');})}{showingResults&&<PrettyResultViewControls mode={viewMode} scale={scale} onChange={m=>{setViewMode(m);setResultPage(0);}}/>}</>}
     </View>
     {(when.kind!=='all'||scope||filter!=='all'||starred||(settings.fuzzy&&showFuzzy)||currentMetadata.sort!=='default'||metadataFilterActive(currentMetadata))&&<View style={{flexDirection:'row',flexWrap:'wrap',alignItems:'center',gap:6,padding:8,borderBottomWidth:1,borderColor:LINE}}>{when.kind!=='all'&&filterChip(whenLabel(when),()=>pickWhen({kind:'all'}))}{scope&&filterChip(scope.split('/').pop()??'Folder',()=>searchIn(null))}{filter!=='all'&&filterChip(chips.find(c=>c[0]===filter)?.[1]??filter,()=>{setFilter('all');setResultPage(0);})}{starred&&filterChip('Starred pages',()=>{setStarred(false);go(query,when,scope,false);})}{settings.fuzzy&&showFuzzy&&filterChip('Close matches',()=>{setSettings({fuzzy:false});setResultPage(0);})}{currentMetadata.sort!=='default'&&filterChip(currentMetadata.sort==='activity'?(currentMetadata.descending?'Newest first':'Oldest first'):metadataLabel(currentMetadata.sort)+(currentMetadata.descending?' ↓':' ↑'),()=>changeMetadata({...currentMetadata,sort:'default',descending:false}))}{metadataFilterActive(currentMetadata)&&filterChip('Filter: '+metadataLabel(currentMetadata.filter),()=>changeMetadata({...currentMetadata,filter:'none'}))}</View>}
@@ -497,22 +413,14 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
       {!!error&&<Text style={st.p}>{error}</Text>}
       {!allowed&&<><Text style={st.p}>Allow file access to search your notebooks and documents.</Text><Btn label="Allow file access" onPress={()=>setPermissionRetry(n=>n+1)}/></>}
       {progress&&<Text style={st.small}>{progress.what}… {progress.done} / {progress.total}</Text>}
-      {mode==='symbols'&&!symbolSearched&&granted&&<View>
-       {symbolDefs.map(d=><Pressable key={d.id} accessibilityRole="button" accessibilityLabel={'Find '+(d.name??d.keyword)} onPress={()=>chooseSymbol(d.id)} style={{minHeight:64,flexDirection:'row',alignItems:'center',gap:14,borderBottomWidth:1,borderColor:LINE}}>
-        <SymbolIcon symbol={d} size={40}/><Text style={st.rowName}>{d.name??d.keyword}</Text>
-       </Pressable>)}
-       {!symbolDefs.length&&<Text style={st.small}>No searchable symbols. Check Include in symbol search in Symbols settings.</Text>}
-      </View>}
-      {symbolBusy&&<Text style={st.small}>Reading symbol index…</Text>}
-      {showingResults?<>{res?.range&&<Text style={st.h2}>{shortDay(res.range.from)} – {shortDay(res.range.to)}</Text>}{!rows.length&&!progress&&!symbolBusy&&granted&&<><Text style={st.p}>No matching results.</Text><Text style={st.small}>Try a different term or remove an applied filter.</Text></>}{viewMode==='grid'?null:visible.map(row=><View key={row.key}><PrettyResultRow name={row.name} scale={scale} icon={row.icon}
-        art={mode==='symbols'&&selectedSymbol?<SymbolIcon symbol={selectedSymbol} size={28*scale}/>:undefined}
+      {showingResults?<>{res?.range&&<Text style={st.h2}>{shortDay(res.range.from)} – {shortDay(res.range.to)}</Text>}{!rows.length&&!progress&&granted&&<><Text style={st.p}>No matching results.</Text><Text style={st.small}>Try a different term or remove an applied filter.</Text></>}{viewMode==='grid'?null:visible.map(row=><View key={row.key}><PrettyResultRow name={row.name} scale={scale} icon={row.icon}
         page={row.page>0?row.page:undefined} onPress={()=>open(row.path,row.page)}
         detail={<>{row.pageHit&&res?<Snip segs={snippet(row.body,res.match,res.dayWords)}/>:<Text style={st.rowPath} numberOfLines={2}>{row.body}</Text>}{dateReason(row)&&<Text style={st.small}>{dateReason(row)}</Text>}</>}/>
-       {row.page===-1&&<Pressable onPress={()=>searchIn(row.path)}><Text style={st.small}>Search in folder</Text></Pressable>}</View>)}</>:mode!=='symbols'&&settings.recent.length>0&&<><Label left="Recent searches"/>{settings.recent.map(q=><Pressable key={q} onPress={()=>go(q)} style={st.row}><Image source={approvedIcon('B83')} style={{width:22,height:22,marginRight:12}}/><Text style={st.rowName}>{q}</Text></Pressable>)}</>}
+       {row.page===-1&&<Pressable onPress={()=>searchIn(row.path)}><Text style={st.small}>Search in folder</Text></Pressable>}</View>)}</>:settings.recent.length>0&&<><Label left="Recent searches"/>{settings.recent.map(q=><Pressable key={q} onPress={()=>go(q)} style={st.row}><Image source={approvedIcon('B83')} style={{width:22,height:22,marginRight:12}}/><Text style={st.rowName}>{q}</Text></Pressable>)}</>}
       </>}
     </ScrollView>}
     {!searchDates&&showingResults&&viewMode==='grid'&&rows.length>0&&<PrettyPagination page={shown} total={totalPages} onChange={setResultPage} scale={scale}/> }
-    {filterWindow}{symbolWindow}
+    {filterWindow}
   </View>;
 }
 

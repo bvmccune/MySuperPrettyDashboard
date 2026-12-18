@@ -2,7 +2,7 @@ import {NativeModules} from 'react-native';
 import {PluginFileAPI,PluginCommAPI} from 'sn-plugin-lib';
 import {Index,ListHit,stem} from './engine';
 import {recognize} from '../starText';
-const {unwrap,safe}=require('../symbols/keyword-prototype');
+const {unwrap,safe}=require('./notebook-access');
 const N=NativeModules.SuperSearchNative;
 type Entry={stamp:string;rows:ListHit[];failed:number};
 type Cache={v:1;files:Record<string,Entry>};
