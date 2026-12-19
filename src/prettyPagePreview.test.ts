@@ -30,3 +30,14 @@ it('renders with a bounded manifest when the SDK directory cannot be listed nati
  expect(image?.ink).toContain('smartynote-page-previews-v4/');
  expect(image?.template).toContain('_template.png');
 });
+it('reduces templates at display pixel width without replacing the ink image',async()=>{
+ const bridge=NativeModules.SuperSearchNative;
+ bridge.reduceTemplate=jest.fn(async()=> 'data:image/png;base64,AA==');
+ const image=await renderPagePreview({...row,targetWidth:317},()=>true);
+ expect(bridge.reduceTemplate).toHaveBeenCalledWith('/private/plugin','a'.repeat(64),317,false);
+ expect(image?.template).toBe('data:image/png;base64,AA==');
+ expect(image?.ink).toContain('_ink.png');
+ bridge.reduceTemplate.mockResolvedValueOnce(null);
+ const fallback=await renderPagePreview({...row,targetWidth:317},()=>true);
+ expect(fallback?.template).toContain('_template.png');
+});

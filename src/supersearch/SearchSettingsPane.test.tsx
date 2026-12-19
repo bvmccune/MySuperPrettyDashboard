@@ -64,3 +64,18 @@ it('persists both independent switches across a pane close and reopen',async()=>
  expect(stored.pdfInk).toBe(false);
  expect(stored.added).toBe(false);
 });
+
+it('renders the reference ON and OFF states inside a single hit target',async()=>{
+ await act(async()=>{app=create(<SearchSettingsPane/>);});
+ const check=(isOn:boolean)=>{
+   const sw=toggle(pdfLabel);
+   expect(sw.props.accessibilityState.checked).toBe(isOn);
+   expect(sw.findByProps({testID:'toggle-track'}).props.style).toMatchObject({
+     justifyContent:isOn?'flex-end':'flex-start',backgroundColor:isOn?'#fff':'#000'
+   });
+   expect(sw.findByProps({testID:'toggle-thumb'}).props.style.backgroundColor).toBe(isOn?'#000':'#fff');
+   expect(sw.findByType('Text' as any).props.children).toBe(isOn?'ON':'OFF');
+ };
+ check(false);await act(async()=>toggle(pdfLabel).props.onPress());check(true);
+ await act(async()=>toggle(pdfLabel).props.onPress());check(false);
+});

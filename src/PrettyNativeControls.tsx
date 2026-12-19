@@ -46,10 +46,11 @@ export function NativeToggle({label,value,onChange,disabled=false,help,descripti
     disabled={disabled} onPress={()=>onChange(!value)}
     style={{alignItems:'center',justifyContent:'center',minWidth:96,minHeight:62,opacity:disabled?.45:1}}>
     <View pointerEvents="none" importantForAccessibility="no-hide-descendants" style={{alignItems:'center'}}>
-    <View style={{width:58,height:30,borderRadius:15,borderWidth:2,borderColor:'#000',padding:2,
-      flexDirection:'row',alignItems:'center',justifyContent:value?'flex-end':'flex-start',backgroundColor:value?'#000':'#fff'}}>
-      <View style={{width:22,height:22,borderRadius:11,backgroundColor:value?'#fff':'#000'}}/>
-    </View>
+      <View testID="toggle-track" style={{width:48,height:24,borderRadius:12,borderWidth:1.5,borderColor:'#000',padding:2,
+        flexDirection:'row',alignItems:'center',justifyContent:value?'flex-end':'flex-start',backgroundColor:value?'#fff':'#000'}}>
+        <View testID="toggle-thumb" style={{width:17,height:17,borderRadius:9,backgroundColor:value?'#000':'#fff'}}/>
+      </View>
+      <Text accessible={false} style={{fontSize:13,color:'#000',marginTop:3,includeFontPadding:false}}>{value?'ON':'OFF'}</Text>
     </View>
    </Pressable>
   </View><NativeRule/>
