@@ -96,7 +96,7 @@ export function PrettyQuickEditor({prefs,initialIndex=-1,onSaved,onClose,onBackH
         const result:Entry[]=[];
         for(const line of paths.split('\n')){
           const [kind,,,path]=line.split('\t');
-          if(kind!=='f'||!path||!ROOTS.some(root=>path.startsWith(root+'/'))||
+          if(kind!=='f'||!path||path.startsWith(ROOT+'/MyStyle/Plugins/')||!ROOTS.some(root=>path.startsWith(root+'/'))||
              path.split('/').includes('..')||!/[.]note$/i.test(path))continue;
           result.push({name:path.slice(path.lastIndexOf('/')+1),path,isDir:false});
         }
@@ -107,7 +107,7 @@ export function PrettyQuickEditor({prefs,initialIndex=-1,onSaved,onClose,onBackH
     return()=>{live=false;clearTimeout(start);};
   },[searching,reload]);
   const shownEntries=searching?matches.filter(e=>e.name.toLowerCase().includes(query.trim().toLowerCase())):entries;
-  const cancel=()=>{if(!saving.current){Keyboard.dismiss();onClose();}};
+  const cancel=()=>{if(!saving.current){Keyboard?.dismiss?.();onClose();}};
   const showError=(message:string)=>{setStatus(message);scroll.current?.scrollTo?.({y:0,animated:false});};
   const changeDraft=(next:Pin)=>{setDraft(next);setStatus('');};
   const beginBrowse=(kind:BrowseKind)=>{
@@ -194,7 +194,7 @@ export function PrettyQuickEditor({prefs,initialIndex=-1,onSaved,onClose,onBackH
         onChangeText={v=>{setQuery(v);scroll.current?.scrollTo?.({y:0,animated:false});}}
         style={{...font,fontSize:16,flex:1,minHeight:48,paddingHorizontal:16}}/>
       {!!query&&<TouchableOpacity accessibilityLabel="Clear search" onPress={()=>setQuery('')} style={{padding:12}}><Image source={approvedIcon('B56')} style={{width:22,height:22}}/></TouchableOpacity>}
-      <TouchableOpacity accessibilityLabel="Search" onPress={()=>Keyboard.dismiss()} style={{paddingHorizontal:20,paddingVertical:12,backgroundColor:'#000'}}><Image source={approvedIcon('B16')} style={{width:24,height:24,tintColor:'#fff'}}/></TouchableOpacity>
+      <TouchableOpacity accessibilityLabel="Search" onPress={()=>Keyboard?.dismiss?.()} style={{paddingHorizontal:20,paddingVertical:12,backgroundColor:'#000'}}><Image source={approvedIcon('B16')} style={{width:24,height:24,tintColor:'#fff'}}/></TouchableOpacity>
     </View>}
     <ScrollView ref={scroll} style={{flex:1}} contentContainerStyle={{paddingHorizontal:22,paddingTop:18,paddingBottom:28}} keyboardShouldPersistTaps="handled">
       {!!status&&<View accessibilityLiveRegion="polite" style={{padding:12,borderWidth:2,borderColor:'#000',marginBottom:16}}><Text style={{...font,fontSize:18}}>{status}</Text></View>}

@@ -15,9 +15,9 @@ export function PrettyResultRow({name,path,mtime=0,index,icon,art,page,detail,tr
  const badge=path&&/\.note$/i.test(path)?ocr?'B14':'B15':icon;
  const secondary={fontFamily:SCREEN_FONT,fontSize:11*scale,color:'#222',includeFontPadding:false} as const;
  const date=fileDate(mtime);
- return <View style={{position:'relative',flexGrow:1}}>
+ return <View style={{position:'relative',flexGrow:1,maxHeight:76*scale}}>
   <TouchableOpacity accessibilityRole="button" accessibilityLabel={'Open '+name+(page?' page '+page:'')+(trailing?' '+trailing:'')} onPress={onPress}
-   style={{flexGrow:1,minHeight:44*scale,paddingVertical:4*scale,paddingHorizontal:5*scale,flexDirection:'row',alignItems:'center',gap:13*scale}}>
+   style={{flexGrow:1,minHeight:49*scale,paddingVertical:4*scale,paddingHorizontal:5*scale,flexDirection:'row',alignItems:'center',gap:13*scale}}>
    <View style={{width:24*scale,alignItems:'center'}}>{art??(badge?<Image source={approvedIcon(badge)} resizeMode="contain" style={{width:22*scale,height:22*scale}}/>:null)}</View>
    <View style={{flex:1,minWidth:0,gap:6*scale}}>
     <Text numberOfLines={1} ellipsizeMode="middle" style={{fontFamily:SCREEN_FONT,fontSize:13*scale,fontWeight:'600',includeFontPadding:false,color:'#000'}}>{path?filename(path):name}</Text>

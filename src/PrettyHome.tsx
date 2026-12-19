@@ -824,7 +824,7 @@ export function PrettyHome({config,nonce,onSettings}:{
                   </View>
                   {overlay==='task-create'&&<TouchableOpacity accessibilityRole="button" accessibilityLabel="Choose task list"
                     disabled={taskBusy||createUncertain||listsLoading||(listsReady&&!taskLists.length)}
-                    onPress={()=>{Keyboard.dismiss();if(!listsReady){fetchLists();return;}if(taskLists.length)setChoosingList(true);}}
+                    onPress={()=>{Keyboard?.dismiss?.();if(!listsReady){fetchLists();return;}if(taskLists.length)setChoosingList(true);}}
                     style={{minHeight:45*td,flexDirection:'row',alignItems:'center',gap:10*td}}>
                     <Glyph name={createList?'B80':'B79'} size={24*td}/>
                     <View style={{flex:1}}><Txt native size={17*td}>{lists.find(l=>l.id===createList)?.name??'Inbox'}</Txt></View>

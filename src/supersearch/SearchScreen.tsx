@@ -121,7 +121,7 @@ function Label({left, right}: {left: string; right?: string}) {
 function Snip({segs}: {segs: Seg[]}) {
   if (!segs.length) return null;
   return (
-    <Text style={st.snip} numberOfLines={2}>
+    <Text style={st.snip} numberOfLines={1}>
       {segs.map((s, i) =>
         s.hit ? (
           <Text key={i} style={st.hit}>
@@ -187,6 +187,7 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
   const refreshedSource=useRef<string|null>(null);
   const [starUnit,setStarUnit]=useState<'Page'|'File'>('Page');
   const [format,setFormat]=useState('');
+  const unsupported=(ext:string)=>mode==='stars'&&!['','NOTE','PDF','XPS','CBZ','FB2','EPUB'].includes(ext);
   const [resultPage,setResultPage]=useState(0);
   const [viewMode,setViewMode]=useState<'list'|'grid'>('list');
 
@@ -408,7 +409,7 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
   const chooseDates=()=>setFilterDetail(d=>d==='dates'?null:'dates');
   const filterWindow=page==='filters'?<PrettyWindow title="Filter / Sort" testID="search-filter-window" widthFraction={.76} heightFraction={.8} onClose={back} rightAction={{label:'Done',onPress:closeWindow}}>
    <ScrollView contentContainerStyle={{padding:22,paddingBottom:32}}>
-    <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><Text style={st.small}>Filters apply immediately.</Text><Btn small label="Reset filters" onPress={()=>{setFilterDetail(null);setWhen({kind:'all'});setScope(null);setStarred(false);setFilter('all');setSettings({fuzzy:false,sort:'best'});setMetadata(DEFAULT_METADATA);setResultPage(0);go(query,{kind:'all'},null,false);}}/></View>
+    <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><Text style={st.small}>Filters apply immediately.</Text><Btn small label="Reset filters" onPress={()=>{setFilterDetail(null);setFormat('');setWhen({kind:'all'});setScope(null);setStarred(false);setFilter('all');setSettings({fuzzy:false,sort:'best'});setMetadata(DEFAULT_METADATA);setResultPage(0);go(query,{kind:'all'},null,false);}}/></View>
     <Label left={mode==='files'?'File modified date':'When'}/>
     {([{kind:'all'},{kind:'week'},{kind:'month'}] as When[]).map(w=>radio(whenLabel(w),when.kind===w.kind,()=>pickWhen(w),w.kind))}
     {radio(when.kind==='custom'?whenLabel(when):'Choose dates…',when.kind==='custom',chooseDates,'custom')}{filterDetail==='dates'&&<SearchDateWindow busy={busy} from={when.kind==='custom'?when.from:''} to={when.kind==='custom'?when.to:''} onCancel={()=>setFilterDetail(null)} onDone={(from,to)=>{pickWhen({kind:'custom',from,to});setFilterDetail(null);}}/>}
@@ -428,10 +429,10 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
 
     </View>
     {(mode==='stars'||mode==='files')&&<View style={{flexDirection:'row',flexWrap:'wrap',borderBottomWidth:1,borderColor:LINE,paddingVertical:8*scale}}>
-      {formats.map((ext,i)=><Pressable key={ext} accessibilityRole="button" accessibilityState={{selected:format===ext}}
+      {formats.map((ext,i)=><Pressable key={ext} accessibilityRole="button" disabled={unsupported(ext)} accessibilityState={{selected:format===ext,disabled:unsupported(ext)}}
         onPress={()=>{setFormat(ext);setResultPage(0);}}
         style={{width:i===0?'18%':'10.2%',marginLeft:i===9?'18%':0,minHeight:33*scale,alignItems:'center',justifyContent:'center'}}>
-        <Text style={{fontSize:11*scale,paddingHorizontal:8*scale,paddingVertical:4*scale,borderRadius:16,backgroundColor:format===ext&&ext?'#111':'#fff',color:format===ext&&ext?'#fff':INK,fontWeight:format===ext?'600':'400'}}>{ext||'All Formats'}</Text>
+        <Text style={{fontSize:11*scale,paddingHorizontal:8*scale,paddingVertical:4*scale,borderRadius:16,backgroundColor:format===ext&&ext?'#111':'#fff',color:unsupported(ext)?'#999':format===ext&&ext?'#fff':INK,fontWeight:format===ext?'600':'400'}}>{ext||'All Formats'}</Text>
       </Pressable>)}
     </View>}
     <View style={{flexDirection:'row',alignItems:'center',borderBottomWidth:1,borderColor:LINE,paddingLeft:18*scale,minHeight:46*scale}}>
@@ -454,10 +455,10 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
       {!!error&&<Text style={st.p}>{error}</Text>}
       {!allowed&&<><Text style={st.p}>Allow file access to search your notebooks and documents.</Text><Btn label="Allow file access" onPress={()=>setPermissionRetry(n=>n+1)}/></>}
       {progress&&<Text style={st.small}>{progress.what}… {progress.done} / {progress.total}</Text>}
-      {showingResults?<>{res?.range&&<Text style={st.h2}>{shortDay(res.range.from)} – {shortDay(res.range.to)}</Text>}{!displayRows.length&&!progress&&granted&&<><Text style={st.p}>No matching results.</Text><Text style={st.small}>Try a different term or remove an applied filter.</Text></>}{viewMode==='grid'?null:visible.map(row=><View key={row.key} style={{flexGrow:1}}><PrettyResultRow name={row.name} path={row.path} index={index} mtime={modified(row)} scale={scale}
+      {showingResults?<>{res?.range&&<Text style={st.h2}>{shortDay(res.range.from)} – {shortDay(res.range.to)}</Text>}{!displayRows.length&&!progress&&granted&&<><Text style={st.p}>No matching results.</Text><Text style={st.small}>Try a different term or remove an applied filter.</Text></>}{viewMode==='grid'?null:visible.map(row=><View key={row.key} style={{flexGrow:1,maxHeight:76*scale}}><PrettyResultRow name={row.name} path={row.path} index={index} mtime={modified(row)} scale={scale}
         icon={row.page>0&&!/[.]note$/i.test(row.path)?'B70':row.icon} trailing={row.starCount?countText(row.starCount):undefined}
         page={row.page>0?row.page:undefined} onPress={()=>open(row.path,row.page)}
-        detail={mode==='stars'?undefined:<>{row.pageHit&&res?<Snip segs={snippet(row.body,res.match,res.dayWords)}/>:<Text style={st.rowPath} numberOfLines={2}>{row.body}</Text>}{dateReason(row)&&<Text style={st.small}>{dateReason(row)}</Text>}</>}/>
+        detail={mode==='stars'||(row.nameHit&&mode==='files'&&!res?.range)?undefined:<>{row.pageHit&&res?<Snip segs={snippet(row.body,res.match,res.dayWords)}/>:<Text style={st.rowPath} numberOfLines={2}>{row.body}</Text>}{dateReason(row)&&<Text style={st.small}>{dateReason(row)}</Text>}</>}/>
        {row.page===-1&&<Pressable onPress={()=>searchIn(row.path)}><Text style={st.small}>Search in folder</Text></Pressable>}</View>)}</>:settings.recent.length>0&&<><Label left="Recent searches"/>{settings.recent.map(q=><Pressable key={q} onPress={()=>go(q)} style={st.row}><Image source={approvedIcon('B83')} style={{width:22,height:22,marginRight:12}}/><Text style={st.rowName}>{q}</Text></Pressable>)}</>}
       </>}
     </ScrollView>}
@@ -481,9 +482,9 @@ const st = StyleSheet.create({
   lblText: {fontSize: 16, letterSpacing: 0, color: GREY, fontWeight: '600'},
   row: {flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1, borderColor: '#dddddd'},
   rowName: {fontSize: 21, fontWeight: 'normal', color: INK},
-  rowPath: {fontSize: 16, color: GREY, marginTop: 2},
+  rowPath: {fontSize: 13, color: GREY, marginTop: 2},
   noteName: {fontSize: 22, fontWeight: 'normal', color: INK},
   pageNo: {fontSize: 20, fontWeight: '700', color: INK, marginRight: 12},
-  snip: {fontSize: 18, color: GREY, lineHeight: 26, marginTop: 6},
+  snip: {fontSize: 13, color: GREY, lineHeight: 16, marginTop: 1},
   hit: {color: INK, fontWeight: '700', textDecorationLine: 'underline'},
 });

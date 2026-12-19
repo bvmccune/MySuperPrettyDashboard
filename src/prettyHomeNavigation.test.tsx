@@ -2,7 +2,7 @@
 jest.mock('react-native',()=>{
   const listeners=new Map<string,Set<(value:any)=>void>>();
   return {
-    NativeModules:{DashboardNative:{
+    Keyboard:{dismiss:jest.fn()},NativeModules:{SuperSearchNative:{listAll:jest.fn()},DashboardNative:{
       hideBubble:jest.fn(async()=>true),
       getBattery:jest.fn(async()=>({level:70,charging:false})),
       getNetworkStatus:jest.fn(async()=>({wifi:true})),
@@ -829,4 +829,37 @@ it('keeps all shortcuts reachable through every legal grid move for one to thirt
      }
    }
  }
+});
+
+it('uses the chosen custom list and preserves the Add Task draft on list cancel',async()=>{
+  load.mockResolvedValue(DEFAULT_PRETTY);
+  await act(async()=>{app=create(<PrettyHome config={null} nonce={0} onSettings={()=>{}}/>);});
+  const touch=(label:string)=>app!.root.findAllByType('TouchableOpacity' as any).find(n=>n.props.accessibilityLabel===label)!;
+  const press=async(label:string)=>{await act(async()=>{touch(label).props.onPress();});};
+  await press('Create new task');
+  const input=()=>app!.root.findAllByType('TextInput' as any).find(n=>n.props.accessibilityLabel==='New task name')!;
+  await act(async()=>input().props.onChangeText('List test'));
+  await press('Choose task list');await press('Move to Example list');
+  await press('Choose task list');await press('Cancel');
+  expect(input().props.value).toBe('List test');
+  await press('Add');
+  expect(createNativeTodo).toHaveBeenLastCalledWith({title:'List test',due:null,listId:'test-list'});
+});
+
+it('finds nested notebooks and exits the whole draft with Cancel even with icons open',async()=>{
+  load.mockResolvedValue(DEFAULT_PRETTY);
+  (NativeModules.SuperSearchNative.listAll as jest.Mock).mockResolvedValue(
+    ['f\t1\t1\t/storage/emulated/0/Note/Folder/Project.note','f\t1\t1\t/storage/emulated/0/Note/../BadProject.note','f\t1\t1\t/storage/emulated/0/Note/Project.pdf'].join('\n'));
+  await act(async()=>{app=create(<PrettyHome config={null} nonce={0} onSettings={()=>{}}/>);});
+  const touch=(label:string)=>app!.root.findAllByType('TouchableOpacity' as any).find(n=>n.props.accessibilityLabel===label)!;
+  const press=async(label:string)=>{await act(async()=>{touch(label).props.onPress();});};
+  await press('Add Quick access shortcut');await press('Choose Notebook');
+  await act(async()=>app!.root.findAllByType('TextInput' as any).find(n=>n.props.accessibilityLabel==='Search notebooks')!.props.onChangeText('pRoJ'));
+  await act(async()=>{await new Promise(resolve=>setTimeout(resolve,180));});
+  expect(touch('Choose BadProject.note')).toBeUndefined();
+  expect(touch('Choose Project.pdf')).toBeUndefined();
+  await press('Choose Project.note');await press('Choose shortcut icon');expect(touch('Filled star / Favorites')).toBeTruthy();
+  await press('Cancel');
+  expect(app!.root.findAllByProps({testID:'quick-edit-window'})).toHaveLength(0);
+  expect(touch('Quick access: Project')).toBeUndefined();
 });
