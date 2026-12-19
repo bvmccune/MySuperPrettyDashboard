@@ -26,3 +26,17 @@ test('dashboard has no custom symbol engine, onboarding or notebook mutation hoo
  assert.doesNotMatch(source,/registerMotionListener|event_pen_up|createLinkedSymbolTask|SymbolSelector|Symbol search|['"]symbols['"]|insertKeyWord|deleteKeyWord/);
  assert.match(source,/createNativeTodo/);
 });
+
+test('dashboard review covers every retained requirement once and references existing source lines',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const docs=path.join(__dirname,'../docs');
+ const read=file=>fs.readFileSync(path.join(docs,file),'utf8');
+ const ids=source=>Array.from(source.matchAll(/^\| ([A-Z]+\d+) \|/gm),m=>m[1]);
+ const current=ids(read('ACTIVE_REQUIREMENTS.md')),audit=read('DASHBOARD_AUDIT.md');
+ assert.equal(current.length,106);
+ assert.equal(new Set(current).size,current.length);
+ assert.deepEqual(ids(audit),current);
+ const evidence=Array.from(audit.matchAll(/^\| [A-Z]+\d+ \| \[.*?\]\(([^#]+)#L(\d+)\)/gm));
+ assert.equal(evidence.length,current.length);
+ for(const [,file,line] of evidence)assert.ok(read(file).split('\n')[Number(line)-1]?.trim(),file+' line '+line);
+});

@@ -42,7 +42,14 @@ Requirements: H01–H09, Q01–Q14, T01–T13, C01–C08.
 - Check external event names/times/durations, ended-today visibility, overlaps, seven-day arrows/Today and event-detail return. Verify actual feed authorization/offline snapshots and supplied rich fields without invented values.
 - Create a note with the approved template/recognition/orientation flow; existing names must not be overwritten.
 
-## 4. Final acceptance record
+## 4. Regression checks after 279
+
+- Enter text on Home, switch to Keywords and submit once. Return to Home and confirm the field is clear. Switching to Dates must clear unrelated text.
+- Open Templates, use device Back and confirm the New Note draft remains. Try an existing name with different capitalization. Cancel without modifying the original.
+- During a folder permission failure, verify that Recent retains known rows and offers Retry for the active category. After access returns, Retry must restore the list without changing the chosen day or view.
+- Confirm exact-page shortcuts open the requested page. An invalid saved page must give a repair message without opening another page.
+
+## 5. Final acceptance record
 
 Record version, device/firmware, pass/fail requirement IDs, exact visible errors and reproduction steps. Measure initial/return/search/recognition latency, storage growth and battery behavior during ordinary use. Private notebooks, task text, photos and credentials stay private; public reports use synthetic reproduction data.
 

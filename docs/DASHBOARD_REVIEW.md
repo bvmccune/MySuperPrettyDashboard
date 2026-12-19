@@ -28,4 +28,4 @@ Keep native Favorites retrieval, Calendar opening directly to Today, native Quic
 
 ## Verification
 
-The dashboard-only source passed TypeScript, 208 Jest tests, four Node checks, the Java keyword reader test, 70 calendar navigation assertions and 83 calendar Worker tests. Metro built the Android JavaScript bundle. Native compilation and package checks run in the build workflow. No physical acceptance or public release is claimed.
+See the [106-item audit](DASHBOARD_AUDIT.md) for changes after 279, local results, source links and outstanding physical checks.

@@ -17,8 +17,18 @@ it('coalesces concurrent recent reads, reuses a warm snapshot, and preserves it 
   expect(read).toHaveBeenCalledTimes(1);expect(currentRecentSnapshot()).toEqual({paths:[fixture],mode:'opened'});
   invalidateRecentCache();
   read.mockRejectedValue(Error('Unavailable'));modified.mockRejectedValue(Error('Unavailable'));
-  expect(await readRecentDetailed()).toEqual({paths:[fixture],mode:'opened'});
+  expect(await readRecentDetailed()).toEqual({paths:[fixture],mode:'opened',partial:true});
   expect(read).toHaveBeenCalledTimes(2);
   modified.mockResolvedValue(['/storage/emulated/0/Note/New.note']);
   expect(await readRecentDetailed(true)).toEqual({paths:['/storage/emulated/0/Note/New.note'],mode:'modified'});
+});
+
+it('retains modified results across incomplete walks and bypasses the scanner cache on retry',async()=>{
+ read.mockRejectedValue(Error('No history'));
+ modified.mockResolvedValueOnce(['/storage/Note/A.note']);
+ await readRecentDetailed(true);
+ modified.mockImplementationOnce(async(_,force,partial)=>{expect(force).toBe(true);partial();return ['/storage/Note/B.note'];});
+ expect(await readRecentDetailed(true)).toEqual({mode:'modified',partial:true,paths:['/storage/Note/B.note','/storage/Note/A.note']});
+ modified.mockResolvedValueOnce([]);
+ expect(await readRecentDetailed(true)).toEqual({mode:'modified',paths:[]});
 });

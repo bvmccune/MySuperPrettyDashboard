@@ -593,11 +593,11 @@ function recentLog(m: string): void {
  *  A safe stand-in for /Recent/Recent.txt (recently OPENED), which the Chauvet
  *  firmware blocks even with FILE:READ granted. Uses the same bounded listDir walk
  *  as the scanner (listDir works on the in-scope /Note and /Document trees). */
-export async function recentModifiedFiles(limit: number): Promise<string[]> {
+export async function recentModifiedFiles(limit: number, force=false, onPartial?:()=>void): Promise<string[]> {
   const now = Date.now();
-  if (recentCache && now - recentCache.at < RECENT_TTL) return recentCache.files.slice(0, limit);
+  if (!force && recentCache && now - recentCache.at < RECENT_TTL) return recentCache.files.slice(0, limit);
   const out: {path: string; mtime: number}[] = [];
-  await walkRecent(RECENT_ROOTS, SKIP_DIR, 400, out);
+  let complete=await walkRecent(RECENT_ROOTS, SKIP_DIR, 400, out);
   // Mounted SD cards too (whole card, minus its system folders), on their own
   // budget so a big card can't crowd out internal storage.
   // The card walk is slow, so it keeps its own longer metadata cache.
@@ -606,12 +606,16 @@ export async function recentModifiedFiles(limit: number): Promise<string[]> {
     sdRecentCache = null;
   } else {
     const key = cards.join('|');
-    if (!sdRecentCache || sdRecentCache.key !== key || now - sdRecentCache.at >= SD_RECENT_TTL) {
+    if (force || !sdRecentCache || sdRecentCache.key !== key || now - sdRecentCache.at >= SD_RECENT_TTL) {
       const sd: {path: string; mtime: number}[] = [];
-      await walkRecent(cards, SD_SYSTEM_DIR, 200, sd);
-      sdRecentCache = {at: now, key, files: sd};
+      if(await walkRecent(cards, SD_SYSTEM_DIR, 200, sd)){
+        sdRecentCache = {at: now, key, files: sd};
+      }else{
+        complete=false;
+        out.push(...sd);
+      }
     }
-    out.push(...sdRecentCache.files);
+    if(sdRecentCache?.key===key)out.push(...sdRecentCache.files);
   }
   // Native file metadata only: never synthesize modification times from observed opens.
   out.sort((a,b)=>b.mtime-a.mtime||a.path.localeCompare(b.path));
@@ -623,11 +627,12 @@ export async function recentModifiedFiles(limit: number): Promise<string[]> {
   }
   recentLog('Recent candidates: '+out.length);
   const files = out.map(f => f.path);
-  recentCache = {at: now, files};
+  if(complete)recentCache = {at: now, files};else onPartial?.();
   return files.slice(0, limit);
 }
 
-async function walkRecent(roots: string[], skip: RegExp, maxDirs: number, out: {path: string; mtime: number}[]): Promise<void> {
+async function walkRecent(roots: string[], skip: RegExp, maxDirs: number, out: {path: string; mtime: number}[]): Promise<boolean> {
+  let complete=true;
   let frontier = roots.slice();
   const seen = new Set<string>();
   let dirs = 0;
@@ -639,7 +644,14 @@ async function walkRecent(roots: string[], skip: RegExp, maxDirs: number, out: {
       const slice = batch.slice(i, i + LIST_CONCURRENCY);
       dirs += slice.length;
       const lists = await Promise.all(
-        slice.map(d => DashboardNative.listDir(d).then((x: DirEntry[]) => x ?? []).catch(() => [] as DirEntry[])),
+        slice.map(async d=>{
+          try{
+            const entries=await DashboardNative.listDir(d);
+            if(Array.isArray(entries))return entries as DirEntry[];
+          }catch{}
+          complete=false;
+          return [];
+        }),
       );
       for (const entries of lists) {
         for (const e of entries) {
@@ -653,6 +665,7 @@ async function walkRecent(roots: string[], skip: RegExp, maxDirs: number, out: {
     }
     frontier = next;
   }
+  return complete && !frontier.length;
 }
 
 /** Note files (path + mtime) modified strictly after `since`, OLDEST-first, over

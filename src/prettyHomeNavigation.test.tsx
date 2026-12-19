@@ -759,3 +759,74 @@ it('preserves offline tasks through Search settings and clears them after an exp
   await act(async()=>app!.root.findByType(PrettySettings).props.onClose!());
   expect(touch('Edit task Saved offline task')).toBeUndefined();
 });
+
+it('retains compatible Home text and clears it on Dates or leaving Home',async()=>{
+  load.mockResolvedValue(DEFAULT_PRETTY);
+  await act(async()=>{app=create(<PrettyHome config={null} nonce={0} onSettings={()=>{}}/>);});
+  const input=()=>app!.root.findByProps({accessibilityLabel:'Search query'});
+  const mode=()=>app!.root.findByProps({compact:true}).props;
+  await act(async()=>input().props.onChangeText('review'));
+  await act(async()=>mode().onChange('keywords'));
+  expect(input().props.value).toBe('review');
+  await act(async()=>mode().onChange('dates'));
+  expect(input().props.value).toBe('');
+  await act(async()=>mode().onChange('all'));
+  await act(async()=>input().props.onChangeText('clear me'));
+  await act(async()=>app!.root.findByProps({accessibilityLabel:'Choose note name, type, template'}).props.onPress());
+  expect(input().props.value).toBe('');
+  const button=(label:string)=>app!.root.findAllByType('TouchableOpacity' as any).find(n=>n.findAllByType('Text' as any).some(t=>t.props.children===label))!;
+  await act(async()=>button('View All ›').props.onPress());
+  await act(async()=>app!.root.findByType('Modal' as any).props.onRequestClose());
+  expect(button('Create')).toBeTruthy();
+});
+
+it('blocks case collisions, unreadable directories and duplicate attempts after a lost response',async()=>{
+  const createNote=PluginFileAPI.createNote as jest.Mock;
+  createNote.mockClear();
+  const close=jest.fn();
+  await act(async()=>{app=create(<PrettyNoteCreate onClose={close}/>);});
+  await act(async()=>app!.root.findByProps({accessibilityLabel:'Notebook name'}).props.onChangeText('Review'));
+  const submit=()=>app!.root.findAllByType('TouchableOpacity' as any).find(n=>n.findAllByType('Text' as any).some(t=>t.props.children==='Create'))!.props.onPress();
+  list.mockResolvedValueOnce([{path:'/storage/emulated/0/Note/review.note'}]).mockResolvedValueOnce(null);
+  await act(async()=>{await submit();});
+  await act(async()=>{await submit();});
+  expect(createNote).not.toHaveBeenCalled();
+  createNote.mockRejectedValueOnce(new Error('response lost'));
+  await act(async()=>{await Promise.all([submit(),submit()]);});
+  expect(createNote).toHaveBeenCalledTimes(1);
+  expect(close).not.toHaveBeenCalled();
+  list.mockResolvedValueOnce([]).mockResolvedValueOnce([{path:'/storage/emulated/0/Note/Review.note'}]);
+  createNote.mockResolvedValueOnce({success:false});
+  await act(async()=>{await submit();});
+  expect(createNote).toHaveBeenCalledTimes(2);
+  expect(close).not.toHaveBeenCalled();
+});
+
+it('refuses an invalid saved exact page without falling back to last viewed',async()=>{
+  load.mockResolvedValue({...DEFAULT_PRETTY,quick:[{kind:'note-page',path:'/storage/emulated/0/Note/Example.note',label:'Invalid page',page:0}]});
+  await act(async()=>{app=create(<PrettyHome config={null} nonce={0} onSettings={()=>{}}/>);});
+  (openFile as jest.Mock).mockClear();
+  const visible=app!.root.findAll(n=>String(n.props.testID).startsWith('fit-visible-'))
+    .flatMap(n=>n.findAllByProps({accessibilityLabel:'Quick access: Invalid page'}));
+  await act(async()=>visible[0].props.onPress());
+  expect(openFile).not.toHaveBeenCalled();
+  expect(app!.root.findAllByType('Text' as any).some(n=>String(n.props.children).startsWith('Invalid shortcut page'))).toBe(true);
+});
+
+it('keeps all shortcuts reachable through every legal grid move for one to thirty pins',()=>{
+ const {quickMoveTarget,swapQuickPins}=require('./prettyQuickLayout');
+ for(let count=1;count<=30;count++){
+   const pins=Array.from({length:count},(_,i)=>i);
+   for(const from of pins)for(const [dir,delta] of Object.entries({up:-2,down:2,left:-1,right:1})){
+     const dest=from+delta;
+     const valid=dest>=0&&dest<count&&(Math.abs(delta)===2||Math.floor(from/2)===Math.floor(dest/2));
+     const target=quickMoveTarget(from,dir,count);
+     expect(target).toBe(valid?dest:null);
+     if(valid){
+       const moved=swapQuickPins(pins,from,dest);
+       expect(moved[dest]).toBe(from);
+       expect(swapQuickPins(moved,dest,from)).toEqual(pins);
+     }
+   }
+ }
+});

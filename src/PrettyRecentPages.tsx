@@ -18,9 +18,11 @@ import {DEFAULT_METADATA,MetadataCriteria,relevantMetadata,useNativeResultMetada
 type ViewMode='list'|'grid';
 type Category=RecentCategory;
 const ICONS={opened:approvedIcon('B15'),notes:approvedIcon('B83'),pages:approvedIcon('B26')};
-export function PrettyRecentPages({day,onDay,onClose,onOpen,opened,created,recentMode,bodySize,secondarySize,scale}:{day:string;onDay:(day:string)=>void;onClose:()=>void;onOpen:(path:string,page:number)=>void;opened:RecentFile[];created:RecentCreated[];recentMode:'opened'|'modified';bodySize:number;secondarySize:number;scale:number}){
+export function PrettyRecentPages({recentIncomplete,notesIncomplete,onRetryRecent,onRetryNotes,day,onDay,onClose,onOpen,opened,created,recentMode,bodySize,secondarySize,scale}:{recentIncomplete?:boolean;notesIncomplete?:boolean;onRetryRecent?:()=>Promise<void>;onRetryNotes?:()=>Promise<void>;day:string;onDay:(day:string)=>void;onClose:()=>void;onOpen:(path:string,page:number)=>void;opened:RecentFile[];created:RecentCreated[];recentMode:'opened'|'modified';bodySize:number;secondarySize:number;scale:number}){
   const [index,setIndex]=useState<Index|null>(null);
   const [category,setCategory]=useState<Category>('opened');
+  const [retrying,setRetrying]=useState(false);
+  const retry=category==='opened'&&recentIncomplete?onRetryRecent:category==='notes'&&notesIncomplete?onRetryNotes:undefined;
   const [mode,setMode]=useState<ViewMode>('list');
   const [page,setPage]=useState(0);
   const [dateOpen,setDateOpen]=useState(false);
@@ -83,20 +85,28 @@ export function PrettyRecentPages({day,onDay,onClose,onOpen,opened,created,recen
       {(metadata.sort!=='default'||metadataFilterActive(metadata))&&<Text style={{...rowMeta,marginBottom:6*scale}}>{metadata.sort!=='default'?'Sort: '+metadataLabel(metadata.sort)+(metadata.descending?' ↓':' ↑'):''}{metadataFilterActive(metadata)?'  Filter: '+metadataLabel(metadata.filter):''}</Text>}
       {metadataLoading&&<Text style={rowMeta}>Reading saved file metadata…</Text>}{!metadataLoading&&metadataUnknown>0&&<Text style={rowMeta}>{metadataUnknown} results without the selected metadata.</Text>}
       {category==='opened'&&recentMode==='modified'&&<Text style={{...rowMeta,marginBottom:6*scale}}>Open history unavailable; showing recently modified files.</Text>}
+      {retry&&<View style={{flexDirection:'row',alignItems:'center'}}>
+        <Text accessibilityRole="alert" style={{...rowMeta,flex:1}}>Some folders could not be checked. Results may be incomplete.</Text>
+        <TouchableOpacity accessibilityLabel="Retry recent files" accessibilityRole="button" disabled={retrying}
+          onPress={async()=>{setRetrying(true);try{await retry();}finally{setRetrying(false);}}}
+          style={{minHeight:44,justifyContent:'center',paddingHorizontal:12*scale,borderWidth:1}}>
+          <Text style={rowText}>{retrying?'Reading…':'Retry'}</Text>
+        </TouchableOpacity>
+      </View>}
       {category==='pages'&&!!progress&&<Text style={rowMeta}>{progress}</Text>}{category==='pages'&&!!error&&<View><Text accessibilityRole="alert" style={rowMeta}>{error}</Text><TouchableOpacity accessibilityRole="button" accessibilityLabel="Retry notebook activity" onPress={retryActivity} style={{alignSelf:'flex-start',minHeight:44*scale,justifyContent:'center',paddingHorizontal:12*scale,marginVertical:8*scale,borderWidth:1,borderColor:'#111'}}><Text style={rowText}>Retry</Text></TouchableOpacity></View>}
       <HeavyRule scale={scale}/>
     </View>
     {filterOpen&&<PrettyWindow title="Filter / Sort" testID="recent-filter-window" widthFraction={.76} heightFraction={.8} onClose={()=>setFilterOpen(false)} rightAction={{label:'Done',onPress:()=>setFilterOpen(false)}}><ScrollView style={{flex:1}} keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:18*scale}}><PrettyMetadataControls value={metadata} onChange={changeMetadata} fields={metadataFields} scale={scale}/></ScrollView></PrettyWindow>}
     {dateOpen&&<PrettyDatePickerWindow value={day} onCancel={()=>setDateOpen(false)} onSave={value=>{setDateOpen(false);onDay(value);setPage(0);}}/>}
     {mode==='grid'?<>
-      {visible.length?<PageGallery rows={visible} scale={scale} visit={visit} onOpen={row=>onOpen(row.path,row.openPage)}/>:<View style={{flex:1,padding:gutter}}>{!(category==='pages'&&(progress||error))&&<Text style={rowText}>{empty}</Text>}</View>}
+      {visible.length?<PageGallery rows={visible} scale={scale} visit={visit} onOpen={row=>onOpen(row.path,row.openPage)}/>:<View style={{flex:1,padding:gutter}}>{!retry&&!(category==='pages'&&(progress||error))&&<Text style={rowText}>{empty}</Text>}</View>}
       <PrettyPagination page={shown} total={total} scale={scale} onChange={setPage}/>
     </>:<ScrollView style={{flex:1}} contentContainerStyle={{paddingHorizontal:gutter}}>
       {rows.map(row=><PrettyResultRow key={row.path+':'+row.page} name={stem(row.path)} scale={scale}
         icon={category==='opened'&&!/\.note$/i.test(row.path)?'B70':category==='pages'?'B26':category==='notes'?'B83':'B15'}
         page={row.exact?row.page:undefined} trailing={timestamp(row.at)} onPress={()=>onOpen(row.path,row.openPage)}/>)}
 
-      {!count&&!(category==='pages'&&(progress||error))&&<Text style={{...rowText,paddingVertical:12*scale}}>{empty}</Text>}
+      {!count&&!retry&&!(category==='pages'&&(progress||error))&&<Text style={{...rowText,paddingVertical:12*scale}}>{empty}</Text>}
     </ScrollView>}
   </View>;
 }

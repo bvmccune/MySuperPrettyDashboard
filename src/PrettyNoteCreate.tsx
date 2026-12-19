@@ -67,7 +67,7 @@ function TemplatePreview({kind,portrait}:{kind:string;portrait:boolean}){
     </View>}
   </View>;
 }
-export function PrettyNoteCreate({onClose,onCreated}:{onClose:()=>void;onCreated?:(path:string)=>void}):React.JSX.Element{
+export function PrettyNoteCreate({onClose,onCreated,onBackHandler}:{onBackHandler?:(handler:(()=>void)|null)=>void;onClose:()=>void;onCreated?:(path:string)=>void}):React.JSX.Element{
   const [name,setName]=useState(()=>defaultNoteName());
   const nameInput=useRef<TextInput>(null);
   const [mode,setMode]=useState<0|1>(1);
@@ -76,6 +76,11 @@ export function PrettyNoteCreate({onClose,onCreated}:{onClose:()=>void;onCreated
   const [templates,setTemplates]=useState<Template[]>([]);
   const [selected,setSelected]=useState('');
   const [busy,setBusy]=useState(false);
+  const saving=useRef(false);
+  useEffect(()=>{
+    onBackHandler?.(()=>{if(!saving.current){if(viewAll)setViewAll(false);else onClose();}});
+    return ()=>onBackHandler?.(null);
+  },[viewAll,onClose,onBackHandler]);
   const [message,setMessage]=useState('');
   useEffect(()=>{
     let active=true;
@@ -89,27 +94,30 @@ export function PrettyNoteCreate({onClose,onCreated}:{onClose:()=>void;onCreated
     return ()=>{active=false;};
   },[]);
   const create=async()=>{
-    if(busy)return;
+    if(busy||saving.current)return;
     const title=name.trim();
     if(!title){setMessage('Enter a notebook name.');return;}
     if(/[\/\\:*?"<>|]/.test(title)||title==='.'||title==='..'){
       setMessage('Please choose a name without / \\ : * ? " < > |');return;
     }
     if(!selected){setMessage('Select a template before creating a note.');return;}
-    setBusy(true);setMessage('');
+    saving.current=true;setBusy(true);setMessage('');
     try{
       const path=BASE+'/'+title+'.note';
-      // Never overwrite an existing note accidentally.
-      const listed:any[]=await DashboardNative.listDir(BASE);
-      if(Array.isArray(listed)&&listed.some((entry:any)=>entry.path===path)){
-        throw new Error('A note already exists with that name. Choose a different name.');
-      }
+      const verifyAvailable=async()=>{
+        const listed=await DashboardNative.listDir(BASE);
+        if(!Array.isArray(listed)||listed.some(entry=>typeof entry?.path!=='string'))
+          throw new Error('Could not verify notebook names. Try again.');
+        if(listed.some(entry=>entry.path.toLowerCase()===path.toLowerCase()))
+          throw new Error('A note already exists with that name. Choose a different name.');
+      };
       const chosen=templates.find(t=>t.vUri===selected);
       if(!chosen)throw new Error('Selected template is unavailable.');
-      const candidates=[chosen.name,chosen.vUri].filter(Boolean);
+      const candidates=[...new Set([chosen.name,chosen.vUri].filter(Boolean))];
       let last='Supernote refused to create the note.';
       let created=false;
       for(const template of candidates){
+        await verifyAvailable();
         try {
           const result:any=await PluginFileAPI.createNote({
             notePath:path,template,mode,isPortrait:portrait,
@@ -117,15 +125,19 @@ export function PrettyNoteCreate({onClose,onCreated}:{onClose:()=>void;onCreated
           if(result?.success===true&&result?.result!==false){
             created=true;break;
           }
+          // Only a definite refusal permits retry with the alternate template identifier.
+          if(result?.success!==false&&result?.result!==false)throw new Error();
           last=String(result?.error?.message||last);
-        }catch(e:any){last=String(e?.message||e);}
+         }catch{
+          throw new Error('Creation could not be confirmed. Check the Note folder before trying again.');
+        }
       }
       if(!created)throw new Error(last);
       onCreated?.(path);
       onClose();
       await openFile(path);
     }catch(e:any){setMessage(String(e?.message||e));}
-    finally{setBusy(false);}
+    finally{saving.current=false;setBusy(false);}
   };
   const text=(size:number,weight:'400'|'600'='400')=>({fontFamily:FONT,fontSize:size,fontWeight:weight,color:'#000'} as const);
   const preferred=['white','task_list','list_format','arabic_line_ruling'];

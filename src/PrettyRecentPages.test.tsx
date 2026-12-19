@@ -76,3 +76,20 @@ it('returns from the shared filter window with Close, Done, or native Back while
  expect(app.root.findAllByType(PrettyWindow)).toHaveLength(0);expect(labels()).toEqual(['Open Alpha','Open Zebra']);
  expect(find('Modified').props.accessibilityState.selected).toBe(true);expect(onClose).not.toHaveBeenCalled();expect(onDay).not.toHaveBeenCalled();expect(updateIndex).not.toHaveBeenCalled();
 });
+
+it('routes incomplete folder retries only to the selected category and keeps Today',async()=>{
+ const recent=jest.fn(async()=>{}),notes=jest.fn(async()=>{});
+ await act(async()=>{app=create(<PrettyRecentPages day={day} onDay={onDay} onClose={onClose} onOpen={onOpen}
+  opened={[]} created={[]} recentMode="modified" bodySize={21} secondarySize={16} scale={1}
+  recentIncomplete notesIncomplete onRetryRecent={recent} onRetryNotes={notes}/>);});
+ expect(text('No recent files.')).toBe(false);
+ await press('Retry recent files');
+ expect(recent).toHaveBeenCalledTimes(1);
+ expect(notes).not.toHaveBeenCalled();
+ await press('New notes');
+ await press('Retry recent files');
+ expect(notes).toHaveBeenCalledTimes(1);
+ expect(recent).toHaveBeenCalledTimes(1);
+ expect(updateIndex).not.toHaveBeenCalled();
+ expect(find('Today')).toBeTruthy();
+});

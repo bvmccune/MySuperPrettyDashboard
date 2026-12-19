@@ -274,7 +274,7 @@ jobs:
           asset="SmartyNote-${SMARTYNOTE_VERSION}.snplg"
           file="build/outputs/$asset"
           digest="$(sha256sum "$file" | cut -d' ' -f1)"
-          gh release create "$tag" "$file" --target "$GITHUB_SHA" --draft             --title "SmartyNote ${SMARTYNOTE_VERSION}"             --notes "Dashboard release with native keyword browsing, task pagination, linked-note verification and more compact Recent and Search rows. Retains native Stars and manual To-do. Experimental custom symbols and automated tasks are removed. Automated checks passed. Physical Manta acceptance remains open. SHA-256: $digest"
+          gh release create "$tag" "$file" --target "$GITHUB_SHA" --draft             --title "SmartyNote ${SMARTYNOTE_VERSION}"             --notes "Dashboard release. Fixes compatible search text, notebook creation retries, template navigation, partial Recent results, stale page metadata and invalid shortcut pages. Retains manual tasks, native Stars and keyword browsing. Custom symbols and automatic task creation remain removed. All 106 requirements reviewed. Physical Manta and live account acceptance remain open. See https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/DASHBOARD_AUDIT.md for the review. SHA-256: $digest"
           mkdir -p "$RUNNER_TEMP/verified"
           gh release download "$tag" --pattern "$asset" --dir "$RUNNER_TEMP/verified"
           cmp "$file" "$RUNNER_TEMP/verified/$asset"

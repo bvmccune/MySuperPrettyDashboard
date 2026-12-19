@@ -36,3 +36,36 @@ it('invalidates native metadata when a source file or indexed page revision chan
  expect(metadataRequestKey(rows,false,true,index)).not.toBe(before);
  expect(metadataRequestKey(rows,false,false,index)).toBe('[]');
 });
+
+it('rejects outdated indexed pages when native reads fail or size changes at equal mtime',()=>{
+ const row=rows[0],path=row.path;
+ const index:any={files:[],notes:{[path]:{mtime:100,size:100,pages:[{p:2,last:60}]}}};
+ const snapshot={files:{[path]:{path,mtime:100,size:100}},notes:{}};
+ expect(metadataValue(row,'handwriting',snapshot,index)).toBe(60);
+ snapshot.files[path].size=120;
+ expect(metadataValue(row,'handwriting',snapshot,index)).toBeUndefined();
+ expect(applyMetadata([row],{...DEFAULT_METADATA,filter:'pageCount',min:'1'},snapshot,index)).toEqual([]);
+ snapshot.files[path].size=100;
+ snapshot.files[path].mtime=200;
+ expect(metadataValue(row,'pageCount',snapshot,index)).toBeUndefined();
+});
+
+it('sorts all nine fields both ways and filters by folder without changing exact targets',()=>{
+ const left={...rows[0],name:'B'},right={...rows[1],name:'A'};
+ const cases=[
+  ['name',right],['modified',left],['created',left],['pageCreated',left],
+  ['size',right],['pageCount',right],['handwriting',left]
+ ] as const;
+ for(const [sort,first] of cases){
+   const asc=applyMetadata([left,right],{...DEFAULT_METADATA,sort,descending:false},data);
+   expect(asc[0]).toBe(first);
+   expect(applyMetadata([left,right],{...DEFAULT_METADATA,sort,descending:true},data)).toEqual([...asc].reverse());
+ }
+ const folder={path:'/storage/Archive/Folder',page:-1};
+ for(const sort of ['folder','type'] as const){
+   expect(applyMetadata([left,folder],{...DEFAULT_METADATA,sort,descending:false},data)).toEqual([folder,left]);
+   expect(applyMetadata([left,folder],{...DEFAULT_METADATA,sort,descending:true},data)).toEqual([left,folder]);
+ }
+ expect(applyMetadata([left,folder],{...DEFAULT_METADATA,filter:'folder',text:'NOTE'},data)).toEqual([left]);
+ expect(metadataValue({...left,exact:false},'pageCreated',data)).toBeUndefined();
+});

@@ -59,6 +59,6 @@ Review generated packages for private material and required licenses. Historical
 
 ## Release evidence and acceptance
 
-Preserve production rollback 00.11.137 and remain in `01.15.BBB` until another actual physical review; BBB is the immutable CI build number. Follow the [release checklist](search-symbol-release-checklist.md) and [current cycle ledger](01.15-device-test.md). Distinguish source implementation, automated checks, packaged release and physical acceptance.
+Preserve rollback 00.11.137. The active cycle is 01.18.BBB with the immutable workflow run number. See the [current audit](DASHBOARD_AUDIT.md) and [acceptance criteria](DEVICE_TEST_NEXT.md). Older cycle notes below are historical.
 
 The recorded 01.15.272 evidence remains historical. The navigation/window/Settings, singleton, native-cache and inactive-code changes now have their own passing record: [01.15.274](https://github.com/bvmccune/MySuperPrettyDashboard/releases/tag/v01.15.274), application source [`fe74e71e6c7bf8287812256ce66d99e246c3b174`](https://github.com/bvmccune/MySuperPrettyDashboard/commit/fe74e71e6c7bf8287812256ce66d99e246c3b174), [independent validation 143](https://github.com/bvmccune/MySuperPrettyDashboard/actions/runs/48713663126) and [native build 274](https://github.com/bvmccune/MySuperPrettyDashboard/actions/runs/48713663106). Do not infer successful native behavior, exact typography, pen input, task routing, conversion persistence or device performance from a documentation update or a passing source test.

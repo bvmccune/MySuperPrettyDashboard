@@ -89,6 +89,7 @@ type Overlay='search'|'recent'|'agenda'|'new-note'|'quick-edit'|'quick-remove'|'
 type Task=NativeTodo;
 interface CreatedNote {path:string;createdAt:number;mtime?:number}
 let createdSnapshot:CreatedNote[]=[];
+let createdIncomplete=false;
 let createdAt=0;
 let createdPending:Promise<CreatedNote[]>|null=null;
 function getCreatedNotes(force=false):Promise<CreatedNote[]>{
@@ -110,6 +111,7 @@ function getCreatedNotes(force=false):Promise<CreatedNote[]>{
    }catch{incomplete=true;}
   }
   if(queue.length)incomplete=true;
+  createdIncomplete=incomplete;
   const merged=incomplete?[...new Map([...createdSnapshot,...notes].map(n=>[n.path,n])).values()]:notes;
   createdSnapshot=merged.sort((a,b)=>b.createdAt-a.createdAt);
   createdAt=Date.now();return createdSnapshot;
@@ -224,7 +226,7 @@ export function PrettyHome({config,nonce,onSettings}:{
   const [battery,setBattery]=useState<{level:number;charging:boolean}|null>(null);
   const [network,setNetwork]=useState<{wifi:boolean}|null>(null);
   const [recent,setRecent]=useState<string[]>(()=>currentRecentSnapshot?.()?.paths.filter(p=>FILE_RE.test(p))??[]);
-  const [recentMode,setRecentMode]=useState<'opened'|'modified'>(()=>currentRecentSnapshot?.()?.mode??'opened');
+  const [recentMode,setRecentMode]=useState<'opened'|'modified'>(()=>currentRecentSnapshot?.()?.mode??'modified');
   const [tasks,setTasks]=useState<Task[]>(()=>currentNativeTaskSnapshot?.()?.tasks??[]);
   const [taskError,setTaskError]=useState('');
   const [taskLoading,setTaskLoading]=useState(()=>!currentNativeTaskSnapshot?.());
@@ -281,8 +283,9 @@ export function PrettyHome({config,nonce,onSettings}:{
   const [searchMode,setSearchMode]=useState<SearchMode>('all');
   const searchModeChanged=useRef(false);
   useEffect(()=>{let live=true;void loadSearchMode().then(m=>{if(live&&!searchModeChanged.current)setSearchMode(m);});return()=>{live=false;};},[]);
-  const changeSearchMode=(m:SearchMode)=>{searchModeChanged.current=true;setSearchMode(m);setSearchText('');};
+  const changeSearchMode=(m:SearchMode)=>{searchModeChanged.current=true;setSearchMode(m);if(m==='dates'||searchMode==='dates')setSearchText('');};
   const [searchText,setSearchText]=useState('');
+  useEffect(()=>{if(overlay||settingsPane)setSearchText('');},[overlay,settingsPane]);
   const [searchQuery,setSearchQuery]=useState('');
   const [searchLaunchMode,setSearchLaunchMode]=useState<SearchMode>('all');
   const openSearch=()=>{setSearchLaunchMode(searchMode);setSearchQuery(searchText.trim());setSearchText('');setOverlay('search');};
@@ -293,6 +296,8 @@ export function PrettyHome({config,nonce,onSettings}:{
   const [quickBrowseKind,setQuickBrowseKind]=useState<'note'|'document'|'folder'|undefined>(undefined);
   const searchBack=useRef<(()=>void)|null>(null);
   const setSearchBackHandler=useCallback((handler:(()=>void)|null)=>{searchBack.current=handler;},[]);
+  const noteBack=useRef<(()=>void)|null>(null);
+  const setNoteBackHandler=useCallback((handler:(()=>void)|null)=>{noteBack.current=handler;},[]);
   const quickBack=useRef<(()=>void)|null>(null);
   const setQuickBackHandler=useCallback((handler:(()=>void)|null)=>{quickBack.current=handler;},[]);
   const [quickSelected,setQuickSelected]=useState<number|null>(null);
@@ -354,8 +359,21 @@ export function PrettyHome({config,nonce,onSettings}:{
     return ()=>{live=false;};
   },[config,nonce]);
 
+  const [recentIncomplete,setRecentIncomplete]=useState(false);
+  const [notesIncomplete,setNotesIncomplete]=useState(createdIncomplete);
+  const scanRecent=useCallback(async(force=false)=>{
+    lastRecentRead.current=Date.now();
+    try{
+      const result=await readRecentDetailed(force);
+      setRecentIncomplete(!!result.partial);
+      setRecentMode(result.mode);
+      const next=result.paths.filter(p=>FILE_RE.test(p));
+      setRecent(old=>old.length===next.length&&old.every((v,i)=>v===next[i])?old:next);
+    }catch{setRecentIncomplete(true);}
+  },[]);
   const scanCreated=useCallback(async(force=false)=>{
     const notes=await getCreatedNotes(force);
+    setNotesIncomplete(createdIncomplete);
     setCreatedNotes(old=>old===notes?old:notes);
     setCreatedDays(old=>{const next=new Set(notes.map(n=>dateKey(new Date(n.createdAt))));return old.size===next.size&&[...old].every(k=>next.has(k))?old:next;});
   },[]);
@@ -370,8 +388,7 @@ export function PrettyHome({config,nonce,onSettings}:{
     // Independent refresh paths: no network request gates the note scan.
     void refreshCalendar(force).then(value=>{setCalendar(value);}).catch(()=>{});
     if(force||started-lastRecentRead.current>=30000){
-      lastRecentRead.current=started;
-      void readRecentDetailed(force).then(r=>{setRecentMode(r.mode);const next=r.paths.filter(p=>FILE_RE.test(p));setRecent(old=>old.length===next.length&&old.every((v,i)=>v===next[i])?old:next);}).catch(()=>{});
+      void scanRecent(force);
     }
     void scanCreated(force).catch(()=>{});
     }
@@ -396,7 +413,7 @@ export function PrettyHome({config,nonce,onSettings}:{
       setTaskError(result.truncated?'Supernote returned an incomplete task list.':'');
     }).catch(e=>{if(generation===taskReadGeneration.current){setTaskFresh(false);setTaskError(String(e?.message||'Supernote To-do unavailable'));}})
       .finally(()=>{taskReadPending.current=false;if(generation===taskReadGeneration.current)setTaskLoading(false);});
-  },[scanCreated]);
+  },[scanCreated,scanRecent]);
 
   useEffect(()=>{
     let live=true;
@@ -417,7 +434,7 @@ export function PrettyHome({config,nonce,onSettings}:{
       if(AppState.currentState==='active')refreshCalendar(false).then(setCalendar).catch(()=>{});
     },CALENDAR_REFRESH_MS);
     const wake=AppState.addEventListener('change',state=>{
-      if(state==='active')refresh();
+      if(state==='active')refresh();else if(state==='background')setSearchText('');
     });
     const sub=DeviceEventEmitter.addListener('dashboard_refresh_all',()=>refresh(true));
     return()=>{clearInterval(minute);clearInterval(calendarTimer);wake.remove();sub.remove();};
@@ -555,6 +572,8 @@ export function PrettyHome({config,nonce,onSettings}:{
     else if(item.path==='app:stars')openStarsSearch();
     else if(item.path==='app:favorites')openNativeFavorites();
     else if(item.kind==='folder')openFolder(item.path);
+    else if(item.kind==='note-page'&&(!Number.isSafeInteger(item.page)||item.page<1||item.page>2147483647))
+      setQuickError('Invalid shortcut page. Hold the shortcut to edit its link.');
     else openFile(item.path,item.kind==='note-page'?item.page:0);
   };
   const close=()=>{setOverlay(null);setSelectedEvent(null);setLinkFailure(null);setSettingsPane(null);leavePlugin();};
@@ -776,9 +795,10 @@ export function PrettyHome({config,nonce,onSettings}:{
     </View>
 
     <Modal transparent={overlay==='quick-edit'||overlay==='quick-remove'||overlay==='quick-link'||overlay==='task-create'||overlay==='task-edit'||overlay==='task-move'||overlay==='task-delete'} animationType="none" visible={overlay!==null}
-      onRequestClose={()=>{if(settingsPane){settingsBack.current?.();return;}if(overlay==='search'&&searchBack.current){searchBack.current();return;}if(overlay==='quick-edit'){quickBack.current?.();return;}if(!taskBusy&&!quickBusy){if(datePickerOpen){setDatePickerOpen(false);if(overlay==='task-edit'&&directDue){setDirectDue(false);setOverlay(null);}}else setOverlay(null);}}}>
+      onRequestClose={()=>{if(settingsPane){settingsBack.current?.();return;}if(overlay==='new-note'){noteBack.current?.();return;}if(overlay==='search'&&searchBack.current){searchBack.current();return;}if(overlay==='quick-edit'){quickBack.current?.();return;}if(!taskBusy&&!quickBusy){if(datePickerOpen){setDatePickerOpen(false);if(overlay==='task-edit'&&directDue){setDirectDue(false);setOverlay(null);}}else setOverlay(null);}}}>
       <View style={overlay==='quick-edit'||overlay==='quick-remove'||overlay==='quick-link'||overlay==='task-create'||overlay==='task-edit'||overlay==='task-move'||overlay==='task-delete'?{flex:1,backgroundColor:'rgba(0,0,0,0.12)',justifyContent:'center',alignItems:'center',padding:18*s}:styles.screen}>
-          {overlay==='recent'?<PrettyRecentPages day={selectedDay} onDay={setSelectedDay} onClose={()=>setOverlay(null)} opened={recent.map(path=>({path,mtime:fileInfo[path]?.mtime??0}))} created={notes.map(n=>({path:n.path,createdAt:n.createdAt,mtime:n.mtime??fileInfo[n.path]?.mtime??0}))} recentMode={recentMode} bodySize={body} secondarySize={secondary} scale={s} onOpen={(path,page)=>{setOverlay(null);openFile(path,page);}}/>:overlay==='search'?<SearchScreen settingsOpen={settingsPane!==null} onOpenSettings={openIntegratedSettings} onBackHandler={setSearchBackHandler} initialSubmit initialMode={searchLaunchMode} onModeChange={changeSearchMode} initialQuery={searchQuery} onClose={()=>setOverlay(null)} onBack={()=>setOverlay(null)} onNativeSearch={nativeSearch}
+          {overlay==='recent'?<PrettyRecentPages recentIncomplete={recentIncomplete} notesIncomplete={notesIncomplete}
+            onRetryRecent={()=>{setRefreshTick(v=>v+1);return scanRecent(true);}} onRetryNotes={()=>scanCreated(true)} day={selectedDay} onDay={setSelectedDay} onClose={()=>setOverlay(null)} opened={recent.map(path=>({path,mtime:fileInfo[path]?.mtime??0}))} created={notes.map(n=>({path:n.path,createdAt:n.createdAt,mtime:n.mtime??fileInfo[n.path]?.mtime??0}))} recentMode={recentMode} bodySize={body} secondarySize={secondary} scale={s} onOpen={(path,page)=>{setOverlay(null);openFile(path,page);}}/>:overlay==='search'?<SearchScreen settingsOpen={settingsPane!==null} onOpenSettings={openIntegratedSettings} onBackHandler={setSearchBackHandler} initialSubmit initialMode={searchLaunchMode} onModeChange={changeSearchMode} initialQuery={searchQuery} onClose={()=>setOverlay(null)} onBack={()=>setOverlay(null)} onNativeSearch={nativeSearch}
             openFile={(path,page)=>{setOverlay(null);openFile(path,page);}} openFolder={path=>{setOverlay(null);openFolder(path);}}
             openDocument={path=>{setOverlay(null);openFile(path);}}
             version={BUILD_LABEL} credit="Based on SuperSearch by weedwhitesandwine · MIT license"/>:overlay==='quick-edit'?<View testID="quick-edit-window" style={{width:width*(quickAction==='rename'?0.70:0.76),...(quickAction==='rename'?{}:{height:height*.76}),maxHeight:'94%',borderWidth:1,borderColor:INK,backgroundColor:PAPER}}><PrettyQuickEditor windowAction={quickAction} initialBrowseKind={quickBrowseKind} prefs={prefs} initialIndex={quickEditIndex??-1} onBackHandler={setQuickBackHandler} onSaved={next=>{setPrefs(next);setOverlay(null);clearQuickSelection();}} onClose={()=>setOverlay(null)}/></View>:overlay==='quick-link'&&quickIndex!==null&&prefs?<View testID="quick-link-window" style={{width:width*.44,aspectRatio:.69,maxHeight:'94%',borderWidth:1,borderColor:INK,backgroundColor:PAPER}}><View style={{paddingVertical:17*td,paddingHorizontal:23*td,borderBottomWidth:1,borderColor:DARK_GRAY}}><Txt native size={18*td} weight={400} style={{textAlign:'center'}}>Link type</Txt></View><ScrollView style={{flex:1}} contentContainerStyle={{paddingHorizontal:23*td,paddingVertical:18*td,gap:5*td}}><Txt native size={14*td} muted>Current link</Txt><View style={{flexDirection:'row',alignItems:'center',gap:10*td,paddingVertical:8*td,opacity:.65}}><Glyph name={quickIcon({...prefs.quick[quickIndex],icon:undefined})} size={24*td}/><Txt native size={17*td} lines={2} style={{flex:1}}>{prefs.quick[quickIndex].path==='app:calendar'?'Calendar':prefs.quick[quickIndex].path==='app:stars'?'Stars':prefs.quick[quickIndex].path==='app:favorites'?'Favorites (unavailable)':fileTitle(prefs.quick[quickIndex].path)}</Txt></View><View style={{height:1,backgroundColor:INK}}/>{([['Notebook','B15','note'],['Folder','B02','folder'],['Document','B70','document'],['Stars','B05','app:stars'],['Calendar','B13','app:calendar']] as const).map(([label,icon,dest])=><TouchableOpacity key={dest} accessibilityRole="button" accessibilityLabel={'Link to '+label} disabled={quickBusy||quickLinkUnavailable(dest)} accessibilityState={{disabled:quickBusy||quickLinkUnavailable(dest)}} onPress={()=>dest==='app:stars'||dest==='app:calendar'?changeQuickAppLink(dest):openQuickEditor(quickIndex,'link',dest)} style={{minHeight:42*td,flexDirection:'row',alignItems:'center',gap:10*td,opacity:quickLinkUnavailable(dest)?0.4:1}}><Glyph name={icon} size={24*td}/><Txt native size={17*td}>{label}</Txt></TouchableOpacity>)}{!!quickError&&<Txt native size={15*td}>{quickError}</Txt>}</ScrollView><View style={{paddingVertical:20*td,borderTopWidth:1,borderColor:DARK_GRAY,alignItems:'center'}}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Cancel" disabled={quickBusy} onPress={()=>{setOverlay(null);setQuickError('');}} style={{minWidth:110*td,paddingVertical:10*td,borderWidth:1,borderColor:INK,alignItems:'center'}}><Txt native size={17*td}>Cancel</Txt></TouchableOpacity></View></View>:overlay==='quick-remove'&&quickIndex!==null&&prefs?<View style={{width:width*.70,borderWidth:1,borderColor:INK,backgroundColor:PAPER,padding:22*td,gap:18*td}}><Txt native size={18*td}>Prompt</Txt><View style={{flexDirection:'row',alignItems:'center',gap:12*td}}><Glyph name="B81" size={34*td}/><View style={{flex:1}}><Txt native size={17*td}>Remove this shortcut? The original file or folder will be kept.</Txt></View></View>{!!quickError&&<Txt native size={16*td}>{quickError}</Txt>}<View style={{flexDirection:'row',justifyContent:'flex-end',gap:12*td}}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Cancel" disabled={quickBusy} onPress={()=>{setOverlay(null);setQuickError('');}} style={{padding:10*td,borderWidth:1,borderColor:INK}}><Txt native size={17*td}>Cancel</Txt></TouchableOpacity><TouchableOpacity accessibilityRole="button" accessibilityLabel="Confirm remove shortcut" disabled={quickBusy} onPress={()=>void saveQuick({...prefs,quick:prefs.quick.filter((_,i)=>i!==quickIndex)},()=>{clearQuickSelection();setOverlay(null);})} style={{padding:10*td,backgroundColor:INK}}><Txt native size={17*td} style={{color:PAPER}}>Remove</Txt></TouchableOpacity></View></View>:overlay==='task-create'||overlay==='task-edit'||overlay==='task-move'||overlay==='task-delete'?<View testID="task-dialog" style={{width:datePickerOpen?dateDialog.width:overlay==='task-move'?width*.44:overlay==='task-delete'?width*.73:width*.70,maxHeight:'94%',...(datePickerOpen?{height:dateDialog.height,aspectRatio:.70}:overlay==='task-move'?{aspectRatio:.69}:{}),borderWidth:1,borderColor:INK,backgroundColor:PAPER}}>
@@ -807,7 +827,7 @@ export function PrettyHome({config,nonce,onSettings}:{
                 {overlay!=='task-move'&&<TouchableOpacity accessibilityRole="button" accessibilityLabel={overlay==='task-create'?'Add':overlay==='task-delete'?'Delete':'OK'} disabled={taskBusy||(overlay==='task-create'||overlay==='task-edit')&&(!editTitle.trim()||createUncertain)} onPress={()=>{if(overlay==='task-create')void submitCreateTask();else if(editingTask)void mutateTask(editingTask,overlay==='task-delete'?{delete:true}:{title:editTitle});}} style={{minWidth:110*td,paddingVertical:10*td,backgroundColor:INK,alignItems:'center',opacity:(taskBusy||((overlay==='task-create'||overlay==='task-edit')&&(!editTitle.trim()||createUncertain)))?0.4:1}}><Txt native size={17*td} style={{color:PAPER}}>{overlay==='task-create'?'Add':overlay==='task-delete'?'Delete':'OK'}</Txt></TouchableOpacity>}
               </View>
             </>}
-          </View>:overlay==='new-note'?<PrettyNoteCreate onClose={()=>setOverlay(null)} onCreated={path=>{
+          </View>:overlay==='new-note'?<PrettyNoteCreate onBackHandler={setNoteBackHandler} onClose={()=>setOverlay(null)} onCreated={path=>{
             const add=(rows:CreatedNote[])=>[{path,createdAt:Date.now()},...rows.filter(n=>n.path!==path)];
             createdSnapshot=add(createdSnapshot);createdAt=0;setCreatedNotes(createdSnapshot);
             setCreatedDays(old=>new Set([...old,dateKey(new Date())]));

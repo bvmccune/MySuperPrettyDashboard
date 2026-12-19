@@ -33,10 +33,14 @@ const parent=(p:string)=>p.slice(0,p.lastIndexOf('/'));
 const isNote=(p:string)=>/\.note$/i.test(p);
 const exactPage=(r:MetadataRow)=>r.exact===false?0:r.page>0?r.page:0;
 const pageStamp=(p:NativePage|undefined)=>p?.created?stampTime(p.created)?.getTime():undefined;
+export function matchingSeed(file:FileMeta|undefined,note:{mtime?:number;size?:number}|undefined){
+ return !!file?.mtime&&file.mtime===note?.mtime&&(file.size===undefined||note.size===file.size);
+}
 const actualFile=(r:MetadataRow,data:MetadataSnapshot,index:Index|null|undefined)=>data.files[r.path]??index?.files.find(f=>f.path===r.path);
 export function metadataValue(r:MetadataRow,field:SortField,data:MetadataSnapshot=empty,index?:Index|null):string|number|undefined{
  const file=actualFile(r,data,index);
- const note=data.notes[r.path]??index?.notes[r.path];
+ const seed=index?.notes[r.path];
+ const note=data.notes[r.path]??(matchingSeed(file,seed)?seed:undefined);
  const p=exactPage(r),page=p?note?.pages.find(pg=>pg.p===p):undefined;
  switch(field){
  case 'name':return r.name||leaf(r.path);
@@ -45,7 +49,7 @@ export function metadataValue(r:MetadataRow,field:SortField,data:MetadataSnapsho
  case 'modified':return positive(file?.mtime)??positive(note?.mtime)??positive(r.fileMtime);
  case 'created':return isNote(r.path)?positive(data.files[r.path]?.noteCreatedAt):undefined;
  case 'pageCreated':return isNote(r.path)&&p?positive(pageStamp(page)):undefined;
- case 'size':return r.page<0?undefined:nonnegative(file?.size)??nonnegative(index?.notes[r.path]?.size);
+ case 'size':return r.page<0?undefined:nonnegative(file?.size)??(matchingSeed(file,seed)?nonnegative(seed?.size):undefined);
  case 'pageCount':return isNote(r.path)&&note&&note.pages.length?note.pages.length:undefined;
  case 'handwriting':return isNote(r.path)?(p?positive(page?.last):note?positive(note.pages.reduce((n,pg)=>Math.max(n,positive(pg.last)??0),0)):undefined):undefined;
  case 'activity':return positive(r.at)??positive(r.mtime);
@@ -106,9 +110,10 @@ export function metadataRequestKey(rows:readonly MetadataRow[],needFile:boolean,
  for(const row of rows)if(row.path.startsWith('/storage/')&&!row.path.split('/').includes('..')){
   byPath.set(row.path,Math.max(byPath.get(row.path)??0,row.fileMtime??0,row.mtime??0));
  }
+ const files=new Map(index?.files.map(f=>[f.path,f]));
  return JSON.stringify([needFile,needNote,index?.v,index?.filesSig,[...byPath].sort(([a],[b])=>a.localeCompare(b)).map(([path,mtime])=>{
-  const file=index?.files.find(f=>f.path===path),note=index?.notes[path];
-  return [path,mtime,file?.mtime,file?.size,note?.mtime,needNote?note?.pages.map(p=>[p.p,p.created,p.first,p.last]):null];
+  const file=files.get(path),note=index?.notes[path];
+  return [path,mtime,file?.mtime,file?.size,note?.mtime,note?.size,needNote?note?.pages.map(p=>[p.p,p.created,p.first,p.last]):null];
  })]);
 }
 export function useNativeResultMetadata<T extends MetadataRow>(rows:readonly T[],criteria:MetadataCriteria,index?:Index|null){
@@ -135,7 +140,7 @@ export function useNativeResultMetadata<T extends MetadataRow>(rows:readonly T[]
    const wanted=needNote?paths.filter(isNote):[];
    for(let i=0;i<wanted.length&&live;i+=4){
     await Promise.all(wanted.slice(i,i+4).map(async path=>{
-     const existing=index?.notes[path];if(existing?.pages.length&&files[path]?.mtime&&existing.mtime===files[path].mtime){notes[path]=existing;return;}
+     const existing=index?.notes[path];if(existing?.pages.length&&matchingSeed(files[path],existing)){notes[path]=existing;return;}
      try{const value=await NativeModules.SuperSearchNative.scanNoteMetadata(path);if(Array.isArray(value?.pages)&&value.pages.length)notes[path]={pages:value.pages,mtime:files[path]?.mtime};}catch{}
     }));
    }
@@ -145,8 +150,8 @@ export function useNativeResultMetadata<T extends MetadataRow>(rows:readonly T[]
  },[requestKey]); // current index is a seed; native read-only results are scoped to the request.
  const loading=pathKey!=='[]'&&loaded.key!==requestKey;
  const data=loaded.key===requestKey?loaded.data:empty;
- const result=useMemo(()=>loading?[...rows]:applyMetadata(rows,criteria,data,index),[rows,criteria,data,index,loading]);
+ const result=useMemo(()=>loading?[...rows]:applyMetadata(rows,criteria,data),[rows,criteria,data,index,loading]);
  const checkedField=metadataFilterActive(criteria)?criteria.filter:criteria.sort;
- const unknown=loading||checkedField==='none'||checkedField==='default'?0:rows.filter(r=>metadataValue(r,checkedField,data,index)===undefined).length;
+ const unknown=loading||checkedField==='none'||checkedField==='default'?0:rows.filter(r=>metadataValue(r,checkedField,data)===undefined).length;
  return {rows:result,loading,unknown};
 }
