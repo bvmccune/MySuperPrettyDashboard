@@ -1,5 +1,5 @@
 import React,{useState} from 'react';
-import {Image,Modal,Pressable,ScrollView,Switch,Text,View,useWindowDimensions} from 'react-native';
+import {Image,Modal,Pressable,ScrollView,Text,View,useWindowDimensions} from 'react-native';
 import {approvedIcon,ApprovedIcon} from './approvedIcons';
 import {PrettyWindow} from './PrettyWindow';
 
@@ -46,9 +46,10 @@ export function NativeToggle({label,value,onChange,disabled=false,help,descripti
     disabled={disabled} onPress={()=>onChange(!value)}
     style={{alignItems:'center',justifyContent:'center',minWidth:96,minHeight:62,opacity:disabled?.45:1}}>
     <View pointerEvents="none" importantForAccessibility="no-hide-descendants" style={{alignItems:'center'}}>
-    <Switch accessibilityRole="switch" accessibilityLabel={label} accessibilityState={{checked:value,disabled}} value={value} onValueChange={onChange} disabled={disabled}
-     trackColor={{false:'#999',true:'#000'}} thumbColor="#fff" ios_backgroundColor="#999"/>
-    <Text accessible={false} style={{fontSize:12,color:'#000'}}>{value?'ON':'OFF'}</Text>
+    <View style={{width:58,height:30,borderRadius:15,borderWidth:2,borderColor:'#000',padding:2,
+      flexDirection:'row',alignItems:'center',justifyContent:value?'flex-end':'flex-start',backgroundColor:value?'#000':'#fff'}}>
+      <View style={{width:22,height:22,borderRadius:11,backgroundColor:value?'#fff':'#000'}}/>
+    </View>
     </View>
    </Pressable>
   </View><NativeRule/>

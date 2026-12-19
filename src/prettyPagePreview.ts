@@ -2,7 +2,7 @@
 import {FileUtils,PluginFileAPI,PluginManager} from 'sn-plugin-lib';
 import {NativeModules} from 'react-native';
 import {unwrap} from './supersearch/engine';
-export type PreviewRow={path:string;page:number;mtime:number};
+export type PreviewRow={path:string;page:number;mtime:number;targetWidth?:number};
 export type Preview={ink:string;template?:string};
 let queue:Promise<unknown>=Promise.resolve();
 type CachePaths={ink:string;template:string;hasInk:boolean;hasTemplate:boolean;verify:(suffix:'ink'|'template')=>Promise<boolean>};
@@ -52,12 +52,12 @@ async function render(row:PreviewRow,alive:()=>boolean):Promise<Preview|null>{
   if(typeof key!=='string'||!/^[a-f0-9]{64}$/.test(key))throw Error('Preview key unavailable');
   const n=NativeModules.SuperSearchNative;
   if(typeof n?.prepareSdkPreview!=='function')throw Error('Preview bridge unavailable');
-  let p:CachePaths;
+  let p:CachePaths;let sdk=false;
   try{
     const local=await n.prepareSdkPreview(base,key);
     p={...local,verify:suffix=>n.verifySdkPreview(base,key,suffix)};
   }catch{
-    p=await sdkCache(base,key);
+    sdk=true;p=await sdkCache(base,key);
   }
   if(!alive())return null;
   const page=row.page-1;
@@ -74,7 +74,11 @@ async function render(row:PreviewRow,alive:()=>boolean):Promise<Preview|null>{
       hasTemplate=!!unwrap<boolean>(await PluginFileAPI.generateNoteTemplatePng(row.path,page,p.template))&&await p.verify('template');
     }
   }catch{}
-  return {ink:'file://'+p.ink,...(hasTemplate?{template:'file://'+p.template}:{})};
+  let template=hasTemplate?'file://'+p.template:undefined;
+  if(template&&alive()&&row.targetWidth&&typeof n.reduceTemplate==='function'){
+    try{template=(await n.reduceTemplate(base,key,row.targetWidth,sdk))||template;}catch{}
+  }
+  return {ink:'file://'+p.ink,...(template?{template}:{})};
 }
 export function renderPagePreview(row:PreviewRow,alive:()=>boolean):Promise<Preview|null>{
   const next=queue.catch(()=>{}).then(()=>render(row,alive));queue=next;return next;

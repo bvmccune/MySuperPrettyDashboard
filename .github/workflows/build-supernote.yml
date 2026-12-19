@@ -8,6 +8,7 @@ on:
       - development/smartynote-four-quadrants
       - development/symbol-task-integration
       - release/dashboard-01.18
+      - development/02.19.281
 
 concurrency:
   group: smartynote-${{ github.ref }}
@@ -118,6 +119,8 @@ jobs:
           set -euo pipefail
           npm test -- --runInBand
           node --test tests/*.node.cjs
+          javac -d "$RUNNER_TEMP" android/app/src/main/java/com/supersearch/TemplateReducer.java tests/TemplateReducerTest.java
+          java -cp "$RUNNER_TEMP" com.supersearch.TemplateReducerTest
 
       - name: Test native Calendar selection and session cleanup
         run: |
@@ -249,7 +252,7 @@ jobs:
           retention-days: 14
 
       - name: Publish direct SNPLG development download
-        if: github.ref == 'refs/heads/development/smartynote-four-quadrants' || github.ref == 'refs/heads/development/symbol-task-integration'
+        if: github.ref == 'refs/heads/development/02.19.281' || github.ref == 'refs/heads/development/smartynote-four-quadrants' || github.ref == 'refs/heads/development/symbol-task-integration'
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -262,6 +265,9 @@ jobs:
             --title "SmartyNote ${SMARTYNOTE_VERSION} (build $GITHUB_RUN_NUMBER)" \
             --notes "Version ${SMARTYNOTE_VERSION}." \
             --prerelease
+          gh release download "v${SMARTYNOTE_VERSION}" --pattern "SmartyNote-${SMARTYNOTE_VERSION}.snplg" --dir "$RUNNER_TEMP/verified"
+          cmp "build/outputs/SmartyNote-${SMARTYNOTE_VERSION}.snplg" "$RUNNER_TEMP/verified/SmartyNote-${SMARTYNOTE_VERSION}.snplg"
+          sha256sum "build/outputs/SmartyNote-${SMARTYNOTE_VERSION}.snplg"
 
       - name: Publish and verify production SmartyNote
         if: github.ref == 'refs/heads/release/dashboard-01.18' && github.event_name == 'push'

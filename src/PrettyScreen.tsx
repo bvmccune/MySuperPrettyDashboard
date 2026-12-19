@@ -7,20 +7,20 @@ import {ApprovedIcon,approvedIcon} from './approvedIcons';
 export const SCREEN_FONT: string | undefined=undefined;
 export const SCREEN_BODY=21;
 export type HeaderAction={label:string;icon?:ApprovedIcon;onPress:()=>void;disabled?:boolean;accessibilityLabel?:string};
-export function PrettyScreenHeader({title,left,right}:{title:string;left?:HeaderAction;right?:HeaderAction}):React.JSX.Element{
+export function PrettyScreenHeader({title,left,right,light=false}:{light?:boolean;title:string;left?:HeaderAction;right?:HeaderAction}):React.JSX.Element{
   const action=(a:HeaderAction|undefined,side:'left'|'right')=>
     <View style={{width:'24%',justifyContent:'center',alignItems:side==='left'?'flex-start':'flex-end'}}>
       {a&&<TouchableOpacity accessibilityRole="button" accessibilityLabel={a.accessibilityLabel??a.label}
         accessibilityState={{disabled:!!a.disabled}} disabled={a.disabled} onPress={a.onPress}
         style={{paddingHorizontal:18,paddingVertical:15,opacity:a.disabled ? 0.5 : 1}}>
-        {a.icon?<Image source={approvedIcon(a.icon)} resizeMode="contain" style={{width:27,height:27,tintColor:'#fff'}}/>:
-         <Text style={{fontFamily:SCREEN_FONT,fontSize:19,fontWeight:'500',color:'#fff'}}>{a.label}</Text>}
+        {a.icon?<Image source={approvedIcon(a.icon)} resizeMode="contain" style={{width:27,height:27,tintColor:light?'#000':'#fff'}}/>:
+         <Text style={{fontFamily:SCREEN_FONT,fontSize:19,fontWeight:'500',color:light?'#000':'#fff'}}>{a.label}</Text>}
       </TouchableOpacity>}
     </View>;
-  return <View style={{backgroundColor:'#000',minHeight:56,flexDirection:'row',alignItems:'center',width:'100%'}}>
+  return <View style={{backgroundColor:light?'#fff':'#000',borderBottomWidth:light?1:0,borderColor:'#777',minHeight:56,flexDirection:'row',alignItems:'center',width:'100%'}}>
     {action(left,'left')}
     <Text numberOfLines={2} style={{flex:1,textAlign:'center',fontFamily:SCREEN_FONT,fontSize:22,
-      fontWeight:'600',color:'#fff',paddingVertical:10}}>{title}</Text>
+      fontWeight:light?'400':'600',color:light?'#000':'#fff',paddingVertical:10}}>{title}</Text>
     {action(right,'right')}
   </View>;
 }
@@ -50,7 +50,7 @@ export function PrettyPagination({page,total,onChange,scale=1}:{page:number;tota
  return <View style={{borderTopWidth:1,borderColor:'#111',flexDirection:'row',alignItems:'center',justifyContent:'center',gap:14*scale,paddingVertical:10*scale}}>
  <PrettyNavArrow label="First page" scale={scale} edge disabled={shown===0} onPress={()=>change(0)}/>
  <PrettyNavArrow label="Previous page" scale={scale} disabled={shown===0} onPress={()=>change(shown-1)}/>
- {jump?<><TextInput accessibilityLabel="Page number" value={value} onChangeText={setValue} onSubmitEditing={submit} keyboardType="number-pad" style={{fontFamily:SCREEN_FONT,fontSize:19*scale,borderWidth:1,minWidth:60,color:'#000'}}/><TouchableOpacity accessibilityLabel="Go to page" onPress={submit}><Text style={{fontFamily:SCREEN_FONT,fontSize:19*scale,color:'#000'}}>Go</Text></TouchableOpacity></>:<TouchableOpacity accessibilityRole="button" accessibilityLabel="Go to results page" onPress={()=>{setValue(String(shown+1));setJump(true);}} style={{flexDirection:'row',alignItems:'center',gap:6}}><Image source={approvedIcon('B65')} style={{width:20*scale,height:20*scale}}/><Text style={{fontFamily:SCREEN_FONT,fontSize:19*scale,color:'#000',textDecorationLine:'underline'}}>{shown+1} / {total}</Text></TouchableOpacity>}
+ {jump?<><TextInput accessibilityLabel="Page number" value={value} onChangeText={setValue} onSubmitEditing={submit} keyboardType="number-pad" style={{fontFamily:SCREEN_FONT,fontSize:19*scale,borderWidth:1,minWidth:60,color:'#000'}}/><TouchableOpacity accessibilityLabel="Go to page" onPress={submit}><Text style={{fontFamily:SCREEN_FONT,fontSize:19*scale,color:'#000'}}>Go</Text></TouchableOpacity></>:<TouchableOpacity accessibilityRole="button" accessibilityLabel="Go to results page" onPress={()=>{setValue(String(shown+1));setJump(true);}} style={{flexDirection:'row',alignItems:'center',gap:6}}><Text style={{fontFamily:SCREEN_FONT,fontSize:19*scale,color:'#000',textDecorationLine:'underline'}}>{shown+1} / {total}</Text></TouchableOpacity>}
  <PrettyNavArrow label="Next page" scale={scale} forward disabled={shown+1>=total} onPress={()=>change(shown+1)}/>
  <PrettyNavArrow label="Last page" scale={scale} edge forward disabled={shown+1>=total} onPress={()=>change(total-1)}/>
  </View>;
@@ -58,5 +58,5 @@ export function PrettyPagination({page,total,onChange,scale=1}:{page:number;tota
 
 /** Same native-inspired list/preview selector on Search and Recent. */
 export function PrettyResultViewControls({mode,onChange,scale=1}:{mode:'list'|'grid';onChange:(mode:'list'|'grid')=>void;scale?:number}){
- return <View style={{flexDirection:'row',gap:4*scale}}>{(['list','grid'] as const).map(m=><TouchableOpacity key={m} accessibilityRole="button" accessibilityLabel={m==='list'?'List view':'Page previews'} accessibilityState={{selected:mode===m}} onPress={()=>onChange(m)} style={{minHeight:44*scale,minWidth:44*scale,alignItems:'center',justifyContent:'center',borderWidth:1,borderColor:'#111',backgroundColor:mode===m?'#111':'#fff'}}><Image source={approvedIcon(m==='list'?'B36':'B38')} resizeMode="contain" style={{width:24*scale,height:24*scale,tintColor:mode===m?'#fff':undefined}}/></TouchableOpacity>)}</View>;
+ return <View style={{flexDirection:'row',gap:4*scale}}>{(['grid','list'] as const).map(m=><TouchableOpacity key={m} accessibilityRole="button" accessibilityLabel={m==='list'?'List view':'Page previews'} accessibilityState={{selected:mode===m}} onPress={()=>onChange(m)} style={{minHeight:44*scale,minWidth:44*scale,alignItems:'center',justifyContent:'center',borderWidth:mode===m?1:0,borderColor:'#111',backgroundColor:'#fff'}}><Image source={approvedIcon(m==='list'?'B36':'B38')} resizeMode="contain" style={{width:24*scale,height:24*scale,tintColor:'#000'}}/></TouchableOpacity>)}</View>;
 }

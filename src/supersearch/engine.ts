@@ -169,7 +169,13 @@ export async function loadSettings(): Promise<Settings> {
 let settingsWrite:Promise<unknown>=Promise.resolve();
 export function saveSettings(s: Settings): Promise<unknown> {
   const snapshot=JSON.parse(JSON.stringify({...s,monthFirst:true})) as Settings;
-  settingsWrite=settingsWrite.catch(()=>{}).then(()=>writeJson('settings.json',snapshot));
+  settingsWrite=settingsWrite.catch(()=>{}).then(async()=>{
+    const written=await writeJson('settings.json',snapshot);
+    if(written===false)throw Error('Settings write failed');
+    const saved=await readJson<Settings>('settings.json');
+    if(!saved||saved.added!==snapshot.added||saved.pdfInk!==snapshot.pdfInk)throw Error('Settings verification failed');
+    return written;
+  });
   return settingsWrite;
 }
 
@@ -807,10 +813,11 @@ export function search(index: Index, query: string, o: SearchOptions): Results {
     const hit: FileHit = {...base, pages: [], rank: 9, recent: 0};
     const ment: FileHit = {...base, pages: [], rank: 9, recent: 0};
     for (const pg of pageMode?rec.pages:[]) {
-      if (pg.blank || (starred && !pg.stars)) continue;
+      if (starred ? !pg.stars : pg.blank) continue;
       const c = pagePrep(pg, kwText(rec.kws, pg.p), rec.mtime);
       const body=mode==='handwriting'?(pg.text??''):mode==='typed'?pg.boxes:c.body;
-      const got = m ? m.test(mode==='handwriting'||mode==='typed'?prep(body):c) : 2;
+      const got = m ? (mode==='stars' ? m.test(prep(baseName(hit.open))) || m.test(c)
+        : m.test(mode==='handwriting'||mode==='typed'?prep(body):c)) : 2;
       if (!got) continue;
       const at = pg.last || pg.first || c.added?.getTime() || rec.mtime;
       if (r) {
@@ -858,10 +865,11 @@ export function search(index: Index, query: string, o: SearchOptions): Results {
     if (!inScope(doc)) continue;
     const hit: FileHit = {path, name: baseName(doc), folder: folderOf(doc), open: doc, pages: [], rank: 9, recent: rec.mtime};
     for (const pg of pageMode?rec.pages:[]) {
-      if (pg.blank || (starred && !pg.stars)) continue;
+      if (starred ? !pg.stars : pg.blank) continue;
       const c = pagePrep(pg, kwText(rec.kws, pg.p), rec.mtime);
       const body=mode==='handwriting'?(pg.text??''):mode==='typed'?pg.boxes:c.body;
-      const got = m ? m.test(mode==='handwriting'||mode==='typed'?prep(body):c) : 2;
+      const got = m ? (mode==='stars' ? m.test(prep(baseName(hit.open))) || m.test(c)
+        : m.test(mode==='handwriting'||mode==='typed'?prep(body):c)) : 2;
       if (!got) continue;
       const written=!!c.added&&(!r||inR(keyOf(c.added),r));
       const mentioned=r?c.mentions.filter(k=>inR(k,r)):[];

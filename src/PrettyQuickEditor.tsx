@@ -50,6 +50,11 @@ export function PrettyQuickEditor({prefs,initialIndex=-1,onSaved,onClose,onBackH
   const [selecting,setSelecting]=useState(initialIndex===-1||linkOnly);
   const [browseKind,setBrowseKind]=useState<BrowseKind>(initialBrowseKind??'note');
   const [dir,setDir]=useState<string|null>(linkOnly&&initialBrowseKind?(initialBrowseKind==='document'?ROOTS[1]:ROOTS[0]):null);
+  const [query,setQuery]=useState('');
+  const [matches,setMatches]=useState<Entry[]>([]);
+  const [finding,setFinding]=useState(false);
+  const [failedSearch,setFailedSearch]=useState(false);
+  const searching=!!dir&&browseKind==='note'&&!!query.trim();
   const [entries,setEntries]=useState<Entry[]>([]);
   const [loading,setLoading]=useState(false);
   const [folderFailed,setFolderFailed]=useState(false);
@@ -80,6 +85,29 @@ export function PrettyQuickEditor({prefs,initialIndex=-1,onSaved,onClose,onBackH
   },[dir,browseKind,reload]);
   useEffect(()=>{scroll.current?.scrollTo?.({y:0,animated:false});},[dir,selecting]);
 
+  useEffect(()=>{setQuery('');},[dir,browseKind]);
+  useEffect(()=>{
+    if(!searching)return;
+    let live=true;
+    setMatches([]);setFinding(true);setFailedSearch(false);
+    const start=setTimeout(async()=>{
+      try{
+        const paths:string=await NativeModules.SuperSearchNative.listAll(ROOTS,[ROOT+'/MyStyle/Plugins']);
+        const result:Entry[]=[];
+        for(const line of paths.split('\n')){
+          const [kind,,,path]=line.split('\t');
+          if(kind!=='f'||!path||!ROOTS.some(root=>path.startsWith(root+'/'))||
+             path.split('/').includes('..')||!/[.]note$/i.test(path))continue;
+          result.push({name:path.slice(path.lastIndexOf('/')+1),path,isDir:false});
+        }
+        if(live)setMatches(result.sort((a,b)=>a.name.localeCompare(b.name)||a.path.localeCompare(b.path)));
+      }catch{if(live)setFailedSearch(true);}
+      finally{if(live)setFinding(false);}
+    },120);
+    return()=>{live=false;clearTimeout(start);};
+  },[searching,reload]);
+  const shownEntries=searching?matches.filter(e=>e.name.toLowerCase().includes(query.trim().toLowerCase())):entries;
+  const cancel=()=>{if(!saving.current){Keyboard.dismiss();onClose();}};
   const showError=(message:string)=>{setStatus(message);scroll.current?.scrollTo?.({y:0,animated:false});};
   const changeDraft=(next:Pin)=>{setDraft(next);setStatus('');};
   const beginBrowse=(kind:BrowseKind)=>{
@@ -130,10 +158,11 @@ export function PrettyQuickEditor({prefs,initialIndex=-1,onSaved,onClose,onBackH
     if(saving.current)return;
     setStatus('');
     if(allIcons){setAllIcons(false);return;}
+    if(searching){setQuery('');return;}
     if(dir){setDir(null);return;}
     if(selecting&&draft){setSelecting(false);return;}
     onClose();
-  },[dir,selecting,draft,allIcons,onClose]);
+  },[dir,selecting,draft,allIcons,onClose,searching]);
   useEffect(()=>{onBackHandler?.(back);return()=>onBackHandler?.(null);},[onBackHandler,back]);
   const title=adding?'Add shortcut':linkOnly?'Change link':'Edit shortcut';
   const canSave=!dir&&!selecting&&!!draft;
@@ -155,15 +184,23 @@ export function PrettyQuickEditor({prefs,initialIndex=-1,onSaved,onClose,onBackH
       {!!draft.label&&<TouchableOpacity accessibilityRole="button" accessibilityLabel="Clear shortcut name" disabled={busy} onPress={()=>changeDraft({...draft,label:''})} style={{width:42,height:44,alignItems:'center',justifyContent:'center'}}><Image source={approvedIcon('B56')} style={{width:23,height:23}}/></TouchableOpacity>}
     </View>{!!status&&<Text style={secondary}>{status}</Text>}</View>
     {allIcons&&iconKeyboard()}
-    <View style={{flexDirection:'row',justifyContent:'flex-end',gap:12,padding:15,borderTopWidth:1,borderColor:'#777'}}><Button title="Cancel" onPress={back} disabled={busy}/><Button title="OK" onPress={saveDraft} selected disabled={busy||!draft.label.trim()}/></View>
+    <View style={{flexDirection:'row',justifyContent:'flex-end',gap:12,padding:15,borderTopWidth:1,borderColor:'#777'}}><Button title="Cancel" onPress={cancel} disabled={busy}/><Button title="OK" onPress={saveDraft} selected disabled={busy||!draft.label.trim()}/></View>
   </View>;
   return <View style={{flex:1,backgroundColor:'#fff'}}>
     <View style={{padding:13,borderBottomWidth:1,borderColor:'#777',alignItems:'center'}}><Text style={{...font,fontSize:19}}>{title}</Text></View>
+    {dir&&browseKind==='note'&&<View style={{flexDirection:'row',alignItems:'center',borderBottomWidth:1,borderColor:'#777'}}>
+      <TextInput accessibilityLabel="Search notebooks" placeholder="Enter file name" placeholderTextColor="#777"
+        autoCorrect={false} autoCapitalize="none" returnKeyType="search" value={query}
+        onChangeText={v=>{setQuery(v);scroll.current?.scrollTo?.({y:0,animated:false});}}
+        style={{...font,fontSize:16,flex:1,minHeight:48,paddingHorizontal:16}}/>
+      {!!query&&<TouchableOpacity accessibilityLabel="Clear search" onPress={()=>setQuery('')} style={{padding:12}}><Image source={approvedIcon('B56')} style={{width:22,height:22}}/></TouchableOpacity>}
+      <TouchableOpacity accessibilityLabel="Search" onPress={()=>Keyboard.dismiss()} style={{paddingHorizontal:20,paddingVertical:12,backgroundColor:'#000'}}><Image source={approvedIcon('B16')} style={{width:24,height:24,tintColor:'#fff'}}/></TouchableOpacity>
+    </View>}
     <ScrollView ref={scroll} style={{flex:1}} contentContainerStyle={{paddingHorizontal:22,paddingTop:18,paddingBottom:28}} keyboardShouldPersistTaps="handled">
       {!!status&&<View accessibilityLiveRegion="polite" style={{padding:12,borderWidth:2,borderColor:'#000',marginBottom:16}}><Text style={{...font,fontSize:18}}>{status}</Text></View>}
 
       {dir?<>
-        <View style={{flexDirection:'row',gap:8,marginBottom:14}}>{ROOTS.map(root=><Button key={root} title={root.split('/').pop()!} label={'Browse '+root.split('/').pop()} selected={activeRoot===root} onPress={()=>setDir(root)} disabled={busy}/>)}</View>
+        {!searching&&<><View style={{flexDirection:'row',gap:8,marginBottom:14}}>{ROOTS.map(root=><Button key={root} title={root.split('/').pop()!} label={'Browse '+root.split('/').pop()} selected={activeRoot===root} onPress={()=>setDir(root)} disabled={busy}/>)}</View>
         <View style={{flexDirection:'row',alignItems:'center',gap:12,marginBottom:12}}>
           <Button title="Up" label="Up one folder" disabled={dir===activeRoot||!activeRoot||busy} onPress={()=>setDir(dir.slice(0,dir.lastIndexOf('/')))}/>
           <View accessibilityLabel="Current folder" style={{flex:1,flexDirection:'row',flexWrap:'wrap',alignItems:'center'}}>
@@ -174,11 +211,12 @@ export function PrettyQuickEditor({prefs,initialIndex=-1,onSaved,onClose,onBackH
           </View>
         </View>
         {browseKind==='folder'&&<View style={{marginBottom:12}}><Button title={'Use '+(dir.split('/').pop()||'this folder')} label="Use this folder" onPress={()=>chooseFile(dir,true)} disabled={loading||folderFailed||busy}/></View>}
-        {loading?<Text style={{...secondary,paddingVertical:14}}>Loading folder…</Text>:folderFailed?<View><Text style={{...font,marginBottom:12}}>Could not read this folder.</Text><Button title="Retry" onPress={()=>setReload(value=>value+1)}/></View>:<>
-          {!entries.length&&<Text style={{...secondary,paddingVertical:16}}>{browseKind==='folder'?'No subfolders. You can use this folder or choose another location.':'No '+(browseKind==='note'?'notebooks':'documents')+' in this folder. Choose another location.'}</Text>}
-          {entries.map(entry=><TouchableOpacity key={entry.path} accessibilityRole="button" accessibilityLabel={(entry.isDir?'Open folder ':'Choose ')+entry.name} onPress={()=>entry.isDir?setDir(entry.path):chooseFile(entry.path,false)} style={{minHeight:58,flexDirection:'row',alignItems:'center',paddingVertical:10,borderBottomWidth:1,borderColor:'#ccc'}}>
+        </>}
+        {(searching?finding:loading)?<Text style={{...secondary,paddingVertical:14}}>Loading folder…</Text>:(searching?failedSearch:folderFailed)?<View><Text style={{...font,marginBottom:12}}>Could not read this folder.</Text><Button title="Retry" onPress={()=>setReload(value=>value+1)}/></View>:<>
+          {!shownEntries.length&&<Text style={{...secondary,paddingVertical:16}}>{searching?'No matching notebooks.':browseKind==='folder'?'No subfolders. You can use this folder or choose another location.':'No '+(browseKind==='note'?'notebooks':'documents')+' in this folder. Choose another location.'}</Text>}
+          {shownEntries.map(entry=><TouchableOpacity key={entry.path} accessibilityRole="button" accessibilityLabel={(entry.isDir?'Open folder ':'Choose ')+entry.name} onPress={()=>entry.isDir?setDir(entry.path):chooseFile(entry.path,false)} style={{minHeight:58,flexDirection:'row',alignItems:'center',paddingVertical:10,borderBottomWidth:1,borderColor:'#ccc'}}>
             <Image source={iconImage(entry.isDir?'files':browseKind==='note'?'notebook':'B70')} style={{width:26,height:26,marginRight:12}} resizeMode="contain"/>
-            <Text style={{...font,flex:1}}>{entry.name}</Text>{entry.isDir&&<Image source={approvedIcon('B22')} resizeMode="contain" style={{width:22,height:22,marginHorizontal:10}}/>}
+            <View style={{flex:1}}><Text style={{...font,fontSize:16,fontWeight:'600'}} numberOfLines={1} ellipsizeMode="middle">{entry.name}</Text>{searching&&<Text numberOfLines={1} ellipsizeMode="middle" style={{...secondary,fontSize:14}}>{friendlyPath(entry.path.slice(0,entry.path.lastIndexOf('/')))}</Text>}</View>{entry.isDir&&<Image source={approvedIcon('B22')} resizeMode="contain" style={{width:22,height:22,marginHorizontal:10}}/>}
           </TouchableOpacity>)}
         </>}
       </>:selecting||!draft?<>
@@ -212,6 +250,6 @@ export function PrettyQuickEditor({prefs,initialIndex=-1,onSaved,onClose,onBackH
       </>}
     </ScrollView>
     {allIcons&&draft&&!linkOnly&&iconKeyboard()}
-    <View style={{flexDirection:'row',justifyContent:'flex-end',gap:12,padding:12,borderTopWidth:1,borderColor:'#777'}}><Button title={leftLabel} onPress={back} disabled={busy}/>{canSave&&<Button title={busy?'Saving…':adding?'Add':'Save'} selected disabled={busy||!prefs||!draft?.label.trim()} onPress={saveDraft}/>}</View>
+    <View style={{flexDirection:'row',justifyContent:'flex-end',gap:12,padding:12,borderTopWidth:1,borderColor:'#777'}}><Button title={leftLabel} onPress={leftLabel==='Cancel'?cancel:back} disabled={busy}/>{leftLabel==='Back'&&<Button title="Cancel" onPress={cancel} disabled={busy}/>}{canSave&&<Button title={busy?'Saving…':adding?'Add':'Save'} selected disabled={busy||!prefs||!draft?.label.trim()} onPress={saveDraft}/>}</View>
   </View>;
 }

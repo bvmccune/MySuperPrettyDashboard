@@ -250,6 +250,78 @@ public class SuperSearchModule extends ReactContextBaseJavaModule {
         }catch(Exception e){promise.resolve(false);}
     }
 
+    /** Read only the notebook header. No page content or handwriting extraction. */
+    @ReactMethod
+    public void recognitionNotebook(String path, Promise promise) {
+        try {
+            File file = new File(path).getCanonicalFile();
+            if (!file.getPath().startsWith("/storage/") ||
+                !file.getName().toLowerCase(Locale.ROOT).endsWith(".note")) throw new Exception();
+            try (RandomAccessFile f = new RandomAccessFile(file,"r")) {
+                long len = f.length();
+                if (len < 8) throw new Exception();
+                byte[] ptr = new byte[4];
+                f.seek(len-4);
+                f.readFully(ptr);
+                long footer = u32(ptr);
+                if (footer<=0 || footer+4>=len) throw new Exception();
+                f.seek(footer);
+                f.readFully(ptr);
+                int n = (int)Math.min(65536L, u32(ptr));
+                byte[] data = new byte[n];
+                f.readFully(data);
+                long head = num(Pattern.compile("<FILE_FEATURE:([0-9]+)>"),latin1(data));
+                if (head<=0 || head+4>=len) throw new Exception();
+                f.seek(head);
+                f.readFully(ptr);
+                byte[] header = new byte[(int)Math.min(65536L,u32(ptr))];
+                f.readFully(header);
+                Matcher mode = Pattern.compile("<FILE_RECOGN_TYPE:([0-9]+)>").matcher(latin1(header));
+                if (mode.find()) promise.resolve("1".equals(mode.group(1)));
+                else promise.resolve(null);
+            }
+        } catch (Exception ex) { promise.resolve(null); }
+    }
+
+    /** Only accept SDK-generated templates in a validated plugin cache. */
+    @ReactMethod
+    public void reduceTemplate(String base, String key, int width, boolean sdk, Promise promise) {
+        android.graphics.Bitmap input=null, output=null;
+        try {
+            File dir = sdkPreviewDir(base);
+            if (sdk) dir=new File(dir.getParentFile(),"smartynote-page-previews-v4");
+            File file=previewFile(dir,key,"template");
+            android.graphics.BitmapFactory.Options options=new android.graphics.BitmapFactory.Options();
+            options.inJustDecodeBounds=true;
+            android.graphics.BitmapFactory.decodeFile(file.getPath(),options);
+            int w=options.outWidth, h=options.outHeight;
+            if (width<32 || width>768 || w<=width || w>8192 || h<=0 || h>8192 ||
+                (long)w*h>10000000L) { promise.resolve(null); return; }
+            int height=Math.min(h,Math.max(1,Math.round((float)h*width/w)));
+            if(height>1200){promise.resolve(null);return;}
+            options.inJustDecodeBounds=false;
+            options.inScaled=false;
+            input=android.graphics.BitmapFactory.decodeFile(file.getPath(),options);
+            if(input==null)throw new Exception();
+            output=android.graphics.Bitmap.createBitmap(width,height,android.graphics.Bitmap.Config.ARGB_8888);
+            TemplateReducer pool=new TemplateReducer(width);
+            int[] source=new int[w], dest=new int[width];
+            for(int y=0; y<h; y++){
+                input.getPixels(source,0,w,0,y,w,1);
+                pool.accept(source);
+                int target=y*height/h;
+                if((y+1)*height/h!=target){
+                    pool.finish(dest);
+                    output.setPixels(dest,0,width,0,target,width,1);
+                }
+            }
+            ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+            if(!output.compress(android.graphics.Bitmap.CompressFormat.PNG,100,bytes))throw new Exception();
+            promise.resolve("data:image/png;base64,"+android.util.Base64.encodeToString(bytes.toByteArray(), android.util.Base64.NO_WRAP));
+        } catch(Exception | OutOfMemoryError ex) { promise.resolve(null); }
+        finally { if(input!=null)input.recycle(); if(output!=null)output.recycle(); }
+    }
+
     /** SD cards, e.g. ["/storage/1C04-5DD5"] ([] when none). The plugin host's view of /storage does
      *  not list them, so ask Android: its storage volumes, and each volume's app folder cut at /Android/. */
     @ReactMethod

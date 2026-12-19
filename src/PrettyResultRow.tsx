@@ -2,21 +2,30 @@ import React from 'react';
 import {Image,Text,TouchableOpacity,View} from 'react-native';
 import {ApprovedIcon,approvedIcon} from './approvedIcons';
 import {DottedRule} from './PrettyDivider';
-import {SCREEN_BODY,SCREEN_FONT} from './PrettyScreen';
+import {SCREEN_FONT} from './PrettyScreen';
+import {useRecognition,fileDate,filename} from './prettyResultInfo';
+import type {Index} from './supersearch/engine';
 
-/** Search and Recent share native-font row sizing and exact-page labeling. */
-export function PrettyResultRow({name,icon,art,page,detail,trailing,onPress,scale=1}:{
- name:string;icon?:ApprovedIcon;art?:React.ReactNode;page?:number;
+/** Native file list: notebook type, filename and saved date, right-aligned page/count. */
+export function PrettyResultRow({name,path,mtime=0,index,icon,art,page,detail,trailing,onPress,scale=1}:{
+ name:string;path?:string;mtime?:number;index?:Index|null;icon?:ApprovedIcon;art?:React.ReactNode;page?:number;
  detail?:React.ReactNode;trailing?:string;onPress:()=>void;scale?:number;
 }){
- return <View style={{position:'relative'}}>
-  <TouchableOpacity accessibilityRole="button" accessibilityLabel={'Open '+name+(page?' page '+page:'')} onPress={onPress}
-   style={{minHeight:Math.max(44,46*scale),paddingVertical:3*scale,paddingHorizontal:4*scale,flexDirection:'row',alignItems:'center',gap:12*scale}}>
-   <View style={{width:30*scale,alignItems:'center'}}>{art??(icon?<Image source={approvedIcon(icon)} resizeMode="contain" style={{width:26*scale,height:26*scale}}/>:null)}</View>
-   <View style={{flex:1,minWidth:0}}><Text numberOfLines={1} style={{fontFamily:SCREEN_FONT,fontSize:SCREEN_BODY*scale,includeFontPadding:false,color:'#000'}}>{name}</Text>{detail}</View>
-   {(page||trailing)?<View style={{alignItems:'flex-end',maxWidth:'30%'}}>
-    {!!page&&<Text style={{fontFamily:SCREEN_FONT,fontSize:17*scale,color:'#000'}}>Page {page}</Text>}
-    {!!trailing&&<Text style={{fontFamily:SCREEN_FONT,fontSize:17*scale,color:'#555'}}>{trailing}</Text>}
+ const ocr=useRecognition(path??'',mtime,index);
+ const badge=path&&/\.note$/i.test(path)?ocr?'B14':'B15':icon;
+ const secondary={fontFamily:SCREEN_FONT,fontSize:11*scale,color:'#222',includeFontPadding:false} as const;
+ const date=fileDate(mtime);
+ return <View style={{position:'relative',flexGrow:1}}>
+  <TouchableOpacity accessibilityRole="button" accessibilityLabel={'Open '+name+(page?' page '+page:'')+(trailing?' '+trailing:'')} onPress={onPress}
+   style={{flexGrow:1,minHeight:44*scale,paddingVertical:4*scale,paddingHorizontal:5*scale,flexDirection:'row',alignItems:'center',gap:13*scale}}>
+   <View style={{width:24*scale,alignItems:'center'}}>{art??(badge?<Image source={approvedIcon(badge)} resizeMode="contain" style={{width:22*scale,height:22*scale}}/>:null)}</View>
+   <View style={{flex:1,minWidth:0,gap:6*scale}}>
+    <Text numberOfLines={1} ellipsizeMode="middle" style={{fontFamily:SCREEN_FONT,fontSize:13*scale,fontWeight:'600',includeFontPadding:false,color:'#000'}}>{path?filename(path):name}</Text>
+    {!!date&&<Text numberOfLines={1} style={secondary}>{date}</Text>}{detail}
+   </View>
+   {(page||trailing)?<View style={{alignItems:'flex-end',maxWidth:'32%'}}>
+    {!!page&&<Text style={secondary}>Page {page}</Text>}
+    {!!trailing&&<Text style={secondary}>{trailing}</Text>}
    </View>:null}
   </TouchableOpacity><DottedRule scale={scale}/>
  </View>;

@@ -4,6 +4,7 @@ import {approvedIcon,ApprovedIcon} from '../approvedIcons';
 import {PageGallery} from '../PrettyPageGallery';
 import {PrettyDatePickerWindow} from '../PrettyTaskDatePicker';
 import {PrettyWindow} from '../PrettyWindow';
+import {PrettyResultMenu} from '../PrettyResultMenu';
 import {PrettyResultRow} from '../PrettyResultRow';
 import {observeSearchIndex,observeSearchSettings,persistSearchSettings,readSearchSettings,SearchSettingsUpdate} from './SearchSettingsPane';
 import {PrettyMetadataControls} from '../PrettyMetadataControls';
@@ -147,7 +148,7 @@ interface Active {
   starred: boolean;
 }
 
-type UnifiedResult={key:string;path:string;page:number;name:string;body:string;icon:ApprovedIcon;mtime:number;nameHit?:NameHit;pageHit?:FileHit['pages'][number]};
+type UnifiedResult={starCount?:number;key:string;path:string;page:number;name:string;body:string;icon:ApprovedIcon;mtime:number;nameHit?:NameHit;pageHit?:FileHit['pages'][number]};
 function unifiedResults(res:Results|null,filter:Filter,index:Index|null,mode:SearchMode):UnifiedResult[]{
  if(!res)return [];
  const rows:UnifiedResult[]=[];
@@ -157,6 +158,20 @@ function unifiedResults(res:Results|null,filter:Filter,index:Index|null,mode:Sea
  for(const [list,kind] of [[res.pages,'pages'],[res.pdf,'docs'],[res.mentions,'pages']] as const)if(show(kind))for(const h of list){for(const pg of h.pages)rows.push({key:'page:'+h.open+':'+pg.p,path:h.open,page:pg.p,name:h.name,body:pg.body,icon:kind==='docs'&&mode==='all'?'B70':pageIcon,mtime:pg.at??h.recent,pageHit:pg});if(!h.pages.length)rows.push({key:'doc:'+h.open,path:h.open,page:0,name:h.name,body:h.note??h.folder,icon:'B70',mtime:h.recent});}
  if(show('pages'))for(const [list,icon] of [[res.keywords,'B09'],[res.headings,'B45']] as const)for(const h of list)rows.push({key:icon+':'+h.path+':'+h.p+':'+h.t,path:h.path,page:h.p,name:h.name,body:h.t,icon,mtime:index?.notes[h.path]?.mtime??index?.marks[h.path+'.mark']?.mtime??0});
  return [...new Map(rows.map(row=>[row.key,row])).values()];
+}
+export function groupStarFiles(rows:UnifiedResult[]):UnifiedResult[]{
+ const files=new Map<string,UnifiedResult>(),seen=new Map<string,Set<number>>();
+ for(const row of rows){
+   if(row.page<1)continue;
+   if(!files.has(row.path)){
+     files.set(row.path,{...row,key:'star-file:'+row.path,page:0,pageHit:undefined,body:'',icon:/[.]note$/i.test(row.path)?'B15':'B70'});
+     seen.set(row.path,new Set());
+   }
+   const pages=seen.get(row.path)!;
+   pages.add(row.page);
+   files.get(row.path)!.starCount=pages.size;
+ }
+ return Array.from(files.values());
 }
 export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
   const [page, setPage] = useState<'search' | 'filters'>('search');
@@ -170,6 +185,8 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
   const [permissionBusy,setPermissionBusy]=useState(false);
   const [permissionRetry,setPermissionRetry]=useState(0);
   const refreshedSource=useRef<string|null>(null);
+  const [starUnit,setStarUnit]=useState<'Page'|'File'>('Page');
+  const [format,setFormat]=useState('');
   const [resultPage,setResultPage]=useState(0);
   const [viewMode,setViewMode]=useState<'list'|'grid'>('list');
 
@@ -293,7 +310,7 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
   useEffect(()=>{if(!permissionRetry)return;let live=true;setPermissionBusy(true);void grant().then(ok=>{if(live&&alive.current){setAllowed(ok);setGranted(ok);if(ok)setError('');}}).finally(()=>{if(live)setPermissionBusy(false);});return()=>{live=false};},[permissionRetry]);
   const activeSource=active?sourceKey(mode,active.q):null;
   useEffect(()=>{if(granted&&activeSource&&refreshedSource.current!==activeSource)void refresh();},[granted,activeSource,mode]);
-  const changeMode=(m:SearchMode)=>{if(m===modeRef.current)return;generation.current++;modeRef.current=m;setMode(m);rememberSearchMode(m);props.onModeChange?.(m);const q=hasTextQuery(m)&&hasTextQuery(mode)?query:'';setQuery(q);setActive(m==='stars'||m==='keywords'||q.trim()?{q,when:{kind:'all'},scope:null,starred:false}:null);setError('');setResultPage(0);refreshedSource.current=null;indexRef.current=null;setIndexState(null);setHeads([]);setFilter('all');setStarred(false);setWhen({kind:'all'});setScope(null);setSearchDates(m==='dates');};
+  const changeMode=(m:SearchMode)=>{if(m===modeRef.current)return;generation.current++;modeRef.current=m;setMode(m);setFormat('');setStarUnit('Page');rememberSearchMode(m);props.onModeChange?.(m);const q=hasTextQuery(m)&&hasTextQuery(mode)?query:'';setQuery(q);setActive(m==='stars'||m==='keywords'||q.trim()?{q,when:{kind:'all'},scope:null,starred:false}:null);setError('');setResultPage(0);refreshedSource.current=null;indexRef.current=null;setIndexState(null);setHeads([]);setFilter('all');setStarred(false);setWhen({kind:'all'});setScope(null);setSearchDates(m==='dates');};
   // The results follow the index (it grows while reading) and the options, without losing the chosen chip.
   const res = useMemo(
     () => (index && active ? search(index, active.q, {mode,when: active.when, settings, headings: heads, scope: active.scope, starred: active.starred}) : null),
@@ -364,9 +381,18 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
   const {rows,loading:metadataLoading,unknown:metadataUnknown}=useNativeResultMetadata(baseRows,currentMetadata,index);
   const dateReason=(row:UnifiedResult)=>res?.range?(row.nameHit?.why??row.pageHit?.chips.filter(c=>!c.t.startsWith('⛤')).map(c=>c.t).join(' · ')):undefined;
   const showingResults=!!res;
-  const displayRows:UnifiedResult[]=viewMode==='grid'?galleryRows(rows):rows;
-  const perPage=9,totalPages=Math.max(1,Math.ceil(displayRows.length/perPage)),shown=Math.min(resultPage,totalPages-1);
-  const visible=viewMode==='grid'?displayRows.slice(shown*perPage,(shown+1)*perPage):displayRows;
+  const byPath=useMemo(()=>new Map(index?.files.map(f=>[f.path,f.mtime] as const)),[index]);
+  const formats=['','NOTE','DOC','PDF','XPS','CBZ','FB2','TXT','EPUB','WEBP','BMP','PNG','JPG','SPD'];
+  const displayRows=useMemo(()=>{
+    const selected=rows.filter(row=>!format||row.path.toUpperCase().endsWith('.'+format)||
+      (format==='JPG'&&/\.jpeg$/i.test(row.path)));
+    if(mode==='stars'&&starUnit==='File')return groupStarFiles(selected);
+    return viewMode==='grid'?galleryRows(selected) as UnifiedResult[]:selected;
+  },[rows,format,mode,starUnit,viewMode]);
+  const perPage=viewMode==='grid'?8:11,totalPages=Math.max(1,Math.ceil(displayRows.length/perPage)),shown=Math.min(resultPage,totalPages-1);
+  const visible=displayRows.slice(shown*perPage,(shown+1)*perPage);
+  const modified=(row:UnifiedResult)=>byPath.get(row.path)??index?.notes[row.path]?.mtime??row.mtime;
+  const countText=(n:number)=>'('+n+(n===1?' page':' pages')+' with stars)';
   const action=(id:ApprovedIcon,label:string,onPress:()=>void,filled=false)=><Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={{minWidth:48,minHeight:48,justifyContent:'center',alignItems:'center',backgroundColor:filled?'#111':'#fff'}}><Image source={approvedIcon(id)} resizeMode="contain" style={{width:25,height:25,tintColor:filled?'#fff':undefined}}/></Pressable>;
   const chips: [Filter, string][] = [
     ['folders', 'Folders'],
@@ -393,33 +419,49 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
     <Label left="Folder scope"/><View style={{flexDirection:'row',alignItems:'center',minHeight:56}}><Pressable accessibilityRole="button" accessibilityLabel="Choose folder scope" onPress={()=>setFilterDetail(d=>d==='scope'?null:'scope')} style={{flex:1,flexDirection:'row',alignItems:'center',paddingVertical:12}}><Image source={approvedIcon('B02')} style={{width:24,height:24,marginRight:12}}/><Text style={[st.rowName,{flex:1}]} numberOfLines={2}>{scope?scope.replace(/^\/storage\/emulated\/0\//,''):'All folders'}</Text><Image source={approvedIcon('B22')} style={{width:22,height:22}}/></Pressable>{scope&&action('B57','Clear folder scope',()=>searchIn(null))}</View>{filterDetail==='scope'&&<SearchFolderScope initial={scope} notebooksOnly={false} onCancel={()=>setFilterDetail(null)} onSelect={path=>{searchIn(path);setFilterDetail(null);}}/>}
    </ScrollView></PrettyWindow>:null;
   return <View style={st.screen}>
-    <PrettyScreenHeader title="Search" left={{label:'Close',icon:'B57',onPress:props.onBack??props.onClose}} right={{label:'Settings',icon:'B17',onPress:openSettings,disabled:!props.onOpenSettings}}/>
+    <PrettyScreenHeader light title="Search" left={{label:'Close',icon:'B57',onPress:props.onBack??props.onClose}} right={{label:'Settings',icon:'B17',onPress:openSettings,disabled:!props.onOpenSettings}}/>
     <View style={{flexDirection:'row',alignItems:'center',borderBottomWidth:1,borderColor:INK,minHeight:52}}>
-      <SearchModeSelector mode={mode} onChange={changeMode}/>
-      <TextInput accessibilityLabel="Search query" value={query} onChangeText={setQuery} onSubmitEditing={()=>{setSearchDates(false);go(query);}} placeholder={mode==='dates'?'Choose a date':'Search'} placeholderTextColor="#777" returnKeyType="search" autoCorrect={false} autoCapitalize="none" style={{flex:1,minWidth:0,fontSize:21,color:INK,paddingHorizontal:12}}/>
+      <SearchModeSelector scale={scale} mode={mode} onChange={changeMode}/>
+      <TextInput accessibilityLabel="Search query" value={query} onChangeText={setQuery} onSubmitEditing={()=>{setSearchDates(false);go(query);}} placeholder={mode==='dates'?'Choose a date':mode==='stars'?'Enter file name':'Search'} placeholderTextColor="#777" returnKeyType="search" autoCorrect={false} autoCapitalize="none" style={{flex:1,minWidth:0,fontSize:13*scale,color:INK,paddingHorizontal:12}}/>
       {!!query&&action('B56','Clear search',()=>go(''))}
       {mode==='dates'&&action('B13','Choose dates',()=>setSearchDates(v=>!v))}{action('B16','Search',()=>mode==='dates'&&!query&&when.kind==='all'?setSearchDates(true):(setSearchDates(false),go(query)),true)}
 
     </View>
-    <View style={{flexDirection:'row',alignItems:'center',borderBottomWidth:1,borderColor:LINE,paddingLeft:14,minHeight:48}}>
-      <Text style={[st.rowPath,{flex:1}]}>{permissionBusy?'Checking access…':(!index&&active)?'Searching…':showingResults?pl(displayRows.length,viewMode==='grid'?'preview':'result'):'Search your notebooks and files'}</Text>
-      {<>{action('B35','Filter / Sort',()=>{setFilterDetail(null);setPage('filters');})}{showingResults&&<PrettyResultViewControls mode={viewMode} scale={scale} onChange={m=>{setViewMode(m);setResultPage(0);}}/>}</>}
+    {(mode==='stars'||mode==='files')&&<View style={{flexDirection:'row',flexWrap:'wrap',borderBottomWidth:1,borderColor:LINE,paddingVertical:8*scale}}>
+      {formats.map((ext,i)=><Pressable key={ext} accessibilityRole="button" accessibilityState={{selected:format===ext}}
+        onPress={()=>{setFormat(ext);setResultPage(0);}}
+        style={{width:i===0?'18%':'10.2%',marginLeft:i===9?'18%':0,minHeight:33*scale,alignItems:'center',justifyContent:'center'}}>
+        <Text style={{fontSize:11*scale,paddingHorizontal:8*scale,paddingVertical:4*scale,borderRadius:16,backgroundColor:format===ext&&ext?'#111':'#fff',color:format===ext&&ext?'#fff':INK,fontWeight:format===ext?'600':'400'}}>{ext||'All Formats'}</Text>
+      </Pressable>)}
+    </View>}
+    <View style={{flexDirection:'row',alignItems:'center',borderBottomWidth:1,borderColor:LINE,paddingLeft:18*scale,minHeight:46*scale}}>
+      <Text style={{flex:1,color:INK,fontSize:13*scale}}>{permissionBusy?'Checking access…':(!index&&active)?'Searching…':showingResults?'Search results:  '+displayRows.length:'Search your notebooks and files'}</Text>
+      {mode==='stars'&&<View style={{flexDirection:'row',borderRightWidth:1,borderColor:LINE}}>
+        {(['Page','File'] as const).map(unit=><Pressable accessibilityRole="radio" accessibilityLabel={unit} accessibilityState={{checked:starUnit===unit}}
+         key={unit} onPress={()=>{setStarUnit(unit);setResultPage(0);}} style={{flexDirection:'row',alignItems:'center',gap:6*scale,minHeight:42*scale,paddingHorizontal:12*scale}}>
+         <Image source={approvedIcon(starUnit===unit?'B59':'B58')} style={{width:21*scale,height:21*scale}}/>
+         <Text style={{color:INK,fontSize:13*scale}}>{unit}</Text>
+        </Pressable>)}
+      </View>}
+      <PrettyResultMenu value={currentMetadata} change={changeMetadata} mode={viewMode} scale={scale}
+        onView={m=>{setViewMode(m);setResultPage(0);}} onFilters={()=>{setFilterDetail(null);setPage('filters');}}/>
     </View>
     {(when.kind!=='all'||scope||filter!=='all'||starred||(settings.fuzzy&&showFuzzy)||currentMetadata.sort!=='default'||metadataFilterActive(currentMetadata))&&<View style={{flexDirection:'row',flexWrap:'wrap',alignItems:'center',gap:6,padding:8,borderBottomWidth:1,borderColor:LINE}}>{when.kind!=='all'&&filterChip(whenLabel(when),()=>pickWhen({kind:'all'}))}{scope&&filterChip(scope.split('/').pop()??'Folder',()=>searchIn(null))}{filter!=='all'&&filterChip(chips.find(c=>c[0]===filter)?.[1]??filter,()=>{setFilter('all');setResultPage(0);})}{starred&&filterChip('Starred pages',()=>{setStarred(false);go(query,when,scope,false);})}{settings.fuzzy&&showFuzzy&&filterChip('Close matches',()=>{setSettings({fuzzy:false});setResultPage(0);})}{currentMetadata.sort!=='default'&&filterChip(currentMetadata.sort==='activity'?(currentMetadata.descending?'Newest first':'Oldest first'):metadataLabel(currentMetadata.sort)+(currentMetadata.descending?' ↓':' ↑'),()=>changeMetadata({...currentMetadata,sort:'default',descending:false}))}{metadataFilterActive(currentMetadata)&&filterChip('Filter: '+metadataLabel(currentMetadata.filter),()=>changeMetadata({...currentMetadata,filter:'none'}))}</View>}
     {metadataLoading&&<Text style={[st.small,{paddingHorizontal:18,paddingVertical:6}]}>Reading saved file metadata…</Text>}{!metadataLoading&&metadataUnknown>0&&<Text style={[st.small,{paddingHorizontal:18,paddingVertical:6}]}>{metadataUnknown} results without the selected metadata.</Text>}
     {!searchDates&&showingResults&&viewMode==='grid'&&visible.length>0&&<>{!!error&&<Text style={[st.small,{paddingHorizontal:18,paddingTop:8}]}>{error}</Text>}{progress&&<Text style={[st.small,{paddingHorizontal:18}]}>{progress.what}… {progress.done} / {progress.total}</Text>}</>}
-    {searchDates&&<SearchDateWindow busy={busy} from={when.kind==='custom'?when.from:''} to={when.kind==='custom'?when.to:''} onCancel={()=>setSearchDates(false)} onDone={(from,to)=>{setSearchDates(false);pickWhen({kind:'custom',from,to});}}/>}{showingResults&&viewMode==='grid'&&visible.length>0?<PageGallery rows={visible.map(row=>({path:row.path,page:Math.max(1,row.page),openPage:row.page,mtime:index?.notes[row.path]?.mtime??index?.marks[row.path+'.mark']?.mtime??index?.files.find(f=>f.path===row.path)?.mtime??row.mtime,at:row.mtime,exact:row.page>0,reason:dateReason(row)}))} scale={scale} onOpen={row=>open(row.path,row.openPage)}/>:<ScrollView contentContainerStyle={{padding:18,paddingBottom:30}} keyboardShouldPersistTaps="handled">
+    {searchDates&&<SearchDateWindow busy={busy} from={when.kind==='custom'?when.from:''} to={when.kind==='custom'?when.to:''} onCancel={()=>setSearchDates(false)} onDone={(from,to)=>{setSearchDates(false);pickWhen({kind:'custom',from,to});}}/>}{showingResults&&viewMode==='grid'&&visible.length>0?<PageGallery index={index} rows={visible.map(row=>({path:row.path,page:Math.max(1,row.page),openPage:row.page,mtime:index?.notes[row.path]?.mtime??index?.marks[row.path+'.mark']?.mtime??index?.files.find(f=>f.path===row.path)?.mtime??row.mtime,at:modified(row),exact:row.page>0,reason:row.starCount?countText(row.starCount):dateReason(row)}))} scale={scale} onOpen={row=>open(row.path,row.openPage)}/>:<ScrollView key={mode+starUnit+format+shown} style={{flex:1}} contentContainerStyle={{flexGrow:1,paddingHorizontal:16*scale}} keyboardShouldPersistTaps="handled">
       {<>
       {!!error&&<Text style={st.p}>{error}</Text>}
       {!allowed&&<><Text style={st.p}>Allow file access to search your notebooks and documents.</Text><Btn label="Allow file access" onPress={()=>setPermissionRetry(n=>n+1)}/></>}
       {progress&&<Text style={st.small}>{progress.what}… {progress.done} / {progress.total}</Text>}
-      {showingResults?<>{res?.range&&<Text style={st.h2}>{shortDay(res.range.from)} – {shortDay(res.range.to)}</Text>}{!rows.length&&!progress&&granted&&<><Text style={st.p}>No matching results.</Text><Text style={st.small}>Try a different term or remove an applied filter.</Text></>}{viewMode==='grid'?null:visible.map(row=><View key={row.key}><PrettyResultRow name={row.name} scale={scale} icon={row.icon}
+      {showingResults?<>{res?.range&&<Text style={st.h2}>{shortDay(res.range.from)} – {shortDay(res.range.to)}</Text>}{!displayRows.length&&!progress&&granted&&<><Text style={st.p}>No matching results.</Text><Text style={st.small}>Try a different term or remove an applied filter.</Text></>}{viewMode==='grid'?null:visible.map(row=><View key={row.key} style={{flexGrow:1}}><PrettyResultRow name={row.name} path={row.path} index={index} mtime={modified(row)} scale={scale}
+        icon={row.page>0&&!/[.]note$/i.test(row.path)?'B70':row.icon} trailing={row.starCount?countText(row.starCount):undefined}
         page={row.page>0?row.page:undefined} onPress={()=>open(row.path,row.page)}
-        detail={<>{row.pageHit&&res?<Snip segs={snippet(row.body,res.match,res.dayWords)}/>:<Text style={st.rowPath} numberOfLines={2}>{row.body}</Text>}{dateReason(row)&&<Text style={st.small}>{dateReason(row)}</Text>}</>}/>
+        detail={mode==='stars'?undefined:<>{row.pageHit&&res?<Snip segs={snippet(row.body,res.match,res.dayWords)}/>:<Text style={st.rowPath} numberOfLines={2}>{row.body}</Text>}{dateReason(row)&&<Text style={st.small}>{dateReason(row)}</Text>}</>}/>
        {row.page===-1&&<Pressable onPress={()=>searchIn(row.path)}><Text style={st.small}>Search in folder</Text></Pressable>}</View>)}</>:settings.recent.length>0&&<><Label left="Recent searches"/>{settings.recent.map(q=><Pressable key={q} onPress={()=>go(q)} style={st.row}><Image source={approvedIcon('B83')} style={{width:22,height:22,marginRight:12}}/><Text style={st.rowName}>{q}</Text></Pressable>)}</>}
       </>}
     </ScrollView>}
-    {!searchDates&&showingResults&&viewMode==='grid'&&rows.length>0&&<PrettyPagination page={shown} total={totalPages} onChange={setResultPage} scale={scale}/> }
+    {!searchDates&&showingResults&&displayRows.length>0&&<PrettyPagination page={shown} total={totalPages} onChange={setResultPage} scale={scale}/> }
     {filterWindow}
   </View>;
 }
