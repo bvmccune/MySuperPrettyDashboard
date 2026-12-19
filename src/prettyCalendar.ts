@@ -36,6 +36,7 @@ export const CALENDAR_REFRESH_MS = 5 * 60 * 1000;
 const {DashboardNative} = NativeModules;
 const INTERNET = 'plugin.permission.INTERNET';
 const MAX_EVENTS = 5000;
+const ALL_DAY_THRESHOLD_MS = 9 * 60 * 60 * 1000;
 
 export interface FeedEvent {
   summary: string;
@@ -151,8 +152,10 @@ function parseAgendaEvent(event: FeedEvent, i: number): AgendaEvent | null {
     // End is exclusive. Exact midnight belongs to the previous day only.
     endDayExclusive = addCalendarDays(localDayOf(endMillis === startMillis ? startMillis : endMillis - 1), 1);
   }
+  // Apply the duration rule only to the agenda. Keep source timestamps and cached flags intact.
+  const allDay = event.all_day || endMillis - startMillis >= ALL_DAY_THRESHOLD_MS;
   const normalized: FeedEvent = {summary:title, start:event.start, end:event.end,
-    all_day:event.all_day, calendar:event.calendar,...eventDetails(event)};
+    all_day:allDay, calendar:event.calendar,...eventDetails(event)};
   return {...normalized,startMillis,endMillis,startDay,endDayExclusive,
     key:String(i)+':'+event.start+':'+event.end};
 }
@@ -197,7 +200,7 @@ export function agendaFromFeed(feed: PrettyCalendarFeed): AgendaEvent[] {
   for(let i=0;i<feed.events.length;i++){
     const event=parseAgendaEvent(feed.events[i],i);
     if(!event) continue;
-    const duplicate=holidayKey(event);
+    const duplicate=feed.events[i].all_day ? holidayKey(event) : null;
     if(duplicate){
       if(seenHolidays.has(duplicate))continue;
       seenHolidays.add(duplicate);
