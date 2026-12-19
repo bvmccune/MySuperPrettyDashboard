@@ -12,8 +12,8 @@ import {SCREEN_FONT} from './PrettyScreen';
 export {compactEventRange,compactEventTime} from './prettyCalendar';
 const FONT='GoogleSansFlex';
 export function hasTimeConflict(event:AgendaEvent,others:AgendaEvent[]):boolean{
-  if(event.all_day||event.endMillis<=event.startMillis)return false;
-  return others.some(other=>other.key!==event.key&&!other.all_day&&
+  if(event.displayAsFree||event.all_day||event.endMillis<=event.startMillis)return false;
+  return others.some(other=>other.key!==event.key&&!other.displayAsFree&&!other.all_day&&
     other.endMillis>other.startMillis&&other.startMillis<event.endMillis&&other.endMillis>event.startMillis);
 }
 /** Match the original Pretty Calendar TRMNL shared.liquid:
@@ -112,7 +112,7 @@ export function scheduleBounds(day:string,events:AgendaEvent[]){
   const midnight=new Date(day+'T00:00:00').getTime();
   const next=new Date(addCalendarDays(day,1)+'T00:00:00').getTime();
   const morning=new Date(day+'T08:00:00').getTime(),evening=new Date(day+'T18:00:00').getTime();
-  const intervals=events.filter(e=>!e.all_day&&e.endMillis>e.startMillis)
+  const intervals=events.filter(e=>!e.displayAsFree&&!e.all_day&&e.endMillis>e.startMillis)
     .map(e=>({start:Math.max(midnight,e.startMillis),end:Math.min(next,e.endMillis)}))
     .filter(e=>e.end>e.start).sort((a,b)=>a.start-b.start);
   const start=Math.min(morning,...intervals.map(e=>e.start));

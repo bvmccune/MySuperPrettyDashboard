@@ -69,6 +69,7 @@ export interface CalendarResult {
   lastAttemptAt?: number;
 }
 export interface AgendaEvent extends FeedEvent {
+  displayAsFree?: boolean;
   startMillis: number;
   endMillis: number;
   startDay: string;
@@ -129,8 +130,14 @@ function parseAgendaEvent(event: FeedEvent, i: number): AgendaEvent | null {
       typeof event.end !== 'string' || typeof event.calendar !== 'string' ||
       typeof event.all_day !== 'boolean') return null;
   if (isCancelled(event)) return null;
-  const title = event.summary.trim();
-  if (!title) return null;
+  // Title rules apply only to the local agenda, never to the cached feed.
+  const sourceTitle = event.summary.trim();
+  if (!sourceTitle || sourceTitle.includes('📣')) return null;
+  const square = /^[⬛⬜][\uFE0E\uFE0F]?\s*/;
+  const displayAsFree = square.test(sourceTitle);
+  const title = sourceTitle.replace(square, '')
+    .replace(/\b(?:Project\s+)?Constellation\b(?:\s*[-–—:]\s*)?/gi, match => /[-–—:]/.test(match) ? '★ ' : '★')
+    .trim();
   let startMillis: number, endMillis: number, startDay: string, endDayExclusive: string;
   if (event.all_day) {
     // All-day dates are calendar days, never converted via a UTC Date→local
@@ -154,9 +161,9 @@ function parseAgendaEvent(event: FeedEvent, i: number): AgendaEvent | null {
   }
   // Apply the duration rule only to the agenda. Keep source timestamps and cached flags intact.
   const allDay = event.all_day || endMillis - startMillis >= ALL_DAY_THRESHOLD_MS;
-  const normalized: FeedEvent = {summary:title, start:event.start, end:event.end,
+  const normalized: FeedEvent = {summary:displayAsFree ? (title ? `Free · ${title}` : 'Free') : title, start:event.start, end:event.end,
     all_day:allDay, calendar:event.calendar,...eventDetails(event)};
-  return {...normalized,startMillis,endMillis,startDay,endDayExclusive,
+  return {...normalized,displayAsFree,startMillis,endMillis,startDay,endDayExclusive,
     key:String(i)+':'+event.start+':'+event.end};
 }
 export function normalizeFeed(input: unknown): PrettyCalendarFeed {
