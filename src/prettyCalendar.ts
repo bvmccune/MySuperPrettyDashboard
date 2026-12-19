@@ -133,9 +133,8 @@ function parseAgendaEvent(event: FeedEvent, i: number): AgendaEvent | null {
   // Title rules apply only to the local agenda, never to the cached feed.
   const sourceTitle = event.summary.trim();
   if (!sourceTitle || sourceTitle.includes('📣')) return null;
-  const square = /^[⬛⬜][\uFE0E\uFE0F]?\s*/;
-  const displayAsFree = square.test(sourceTitle);
-  const title = sourceTitle.replace(square, '')
+  const displayAsFree = sourceTitle.startsWith('■');
+  const title = sourceTitle
     .replace(/\b(?:Project\s+)?Constellation\b(?:\s*[-–—:]\s*)?/gi, match => /[-–—:]/.test(match) ? '★ ' : '★')
     .trim();
   let startMillis: number, endMillis: number, startDay: string, endDayExclusive: string;
@@ -161,7 +160,7 @@ function parseAgendaEvent(event: FeedEvent, i: number): AgendaEvent | null {
   }
   // Apply the duration rule only to the agenda. Keep source timestamps and cached flags intact.
   const allDay = event.all_day || endMillis - startMillis >= ALL_DAY_THRESHOLD_MS;
-  const normalized: FeedEvent = {summary:displayAsFree ? (title ? `Free · ${title}` : 'Free') : title, start:event.start, end:event.end,
+  const normalized: FeedEvent = {summary:title, start:event.start, end:event.end,
     all_day:allDay, calendar:event.calendar,...eventDetails(event)};
   return {...normalized,displayAsFree,startMillis,endMillis,startDay,endDayExclusive,
     key:String(i)+':'+event.start+':'+event.end};
