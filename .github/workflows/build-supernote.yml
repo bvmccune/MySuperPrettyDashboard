@@ -2,11 +2,10 @@ name: Build Supernote Plugin
 
 on:
   push:
-    branches: [development/next-device]
-  workflow_dispatch:
+    branches: [release/device-289]
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: checkpoint-${{ github.ref }}
@@ -14,7 +13,7 @@ concurrency:
 
 jobs:
   validate:
-    if: github.ref == 'refs/heads/development/next-device'
+    if: github.ref == 'refs/heads/release/device-289'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -251,6 +250,26 @@ jobs:
           cmp build/outputs/SmartyNote.snplg "build/outputs/SmartyNote-${SMARTYNOTE_VERSION}.snplg"
 
 
-      - name: Inspect package without publication
+      - name: Inspect package before publication
         run: |
           /tmp/pretty-icons-venv/bin/python scripts/inspect_package.py
+
+      - name: Publish audited device-test pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          package="build/outputs/SmartyNote-${SMARTYNOTE_VERSION}.snplg"
+          digest="$(sha256sum "$package" | cut -d' ' -f1)"
+          gh release create "v${SMARTYNOTE_VERSION}" "$package" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "SmartyNote ${SMARTYNOTE_VERSION} (build $GITHUB_RUN_NUMBER)" \
+            --notes "Version ${SMARTYNOTE_VERSION}." \
+            --prerelease
+          tmp="$(mktemp -d)"
+          gh release download "v${SMARTYNOTE_VERSION}" \
+            --repo "$GITHUB_REPOSITORY" --pattern "$(basename "$package")" --dir "$tmp"
+          test "$(sha256sum "$tmp/$(basename "$package")" | cut -d' ' -f1)" = "$digest"
+          printf 'Published and verified SHA-256: %s\n' "$digest"
