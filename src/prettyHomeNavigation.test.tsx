@@ -998,6 +998,11 @@ it('opens Home event details and preserves Home context on close; switches short
   const tileActions=['Edit shortcut name and icon','Change shortcut link type','Move shortcut up','Move shortcut down','Move shortcut left','Move shortcut right','Remove shortcut'];
   const artwork=['B08','B31','B84','B84','B84','B84','B47'];
   tileActions.forEach((label,i)=>expect(touch(label).findByType('Image' as any).props.source).toEqual(approvedIcon(artwork[i])));
+  for(const [direction,rotation,disabled] of [['up','0deg',true],['down','180deg',true],['left','-90deg',true],['right','90deg',false]] as const){
+    const button=touch('Move shortcut '+direction);
+    expect(button.findByType('Image' as any).props.style.transform).toEqual([{rotate:rotation}]);
+    expect(button.props.disabled).toBe(disabled);
+  }
   await act(async()=>{touch('Quick access: Sample B').props.onPress();});
   expect(touch('Deselect shortcut Sample B')).toBeTruthy();
   expect(touch('Deselect shortcut Sample A')).toBeUndefined();
@@ -1104,4 +1109,19 @@ it('moves a task immediately to an eligible alternative, refreshes and returns t
  expect(app!.root.findAllByProps({testID:'task-dialog'})).toHaveLength(0);
  expect(touch('Edit task Move fixture')).toBeTruthy();
  read.mockResolvedValue({tasks:[],truncated:false});
+});
+
+it('renders local template artwork and handles a failed native image without inventing a preview',async()=>{
+  const {PluginCommAPI}=require('sn-plugin-lib');
+  PluginCommAPI.getNoteSystemTemplates.mockResolvedValueOnce([
+    {name:'style_white',vUri:'file:///templates/white.png'},
+    {name:'style_5mm_grid',vUri:'content://templates/grid'},
+  ]);
+  await act(async()=>{app=create(<PrettyNoteCreate onClose={()=>{}}/>);});
+  const tile=app!.root.findByProps({accessibilityLabel:'5 mm grid'});
+  const preview=tile.findByType('Image' as any);
+  expect(preview.props.source).toEqual({uri:'content://templates/grid'});
+  expect(preview.props.resizeMode).toBe('contain');
+  await act(async()=>preview.props.onError());
+  expect(tile.findAllByType('Text' as any).some(n=>n.props.children==='Preview unavailable')).toBe(true);
 });

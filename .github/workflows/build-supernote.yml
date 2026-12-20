@@ -253,4 +253,4 @@ jobs:
 
       - name: Inspect package without publication
         run: |
-          python3 scripts/inspect_package.py
+          /tmp/pretty-icons-venv/bin/python scripts/inspect_package.py

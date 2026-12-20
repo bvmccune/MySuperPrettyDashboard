@@ -35,7 +35,32 @@ def audit(z):
    if n.endswith(".dex"):scan_dex(data)
    else:scan(data)
    if n.endswith('.bundle'):assert os.environ['SMARTYNOTE_VERSION'].encode() in data
+
+def audit_approved_rasters(package):
+ # Metro uses deterministic lowercase resource names, with punctuation removed.
+ # Compare decoded pixels, ignoring RGB values of fully transparent pixels.
+ from PIL import Image
+ def pixels(raw):
+  with Image.open(io.BytesIO(raw)) as image:
+   rgba=image.convert('RGBA')
+   rgba_bytes=rgba.tobytes()
+   return rgba.size, bytes(v if i%4==3 or rgba_bytes[i//4*4+3] else 0
+                           for i,v in enumerate(rgba_bytes))
+ assets=Path('assets/pretty')
+ expected={f'A{i:02}' for i in range(1,7)}|{f'B{i:02}' for i in range(1,85)}|{'B01-frame'}
+ assert {p.stem for p in assets.glob('*.png')}==expected
+ with zipfile.ZipFile(io.BytesIO(package.read('app.npk'))) as native:
+  names=native.namelist()
+  for stem in sorted(expected):
+   filename='assets_pretty_'+re.sub(r'[^a-z0-9_]','',stem.lower())+'.png'
+   matches=[n for n in names if n.startswith('res/drawable') and n.rsplit('/',1)[-1]==filename]
+   assert len(matches)==1, 'Missing or ambiguous approved raster: '+stem
+   assert pixels(native.read(matches[0]))==pixels((assets/(stem+'.png')).read_bytes()), 'Packaged artwork differs: '+stem
+ print('Packaged approved rasters verified:',len(expected))
+
 if __name__=='__main__':
  p=Path('build/outputs/SmartyNote-'+os.environ['SMARTYNOTE_VERSION']+'.snplg')
- with zipfile.ZipFile(p) as z:audit(z)
+ with zipfile.ZipFile(p) as z:
+  audit(z)
+  audit_approved_rasters(z)
  print('Validation package SHA-256',hashlib.sha256(p.read_bytes()).hexdigest())
