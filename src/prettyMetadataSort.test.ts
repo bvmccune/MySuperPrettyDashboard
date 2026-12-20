@@ -69,3 +69,8 @@ it('sorts all nine fields both ways and filters by folder without changing exact
  expect(applyMetadata([left,folder],{...DEFAULT_METADATA,filter:'folder',text:'NOTE'},data)).toEqual([left]);
  expect(metadataValue({...left,exact:false},'pageCreated',data)).toBeUndefined();
 });
+it('intersects page counts with inclusive KB bounds and ignores missing data',()=>{
+ const bounds={size:{min:'1',max:'2'},pageCount:{min:'2',max:'3'}};
+ expect(applyMetadata(rows,{...DEFAULT_METADATA,bounds},data)).toEqual([rows[0]]);
+ expect(applyMetadata(rows,{...DEFAULT_METADATA,bounds:{...bounds,size:{min:'',max:'1'}}},data)).toEqual([]);
+});

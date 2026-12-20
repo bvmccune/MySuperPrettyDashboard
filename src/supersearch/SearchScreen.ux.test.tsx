@@ -1,3 +1,4 @@
+import {SearchFolderScope} from './SearchFolderScope';
 jest.mock('react-native',()=>({NativeModules:{},requireNativeComponent:(name:string)=>name,Image:'Image',Pressable:'Pressable',TouchableOpacity:'TouchableOpacity',ScrollView:'ScrollView',Text:'Text',TextInput:'TextInput',Switch:'Switch',View:'View',Modal:'Modal',KeyboardAvoidingView:'KeyboardAvoidingView',StyleSheet:{create:(s:any)=>s},useWindowDimensions:()=>({width:760,height:950})}));
 jest.mock('sn-plugin-lib',()=>({PluginManager:{hasPermission:jest.fn(async()=>1),requestPermission:jest.fn(async()=>1)},PluginNoteAPI:{}}));
 jest.mock('../PrettyPageGallery',()=>({PageGallery:'PageGallery'}));
@@ -43,23 +44,23 @@ afterEach(async()=>{if(app)await act(async()=>app.unmount());});
 
 it('keeps Search mounted under its filter window and sends its retained state to shared Settings',async()=>{
  await render();const query=find('Search query');expect(query.props.value).toBe('Fixture');expect(updateIndex).toHaveBeenCalledTimes(1);
- await press('Filter / Sort');await press('Filters');expect(byId('search-filter-window')).toBeTruthy();expect(find('Search query')).toBe(query);
- await selectRadio('Last week');await press('Done');expect(byId('search-filter-window')).toBeUndefined();expect(find('Remove filter Last week')).toBeTruthy();
- await press('Settings');expect(openSettings).toHaveBeenCalledWith('search');expect(find('Search query')).toBe(query);expect(find('Remove filter Last week')).toBeTruthy();expect(byId('search-settings-pane')).toBeUndefined();
- await act(async()=>{await persistSearchSettings({added:false});});expect(find('Search query').props.value).toBe('Fixture');expect(find('Remove filter Last week')).toBeTruthy();
- await press('Remove filter Last week');expect(find('Remove filter Last week')).toBeUndefined();expect(updateIndex).toHaveBeenCalledTimes(1);
+ await press('Filter / Sort');expect(byId('search-filter-window')).toBeTruthy();expect(find('Search query')).toBe(query);
+ await press('Choose folder scope');await act(async()=>app.root.findByType(SearchFolderScope).props.onSelect('/storage/emulated/0/Note'));await press('Done');expect(byId('search-filter-window')).toBeUndefined();expect(find('Remove filter Note')).toBeTruthy();
+ await press('Settings');expect(openSettings).toHaveBeenCalledWith('search');expect(find('Search query')).toBe(query);expect(find('Remove filter Note')).toBeTruthy();expect(byId('search-settings-pane')).toBeUndefined();
+ await act(async()=>{await persistSearchSettings({added:false});});expect(find('Search query').props.value).toBe('Fixture');expect(find('Remove filter Note')).toBeTruthy();
+ await press('Remove filter Note');expect(find('Remove filter Note')).toBeUndefined();expect(updateIndex).toHaveBeenCalledTimes(1);
  await act(async()=>back?.());expect(closed).toHaveBeenCalledTimes(1);
 });
 
 it('hardware Back closes a folder picker, then its floating filters, then Search',async()=>{
- await render();await press('Filter / Sort');await press('Filters');await press('Choose folder scope');expect(find('Cancel folder selection')).toBeTruthy();
+ await render();await press('Filter / Sort');await press('Choose folder scope');expect(find('Cancel folder selection')).toBeTruthy();
  await act(async()=>app.root.findAllByType('Modal' as any)[0].props.onRequestClose());expect(find('Cancel folder selection')).toBeUndefined();expect(byId('search-filter-window')).toBeTruthy();expect(closed).not.toHaveBeenCalled();
  await act(async()=>app.root.findAllByType('Modal' as any)[0].props.onRequestClose());expect(byId('search-filter-window')).toBeUndefined();expect(find('Search query').props.value).toBe('Fixture');expect(closed).not.toHaveBeenCalled();
  await act(async()=>back?.());expect(closed).toHaveBeenCalledTimes(1);
 });
 
 it('a date window closes back to the same filter window without closing Search',async()=>{
- await render();await press('Filter / Sort');await press('Filters');await selectRadio('Choose dates…');expect(byId('shared-date-window')).toBeTruthy();
+ await render();await press('Filter / Sort');await press('Choose dates…');expect(byId('shared-date-window')).toBeTruthy();
  const modals=app.root.findAllByType('Modal' as any);await act(async()=>modals[modals.length-1].props.onRequestClose());
  expect(byId('shared-date-window')).toBeUndefined();expect(byId('search-filter-window')).toBeTruthy();expect(find('Search query').props.value).toBe('Fixture');expect(closed).not.toHaveBeenCalled();
 });
@@ -114,7 +115,7 @@ it('refreshing from shared Settings keeps Search context and reports completion 
 });
 
 it('temporary metadata sorting does not overwrite the saved Newest first preference',async()=>{
- stored={...DEFAULT_SETTINGS,sort:'newest'};await render();await press('Filter / Sort');await press('Filters');
+ stored={...DEFAULT_SETTINGS,sort:'newest'};await render();await press('Filter / Sort');
  await press('File size');expect(stored.sort).toBe('newest');
  await press('Done');expect(find('Remove filter File size ↓')).toBeTruthy();
 });
@@ -173,8 +174,40 @@ it('paginates eleven rows and eight previews, keeping page navigation in bounds'
  await render();
  const count=()=>app.root.findAllByType('TouchableOpacity' as any).filter(n=>n.props.accessibilityLabel?.startsWith('Open Fixture')).length;
  expect(count()).toBe(11);await press('Next page');expect(count()).toBe(6);
- await press('Filter / Sort');await press('Page previews');
+ await press('Page previews');
  const grid=()=>app.root.findByType('PageGallery' as any).props.rows;
- expect(grid()).toHaveLength(8);await press('Last page');expect(grid()).toHaveLength(1);
+ for(const label of ['Page number','Go to results page','Go to page'])expect(app.root.findAllByProps({accessibilityLabel:label})).toHaveLength(0);
+ expect(grid()).toHaveLength(8);await press('Next page');
+ expect(grid()).toHaveLength(8);await press('Next page');expect(grid()).toHaveLength(1);
+ await press('Previous page');expect(grid()).toHaveLength(8);
+ await press('First page');await press('Last page');expect(grid()).toHaveLength(1);
  await press('First page');expect(grid()).toHaveLength(8);
+});
+
+it('uses a single-selection file format menu and supports a blank filename search',async()=>{
+ const files=[{path:'/storage/emulated/0/Note/Example.note',dir:false,mtime:1},{path:'/storage/emulated/0/Document/Example.pdf',dir:false,mtime:2}];
+ (updateIndex as jest.Mock).mockResolvedValue({...empty,files});
+ await render({initialQuery:''});
+ await press('File format: All Formats');expect(find('All Formats').props.accessibilityState.checked).toBe(true);
+ await press('NOTE');await press('Search');expect(text('Search results:  1')).toBe(true);
+ expect(find('Open Example.note')).toBeTruthy();expect(find('Open Example.pdf')).toBeUndefined();
+ await press('File format: NOTE');expect(find('NOTE').props.accessibilityState.checked).toBe(true);
+ await press('PDF');expect(find('Open Example.pdf')).toBeTruthy();expect(find('Open Example.note')).toBeUndefined();
+ await press('File format: PDF');expect(find('NOTE').props.accessibilityState.checked).toBe(false);expect(find('PDF').props.accessibilityState.checked).toBe(true);
+ await press('All Formats');expect(text('Search results:  2')).toBe(true);
+});
+it('groups keyword matches at file level and restores exact page navigation',async()=>{
+ const openFile=jest.fn();
+ (updateIndex as jest.Mock).mockResolvedValue(keywordIndex(3));
+ await render({initialMode:'keywords',initialQuery:'',openFile});
+ await press('File');await press('Open Review');expect(openFile).toHaveBeenCalledWith(keywordPath,0);
+ await press('Page');await press('Open Review page 3');expect(openFile).toHaveBeenCalledWith(keywordPath,3);
+ await press('File format: All Formats');expect(find('JPG').props.disabled).toBe(true);
+});
+it('reverses the active sort and returns to best match without changing saved defaults',async()=>{
+ stored={...DEFAULT_SETTINGS,sort:'newest'};await render();await press('Filter / Sort');
+ await press('Name');expect(text('A–Z')).toBe(true);
+ await press('Name');expect(text('Z–A')).toBe(true);
+ await press('Best match');expect(find('Best match').props.accessibilityState.checked).toBe(true);
+ expect(stored.sort).toBe('newest');
 });

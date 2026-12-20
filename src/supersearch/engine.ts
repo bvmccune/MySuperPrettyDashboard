@@ -754,6 +754,7 @@ export function search(index: Index, query: string, o: SearchOptions): Results {
   const split = splitQuery(query);
   const hashQuery=mode==='keywords'&&query.trim()==='#';
   const browseKeywords=mode==='keywords'&&!query.trim();
+  const browseFiles=mode==='files'&&!query.trim();
   const terms = parseTerms(hashQuery?'Hashtag':split.rest);
   const words = terms.words.length > 0 || terms.phrases.length > 0;
   const r = split.day ? {from: split.day, to: split.day} : whenRange(o.when);
@@ -775,7 +776,7 @@ export function search(index: Index, query: string, o: SearchOptions): Results {
     dayWords: r && r.from === r.to ? dayWords(r.from) : [],
   };
   const scopeOnly = !words && !r && !starred && !!o.scope && (mode==='all'||mode==='files');
-  if (!words && !r && !starred && !scopeOnly && !browseKeywords) return res;
+  if (!words && !r && !starred && !scopeOnly && !browseKeywords && !browseFiles) return res;
   const inScope = (p: string) => !o.scope || p.startsWith(o.scope + '/');
   const wanted = fold(split.rest).replace(/[\s_.-]+/g, ' ').trim();
 

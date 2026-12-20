@@ -42,3 +42,18 @@ export function recentItems(category:RecentCategory,opened:RecentFile[],created:
   if(category==='notes')return created.map(n=>({path:n.path,page:1,openPage:0,mtime:n.mtime,at:n.createdAt,exact:false}));
   return opened.map(n=>({path:n.path,page:1,openPage:0,mtime:n.mtime,at:n.mtime,exact:false}));
 }
+
+/** Only saved recognition modifications are available for historical page-level edits.
+ * Never assign notebook file mtime to every page, and never claim unknown standard-note edits. */
+export function modifiedRecentPages(index:Index|null,files:RecentFile[]):RecentItem[]{
+ if(!index)return [];
+ const rows:RecentItem[]=[];
+ for(const file of files){
+  const note=index.notes[file.path];
+  if(!note||note.mtime!==file.mtime)continue;
+  for(const page of note.pages){
+   if(Number.isInteger(page.p)&&page.p>0&&Number.isFinite(page.last)&&page.last>0)rows.push({path:file.path,page:page.p,openPage:page.p,mtime:file.mtime,at:page.last,exact:true,reason:'Handwriting updated'});
+  }
+ }
+ return rows.sort((a,b)=>b.at-a.at||a.path.localeCompare(b.path)||a.page-b.page);
+}

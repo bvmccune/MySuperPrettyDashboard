@@ -14,7 +14,7 @@ import {act,create,ReactTestRenderer} from 'react-test-renderer';
 import {PrettyRecentPages} from './PrettyRecentPages';
 import {PrettyWindow} from './PrettyWindow';
 import {PrettyResultMenu} from './PrettyResultMenu';
-import {PrettyDateNav} from './PrettyScreen';
+import {PrettyDateNav,PrettyResultViewControls} from './PrettyScreen';
 import {Index,loadIndex,loadSettings,updateIndex} from './supersearch/engine';
 import {longDay} from './supersearch/dates';
 
@@ -44,8 +44,8 @@ it('retries a failed activity index locally and preserves New pages, the selecte
  (updateIndex as jest.Mock).mockRejectedValueOnce(Error('Storage unavailable')).mockResolvedValueOnce(recovered);
  await render();expect(updateIndex).not.toHaveBeenCalled();
  await press('New pages');expect(text('Could not index notebook activity.')).toBe(true);expect(find('Retry notebook activity')).toBeTruthy();
- await press('Filter / Sort');await press('Page previews');
- expect(app.root.findByType(PrettyResultMenu).props.mode).toBe('grid');
+ await press('Page previews');
+ expect(app.root.findByType(PrettyResultViewControls).props.mode).toBe('grid');
  expect(app.root.findByType(PrettyDateNav).props.title).toBe(longDay(day));
  await press('Retry notebook activity');
  expect(updateIndex).toHaveBeenCalledTimes(2);
@@ -58,22 +58,22 @@ it('retries a failed activity index locally and preserves New pages, the selecte
  expect(find('Retry notebook activity')).toBeUndefined();expect(text('Could not index notebook activity.')).toBe(false);
  expect(find('New pages').props.accessibilityState.selected).toBe(true);
  expect(app.root.findByType(PrettyDateNav).props.title).toBe(longDay(day));
- expect(app.root.findByType(PrettyResultMenu).props.mode).toBe('grid');
+ expect(app.root.findByType(PrettyResultViewControls).props.mode).toBe('grid');
  expect(app.root.findByType('PageGallery' as any).props.rows).toEqual([expect.objectContaining({path,page:2,openPage:2})]);
  expect(onDay).not.toHaveBeenCalled();expect(onClose).not.toHaveBeenCalled();
 });
 
 it('returns from the shared filter window with Close, Done, or native Back while preserving its sort and category',async()=>{
- await render();await press('Filter / Sort');await press('Filters');
- expect(app.root.findByType(PrettyWindow).props).toEqual(expect.objectContaining({widthFraction:.76,heightFraction:.8}));
+ await render();await press('Filter / Sort');
+ expect(app.root.findAllByProps({testID:'recent-filter-window'})).toHaveLength(1);
  await press('Name');await press('Done');
  expect(app.root.findAllByType(PrettyWindow)).toHaveLength(0);
  const labels=()=>app.root.findAllByType('TouchableOpacity' as any).map(node=>node.props.accessibilityLabel).filter(label=>typeof label==='string'&&label.startsWith('Open '));
  expect(labels()).toEqual(['Open Alpha','Open Zebra']);expect(find('Modified').props.accessibilityState.selected).toBe(true);
- await press('Filter / Sort');await press('Filters');expect(find('Name').props.accessibilityState.checked).toBe(true);
- const close=app.root.findByType(PrettyWindow).findAllByType('TouchableOpacity' as any).find(node=>node.props.accessibilityLabel==='Close')!;
+ await press('Filter / Sort');expect(find('Name').props.accessibilityState.checked).toBe(true);
+ const close=find('Close menu');
  await act(async()=>close.props.onPress());expect(app.root.findAllByType(PrettyWindow)).toHaveLength(0);expect(labels()).toEqual(['Open Alpha','Open Zebra']);
- await press('Filter / Sort');await press('Filters');await act(async()=>app.root.findByType('Modal' as any).props.onRequestClose());
+ await press('Filter / Sort');await act(async()=>app.root.findByType('Modal' as any).props.onRequestClose());
  expect(app.root.findAllByType(PrettyWindow)).toHaveLength(0);expect(labels()).toEqual(['Open Alpha','Open Zebra']);
  expect(find('Modified').props.accessibilityState.selected).toBe(true);expect(onClose).not.toHaveBeenCalled();expect(onDay).not.toHaveBeenCalled();expect(updateIndex).not.toHaveBeenCalled();
 });

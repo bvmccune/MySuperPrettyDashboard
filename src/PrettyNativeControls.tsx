@@ -30,7 +30,7 @@ export function NativeHelp({title,children}:{title:string;children:React.ReactNo
   <Pressable accessibilityRole="button" accessibilityLabel={'Help: '+title} onPress={()=>setOpen(true)} style={{width:48,height:48,alignItems:'center',justifyContent:'center'}}>
    <View style={{width:27,height:27,borderWidth:1.5,borderColor:'#000',borderRadius:14,alignItems:'center',justifyContent:'center'}}><Text style={{fontSize:21,lineHeight:25,color:'#000'}}>?</Text></View>
   </Pressable>
-  {open&&<PrettyWindow title={title} onClose={()=>setOpen(false)} widthFraction={.72} heightFraction={.48} testID="settings-help-window">
+  {open&&<PrettyWindow title={title} onClose={()=>setOpen(false)} widthFraction={.68} heightFraction={.30} testID="settings-help-window">
    <ScrollView contentContainerStyle={{padding:24}}><Text style={{...NATIVE_TEXT,lineHeight:31}}>{children}</Text></ScrollView>
   </PrettyWindow>}
  </>;
@@ -71,10 +71,10 @@ export function NativePrompt({message,onClose,actions,title='Prompt',testID='nat
  const {width}=useWindowDimensions();
  return <Modal visible transparent animationType="none" onRequestClose={onClose}>
   <View style={{flex:1,backgroundColor:'rgba(0,0,0,.12)',alignItems:'center',justifyContent:'center',padding:20}}>
-   <View accessibilityViewIsModal onAccessibilityEscape={onClose} testID={testID} style={{width:Math.min(width*.73,width-40),backgroundColor:'#fff',borderWidth:1,borderColor:'#000',padding:24}}>
-    <Text style={{...NATIVE_TEXT,fontSize:23,marginBottom:22}}>{title}</Text>
+   <View accessibilityViewIsModal onAccessibilityEscape={onClose} testID={testID} style={{width:Math.min(width*.62,width-40),backgroundColor:'#fff',borderWidth:1,borderColor:'#000',padding:18}}>
+    <Text style={{...NATIVE_TEXT,fontSize:23,marginBottom:14}}>{title}</Text>
     <View style={{flexDirection:'row',gap:16,alignItems:'flex-start'}}><Image source={approvedIcon('B81')} resizeMode="contain" style={{width:30,height:30}}/><Text style={{...NATIVE_TEXT,flex:1,lineHeight:31}}>{message}</Text></View>
-    <View style={{flexDirection:'row',flexWrap:'wrap',gap:12,justifyContent:'flex-end',marginTop:30}}>{actions.map((action,index)=><NativeButton key={action.label} {...action} filled={index===actions.length-1}/>)}</View>
+    <View style={{flexDirection:'row',flexWrap:'wrap',gap:12,justifyContent:'flex-end',marginTop:18}}>{actions.map((action,index)=><NativeButton key={action.label} {...action} filled={index===actions.length-1}/>)}</View>
    </View>
   </View>
  </Modal>;

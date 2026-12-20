@@ -18,7 +18,7 @@ jest.mock('sn-plugin-lib',()=>({
 }));
 import {NativeModules} from 'react-native';
 import {
-  addCalendarDays, agendaFromFeed, allDayRange, dateKey, dayLabel, eventsOnDay,
+  addCalendarDays, agendaNavigation, agendaFromFeed, allDayRange, dateKey, dayLabel, eventsOnDay,
   eventDuration, eventTimeRange, loadCalendarCache, normalizeFeed,
   refreshCalendar, sevenDayKeys,
 } from './prettyCalendar';
@@ -250,3 +250,18 @@ test('calendar bearer token is sent and unauthorized responses are explained',as
   const a=await refreshCalendar(true);expect(await refreshCalendar(false)).toBe(a);expect((global as any).fetch).toHaveBeenCalledTimes(1);
   await refreshCalendar(true);expect((global as any).fetch).toHaveBeenCalledTimes(2);
  });
+
+describe('Seven-day navigation',()=>{
+  const start='2026-12-19';
+  it('stops at an empty snapshot and keeps today reachable after refresh',()=>{
+    expect(agendaNavigation(start,start,[])).toEqual({disablePrevious:true,disableNext:true});
+    expect(agendaNavigation(start,'2026-12-26',[]).disableNext).toBe(false);
+    expect(agendaNavigation(start,'2026-12-18',[]).disablePrevious).toBe(false);
+  });
+  it('preserves access across gaps and respects exclusive midnight endings',()=>{
+    const row=(a:string,b:string)=>agendaFromFeed(feed([event('Example',a,b)]));
+    expect(agendaNavigation(start,start,row('2026-12-25T23:00:00','2026-12-26T00:00:00')).disableNext).toBe(true);
+    expect(agendaNavigation(start,start,row('2026-12-25T23:00:00','2026-12-26T01:00:00')).disableNext).toBe(false);
+    expect(agendaNavigation(start,start,row('2027-01-02T10:00:00','2027-01-02T11:00:00')).disableNext).toBe(false);
+  });
+});

@@ -327,3 +327,13 @@ export function refreshCalendar(force=true):Promise<CalendarResult>{
   })().finally(()=>{pending=null;});
   return pending;
 }
+
+// A snapshot carries events, but no authoritative coverage dates. Keep today
+// reachable even when a refresh removes every event in the current window.
+export function agendaNavigation(start:string,today:string,events:AgendaEvent[]){
+  const after=addCalendarDays(start,7);
+  return {
+    disablePrevious:today>=start&&!events.some(e=>e.startDay<start),
+    disableNext:today<after&&!events.some(e=>e.endDayExclusive>after),
+  };
+}

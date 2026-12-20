@@ -1,7 +1,7 @@
 jest.mock('sn-plugin-lib',()=>({PluginManager:{}}));
-jest.mock('react-native',()=>({NativeModules:{DashboardNative:{readTextFile:jest.fn()}}}));
+jest.mock('react-native',()=>({NativeModules:{DashboardNative:{readTextFile:jest.fn(),fileExists:jest.fn(),readPrettyPreferences:jest.fn(),writePrettyPreferences:jest.fn()}}}));
 import {NativeModules} from 'react-native';
-import {DEFAULT_PRETTY,loadPrettyPrefsStrict,normalPretty,QUICK_ICONS} from './prettyPrefs';
+import {DEFAULT_PRETTY,loadPrettyPrefs,savePrettyPrefs,loadPrettyPrefsStrict,normalPretty,QUICK_ICONS} from './prettyPrefs';
 
 describe('SmartyNote preference migration',()=>{
   it('defaults to only live settings',()=>{
@@ -18,7 +18,7 @@ describe('SmartyNote preference migration',()=>{
     const p=normalPretty(saved);
     expect(p).toEqual({quick,favorites});
     for(const key of ['size','shortcuts','starPreview','bubbleSpot','noteMode'])expect(p).not.toHaveProperty(key);
-    NativeModules.DashboardNative.readTextFile.mockResolvedValueOnce(JSON.stringify(saved)).mockResolvedValueOnce(JSON.stringify(p));
+    NativeModules.DashboardNative.readPrettyPreferences.mockResolvedValueOnce(JSON.stringify(saved)).mockResolvedValueOnce(JSON.stringify(p));
     await expect(loadPrettyPrefsStrict()).resolves.toEqual(p);
     await expect(loadPrettyPrefsStrict()).resolves.toEqual(p);
   });
@@ -49,7 +49,7 @@ it('reconciles duplicate app destinations while preserving first choices and dis
  const expected=normalPretty({quick,favorites:[]});
  expect(expected.quick.map(p=>p.label)).toEqual(['First Stars','Page two','First Calendar','Page three']);
  expect(expected.quick.filter(p=>p.path.endsWith('.note')).map(p=>p.kind==='note-page'?p.page:undefined)).toEqual([2,3]);
- NativeModules.DashboardNative.readTextFile.mockResolvedValueOnce(JSON.stringify({quick,favorites:[]}));
+ NativeModules.DashboardNative.readPrettyPreferences.mockResolvedValueOnce(JSON.stringify({quick,favorites:[]}));
  await expect(loadPrettyPrefsStrict()).resolves.toEqual(expected);
 });
 
@@ -72,4 +72,50 @@ it('migrates legacy choices without changing the destination and defaults specif
  const path='/storage/emulated/0/Note/Example.note';
  expect(normalPretty({quick:[{kind:'note-page',path,label:'Example',page:2}]}).quick[0]).toEqual({kind:'note-page',path,label:'Example',page:2,icon:'B26'});
  expect(normalPretty({quick:[{kind:'note-last',path,label:'Example',icon:'stars-filled'}]}).quick[0]).toEqual({kind:'note-last',path,label:'Example',icon:'B69'});
+});
+
+
+const native=NativeModules.DashboardNative;
+describe('Quick access storage recovery',()=>{
+ beforeEach(()=>{
+   jest.resetAllMocks();
+   native.readPrettyPreferences.mockResolvedValue(null);
+   native.readTextFile.mockResolvedValue('');
+   native.fileExists.mockResolvedValue(false);
+   native.writePrettyPreferences.mockResolvedValue(true);
+ });
+ const saved=normalPretty({quick:[{kind:'note-page',path:'/storage/emulated/0/Note/Example.note',page:3,label:'Example',icon:'B26'}],favorites:[]});
+ it('migrates existing links without changing the original file',async()=>{
+   native.readTextFile.mockResolvedValueOnce(JSON.stringify(saved));
+   expect(await loadPrettyPrefs()).toEqual(saved);
+   expect(native.writePrettyPreferences).toHaveBeenCalledWith(JSON.stringify(saved));
+ });
+ it('recovers a valid temporary file only if the main file is absent',async()=>{
+   native.readTextFile.mockResolvedValueOnce('').mockResolvedValueOnce(JSON.stringify(saved));
+   expect(await loadPrettyPrefs()).toEqual(saved);
+ });
+ it('never replaces unreadable, malformed or empty existing preferences with defaults',async()=>{
+   native.readTextFile.mockRejectedValueOnce(new Error('read failure'));
+   await expect(loadPrettyPrefs()).rejects.toThrow();
+   native.readTextFile.mockResolvedValueOnce('{invalid');
+   await expect(loadPrettyPrefs()).rejects.toThrow();
+   native.fileExists.mockResolvedValueOnce(true);
+   await expect(loadPrettyPrefs()).rejects.toThrow();
+   expect(native.writePrettyPreferences).not.toHaveBeenCalled();
+ });
+ it('uses private preferences after migration, including intentional empty saves',async()=>{
+   native.readPrettyPreferences.mockResolvedValueOnce(JSON.stringify(saved)).mockResolvedValueOnce(JSON.stringify(DEFAULT_PRETTY));
+   expect(await loadPrettyPrefs()).toEqual(saved);
+   expect(await loadPrettyPrefs()).toEqual(DEFAULT_PRETTY);
+   expect(native.readTextFile).not.toHaveBeenCalled();
+ });
+ it('does not persist empty state on initial load; verifies explicit saves',async()=>{
+   expect(await loadPrettyPrefs()).toEqual(DEFAULT_PRETTY);
+   expect(native.writePrettyPreferences).not.toHaveBeenCalled();
+   expect(await savePrettyPrefs(saved)).toBe(true);
+   native.readPrettyPreferences.mockResolvedValueOnce(JSON.stringify(saved));
+   expect(await loadPrettyPrefsStrict()).toEqual(saved);
+   native.writePrettyPreferences.mockResolvedValueOnce(false);
+   expect(await savePrettyPrefs(saved)).toBe(false);
+ });
 });

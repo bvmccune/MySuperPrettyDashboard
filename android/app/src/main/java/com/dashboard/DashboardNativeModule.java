@@ -721,6 +721,32 @@ public class DashboardNativeModule extends ReactContextBaseJavaModule {
     }
 
     // ---- Persistence / logging -------------------------------------------
+    /** Keep user-created shortcuts in host-private storage, separate from the
+     * plugin installation directory. All errors deliberately omit contents. */
+    @ReactMethod
+    public void readPrettyPreferences(Promise promise) {
+        try {
+            promise.resolve(getReactApplicationContext()
+                .getSharedPreferences("smartynote_quick_prefs_v1", Context.MODE_PRIVATE)
+                .getString("preferences", null));
+        } catch (Exception e) {
+            promise.reject("QUICK_PREFS_READ", "Unable to read shortcut preferences");
+        }
+    }
+
+    @ReactMethod
+    public void writePrettyPreferences(String value, Promise promise) {
+        try {
+            boolean saved = getReactApplicationContext()
+                .getSharedPreferences("smartynote_quick_prefs_v1", Context.MODE_PRIVATE)
+                .edit().putString("preferences", value).commit();
+            if (!saved) { promise.reject("QUICK_PREFS_WRITE", "Unable to save shortcut preferences"); return; }
+            promise.resolve(true);
+        } catch (Exception e) {
+            promise.reject("QUICK_PREFS_WRITE", "Unable to save shortcut preferences");
+        }
+    }
+
 
     /** Write text to an absolute path (SDK has no writeFile). Creates parent dirs. */
     /** Write atomically: fill a temp file then rename, so a kill mid-write can't

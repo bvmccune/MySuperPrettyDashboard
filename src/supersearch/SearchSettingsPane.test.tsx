@@ -24,7 +24,7 @@ afterEach(async()=>{if(app){await act(async()=>app!.unmount());app=undefined;}})
 
 it('offers one explicit annotation switch, contextual help and direct maintenance without retired controls',async()=>{
  await act(async()=>{app=create(<SearchSettingsPane/>);});
- expect(app!.root.findAllByType('Pressable' as any).filter(n=>n.props.accessibilityRole==='switch').map(node=>node.props.accessibilityLabel)).toEqual([pdfLabel,'Include newly added pages']);
+ expect(app!.root.findAllByType('Pressable' as any).filter(n=>n.props.accessibilityRole==='switch').map(node=>node.props.accessibilityLabel)).toEqual([pdfLabel,'Close matches','Newest first by default','Include newly added pages']);
  expect(toggle(pdfLabel).props.accessibilityState.checked).toBe(false);expect(action('Refresh search index')).toBeTruthy();expect(action('Clear recent searches')).toBeTruthy();
  const rendered=JSON.stringify(app!.toJSON());expect(rendered).not.toMatch(/Month first|Day first|Symbol management|Numeric dates/);
  await act(async()=>action('Help: '+pdfLabel).props.onPress());expect(app!.root.findAllByType('Modal' as any)).toHaveLength(1);
@@ -53,7 +53,7 @@ it('shows progress inline, cancels without a second prompt and cancels again on 
 
 it('persists both independent switches across a pane close and reopen',async()=>{
  await act(async()=>{app=create(<SearchSettingsPane/>);});
- for(const label of [pdfLabel,'Include newly added pages']){
+ for(const label of [pdfLabel,'Close matches','Newest first by default','Include newly added pages']){
    await act(async()=>toggle(label).props.onPress());
  }
  await act(async()=>app!.unmount());

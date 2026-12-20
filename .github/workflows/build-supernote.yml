@@ -223,11 +223,15 @@ jobs:
                   assert not unwanted, "Retired packaged assets: " + repr(unwanted)
                   dex = b"".join(native.read(n) for n in native.namelist() if n.endswith(".dex"))
                   assert b"Lcom/dashboard/DashboardPackage;" in dex, "Dashboard native module missing"
+                  for required in (b"readPrettyPreferences", b"writePrettyPreferences"):
+                      assert required in dex, "Required preference bridge missing: " + repr(required)
                   for removed in (b"Lcom/dashboard/SmartyNoteInkView;", b"Lcom/dashboard/SmartyNoteInkViewManager;", b"Lcom/dashboard/InkStrokeBuffer;", b"Lcom/dashboard/SymbolRecovery;"):
                       assert removed not in dex, "Retired component packaged: " + repr(removed)
               for name in files:
                   if name.endswith(".bundle"):
                       payload=package.read(name)
+                      for required in (b"Retry loading shortcuts", b"Go to folder ", b"File format: ", b"Page previews", b"List view"):
+                          assert required in payload, "Required dashboard control missing: " + repr(required)
                       for text in (b"Teach a new symbol", b"Automatic task creation", b"Symbol management", b"Dashboard Clip", b"Dashboard To-do", b"Weather Iconic", b"Amaze! Amaze! Amaze!", b"api.open-meteo.com"):
                           assert text not in payload, "Retired runtime feature: "+repr(text)
               assert "licenses/SuperDashboard-MIT.txt" in files

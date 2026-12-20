@@ -1,3 +1,4 @@
+import {FolderPath,FolderRoots} from './FolderPath';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {Image,Keyboard,NativeModules,ScrollView,Text,TextInput,TouchableOpacity,View} from 'react-native';
 import {PrettyPrefs,savePrettyPrefs,loadPrettyPrefsStrict,normalPretty,QuickPin,QuickIcon,quickIcon} from './prettyPrefs';
@@ -40,7 +41,7 @@ function ShortcutPreview({pin}:{pin:Pin}){
   </View>;
 }
 
-export function PrettyQuickEditor({prefs,initialIndex=-1,onSaved,onClose,onBackHandler,windowAction='create',initialBrowseKind}:{windowAction?:'create'|'rename'|'link';initialBrowseKind?:BrowseKind;prefs:PrettyPrefs|null;initialIndex?:number;onSaved:(next:PrettyPrefs)=>void;onClose:()=>void;onBackHandler?:(handler:(()=>void)|null)=>void}){
+export function PrettyQuickEditor({prefs,initialIndex=-1,onSaved,onClose,onBackHandler,onCompactChange,windowAction='create',initialBrowseKind}:{windowAction?:'create'|'rename'|'link';initialBrowseKind?:BrowseKind;prefs:PrettyPrefs|null;initialIndex?:number;onSaved:(next:PrettyPrefs)=>void;onClose:()=>void;onBackHandler?:(handler:(()=>void)|null)=>void;onCompactChange?:(compact:boolean)=>void}){
   const pins=prefs?.quick??[];
   const editIndex=initialIndex;
   const [draft,setDraft]=useState<Pin|null>(()=>initialIndex>=0?prefs?.quick[initialIndex]??null:null);
@@ -71,6 +72,10 @@ export function PrettyQuickEditor({prefs,initialIndex=-1,onSaved,onClose,onBackH
 
   useEffect(()=>{
     if(!dir)return;
+    if(dir===ROOT){
+      setEntries(ROOTS.map(path=>({path,name:path.split('/').pop()!,isDir:true})));
+      setLoading(false);setFolderFailed(false);return;
+    }
     let active=true;
     setEntries([]);setLoading(true);setFolderFailed(false);
     // Only direct children of the chosen root are navigable; a returned path
@@ -165,6 +170,7 @@ export function PrettyQuickEditor({prefs,initialIndex=-1,onSaved,onClose,onBackH
   },[dir,selecting,draft,allIcons,onClose,searching]);
   useEffect(()=>{onBackHandler?.(back);return()=>onBackHandler?.(null);},[onBackHandler,back]);
   const title=adding?'Add shortcut':linkOnly?'Change link':'Edit shortcut';
+  useEffect(()=>{onCompactChange?.(!renameOnly&&!dir&&(selecting||!draft));},[onCompactChange,renameOnly,dir,selecting,draft]);
   const canSave=!dir&&!selecting&&!!draft;
   const leftLabel=dir||selecting&&draft?'Back':'Cancel';
   const fileMode=(specific:boolean)=>{
@@ -200,17 +206,12 @@ export function PrettyQuickEditor({prefs,initialIndex=-1,onSaved,onClose,onBackH
       {!!status&&<View accessibilityLiveRegion="polite" style={{padding:12,borderWidth:2,borderColor:'#000',marginBottom:16}}><Text style={{...font,fontSize:18}}>{status}</Text></View>}
 
       {dir?<>
-        {!searching&&<><View style={{flexDirection:'row',gap:8,marginBottom:14}}>{ROOTS.map(root=><Button key={root} title={root.split('/').pop()!} label={'Browse '+root.split('/').pop()} selected={activeRoot===root} onPress={()=>setDir(root)} disabled={busy}/>)}</View>
-        <View style={{flexDirection:'row',alignItems:'center',gap:12,marginBottom:12}}>
-          <Button title="Up" label="Up one folder" disabled={dir===activeRoot||!activeRoot||busy} onPress={()=>setDir(dir.slice(0,dir.lastIndexOf('/')))}/>
-          <View accessibilityLabel="Current folder" style={{flex:1,flexDirection:'row',flexWrap:'wrap',alignItems:'center'}}>
-            {(activeRoot?[activeRoot.split('/').pop()!,...dir.slice(activeRoot.length).split('/').filter(Boolean)]:[]).map((part,index,parts)=>{
-              const path=activeRoot+(index?'/'+parts.slice(1,index+1).join('/'):'');
-              return <View key={path} style={{flexDirection:'row',alignItems:'center'}}>{index>0&&<Text style={{...secondary,marginHorizontal:4}}>›</Text>}<TouchableOpacity accessibilityRole="button" accessibilityLabel={'Go to folder '+part} onPress={()=>setDir(path)} style={{minHeight:44,justifyContent:'center',paddingHorizontal:4}}><Text style={{...font,fontSize:18,fontWeight:index===parts.length-1?'600':'400'}}>{part}</Text></TouchableOpacity></View>;
-            })}
-          </View>
+        {!searching&&<><View style={{flexDirection:'row',justifyContent:'flex-start',alignItems:'center',flexWrap:'wrap',gap:6,marginBottom:6}}>
+          <FolderRoots roots={ROOTS} activeRoot={activeRoot} busy={busy} setDir={setDir}/>
+          <View style={{flexGrow:1}}/>
+          {activeRoot&&browseKind==='folder'&&<Button title="Use folder" label="Use this folder" onPress={()=>chooseFile(dir,true)} disabled={loading||folderFailed||busy}/>}
         </View>
-        {browseKind==='folder'&&<View style={{marginBottom:12}}><Button title={'Use '+(dir.split('/').pop()||'this folder')} label="Use this folder" onPress={()=>chooseFile(dir,true)} disabled={loading||folderFailed||busy}/></View>}
+        {activeRoot&&dir!==activeRoot&&<FolderPath dir={dir} setDir={setDir} busy={busy}/>}
         </>}
         {(searching?finding:loading)?<Text style={{...secondary,paddingVertical:14}}>Loading folder…</Text>:(searching?failedSearch:folderFailed)?<View><Text style={{...font,marginBottom:12}}>Could not read this folder.</Text><Button title="Retry" onPress={()=>setReload(value=>value+1)}/></View>:<>
           {!shownEntries.length&&<Text style={{...secondary,paddingVertical:16}}>{searching?'No matching notebooks.':browseKind==='folder'?'No subfolders. You can use this folder or choose another location.':'No '+(browseKind==='note'?'notebooks':'documents')+' in this folder. Choose another location.'}</Text>}

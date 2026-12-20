@@ -95,7 +95,9 @@ export function SearchSettingsPane(){
   <NativeToggle label="Recognize handwritten annotations in PDFs and books" value={settings.pdfInk===true} onChange={value=>void change({pdfInk:value})} disabled={blocked}
    description={counts?`${plural(counts.total,'page')} with handwriting; ${counts.left} remaining.`:undefined}
    help="Make handwritten PDF and book annotations searchable. Printed document text is not recognized. Initial recognition can take time; progress and Cancel stay here. Turning this off stops further recognition; unchanged indexed annotations remain searchable. This is one preference, not a separate annotation-consent option."/>
-  <NativeToggle label="Include newly added pages" value={settings.added} onChange={value=>void change({added:value})} disabled={blocked}
+  <NativeToggle label="Close matches" value={settings.fuzzy} onChange={value=>void change({fuzzy:value})} disabled={blocked}/>
+  <NativeToggle label="Newest first by default" value={settings.sort==='newest'} onChange={value=>void change({sort:value?'newest':'best'})} disabled={blocked}/>
+  <NativeToggle label="Include newly added pages"  value={settings.added} onChange={value=>void change({added:value})} disabled={blocked}
    help="Use newly added-page evidence for a selected date range when no recorded writing date is available. This does not control whether a file is added to the index and is independent of PDF annotation recognition."/>
   <View style={{flexDirection:'row',flexWrap:'wrap',gap:14,marginTop:24}}>
    <NativeButton label="Refresh search index" icon="B06" onPress={()=>void refreshIndex()} disabled={blocked}/>

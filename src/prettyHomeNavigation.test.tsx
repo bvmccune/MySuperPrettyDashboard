@@ -158,9 +158,21 @@ it('waits for saved shortcuts before opening an editor that could replace them',
   expect(touch('Quick access: Saved folder')).toBeTruthy();
   await act(async()=>{touch('Add Quick access shortcut').props.onPress();});
   expect(touch('Choose Notebook')).toBeTruthy();
+  const compactWidth=app!.root.findByProps({testID:'quick-edit-window'}).props.style.width;
+  await act(async()=>{touch('Choose Notebook').props.onPress();});
+  expect(app!.root.findByProps({testID:'quick-edit-window'}).props.style.width).toBeGreaterThan(compactWidth);
 });
 
-it('shows native-style New Note controls and passes selected orientation and template to the SDK',async()=>{
+it('blocks shortcut edits after an unreadable preference load and offers retry',async()=>{
+  load.mockRejectedValueOnce(new Error('read failed')).mockResolvedValue(DEFAULT_PRETTY);
+  await act(async()=>{app=create(<PrettyHome config={null} nonce={0} onSettings={()=>{}}/>);});
+  const touch=(label:string)=>app!.root.findAllByType('TouchableOpacity' as any).find(n=>n.props.accessibilityLabel===label)!;
+  expect(touch('Add Quick access shortcut').props.disabled).toBe(true);
+  await act(async()=>{touch('Retry loading shortcuts').props.onPress();});
+  expect(touch('Add Quick access shortcut').props.disabled).toBe(false);
+});
+
+it('shows New Note controls and creates portrait notes with the selected template',async()=>{
   const onClose=jest.fn();
   await act(async()=>{app=create(<PrettyNoteCreate onClose={onClose}/>);});
   const touch=(label:string)=>app!.root.findAllByType('TouchableOpacity' as any).find(node=>
@@ -173,11 +185,11 @@ it('shows native-style New Note controls and passes selected orientation and tem
   expect(app!.root.findAllByType('TextInput' as any).find(n=>n.props.accessibilityLabel==='Notebook name')!.props.value).toBe('');
   await act(async()=>{touch('View All ›').props.onPress();});
   await act(async()=>{touch('5 mm grid').props.onPress();});
-  await act(async()=>{touch('Horizontal').props.onPress();});
+  expect(touch('Horizontal')).toBeUndefined();
   await act(async()=>{app!.root.findAllByType('TextInput' as any).find(n=>n.props.accessibilityLabel!=='Search query')!.props.onChangeText('Test-native');});
   await act(async()=>{await touch('Create').props.onPress();});
   expect(PluginFileAPI.createNote).toHaveBeenCalledWith({notePath:'/storage/emulated/0/Note/Test-native.note',
-    template:'style_5mm_grid',mode:1,isPortrait:false});
+    template:'style_5mm_grid',mode:1,isPortrait:true});
   expect(onClose).toHaveBeenCalled();
 });
 
@@ -225,6 +237,8 @@ it('calendar shortcut opens native calendar; dashboard agenda remains separate',
   await act(async()=>{touch('Quick access: Calendar').props.onPress();});
   expect(launchApp).toHaveBeenCalledWith('com.ratta.supernote.calendar/com.ratta.supernote.calendar.MainActivity');
   await act(async()=>{touch('View all events').props.onPress();});
+  expect(touch('Choose date')).toBeUndefined();
+  expect(touch('Previous seven days')).toBeTruthy();expect(touch('Next seven days')).toBeTruthy();
   await act(async()=>{touch('Today').props.onPress();});
   // React represents the two JSX date expressions and intervening text as
   // separate children. Compare the visible text, not their array identity.
@@ -839,7 +853,7 @@ it('uses the chosen custom list and preserves the Add Task draft on list cancel'
   await press('Create new task');
   const input=()=>app!.root.findAllByType('TextInput' as any).find(n=>n.props.accessibilityLabel==='New task name')!;
   await act(async()=>input().props.onChangeText('List test'));
-  await press('Choose task list');await press('Move to Example list');
+  await press('Choose task list');await press('Select Example list');
   await press('Choose task list');await press('Cancel');
   expect(input().props.value).toBe('List test');
   await press('Add');

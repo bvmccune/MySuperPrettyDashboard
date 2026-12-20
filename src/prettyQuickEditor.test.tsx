@@ -78,17 +78,17 @@ it.each(['B15','B69'] as const)('changes a link while preserving its name and %s
   expect(disk.quick[0]).toEqual({kind:'note-page',path:storage+'/Note/New.note',page:3,label:'Keep this name',icon});
 });
 
-it('distinguishes a folder from a file, bounds Up at each root and hides Android prefixes',async()=>{
+it('distinguishes a folder from a file, limits breadcrumb navigation to allowed locations and hides Android prefixes',async()=>{
   list.mockImplementation(async(path:string)=>path===storage+'/Note'?[
     {path:storage+'/Note/Personal',name:'Personal',isDir:true},
     {path:storage+'/Note/Ignore.note',name:'Ignore.note',isDir:false},
     {path:storage+'/Document/Outside',name:'Outside',isDir:true},
   ]:[]);
   await render(-1);await press('Choose Folder');
-  expect(touch('Up one folder').props.disabled).toBe(true);
+  expect(touch('Up one folder')).toBeUndefined();expect(touch('Go to folder Note')).toBeUndefined();
   expect(touch('Choose Ignore.note')).toBeUndefined();expect(touch('Open folder Outside')).toBeUndefined();
-  await press('Open folder Personal');expect(touch('Up one folder').props.disabled).toBe(false);
-  expect(touch('Go to folder Note')).toBeTruthy();expect(touch('Go to folder Personal')).toBeTruthy();
+  await press('Open folder Personal');expect(touch('Up one folder')).toBeUndefined();
+  expect(touch('Go to folder Note')).toBeTruthy();expect(touch('Go to folder Personal')).toBeUndefined();
   await press('Use this folder');
   expect(input('Shortcut name').props.value).toBe('Personal');expect(hasText('Note › Personal')).toBe(true);
   expect(touch('Specific page')).toBeUndefined();
@@ -182,4 +182,21 @@ it('disables already-used Calendar and Stars choices while allowing the current 
   await render(0,pins,{action:'link'});
   expect(touch('Choose Calendar').props.disabled).toBe(false);expect(touch('Choose Stars').props.disabled).toBe(true);
   await press('Choose Calendar');await press('Save');expect(disk.quick).toEqual(pins);
+});
+
+it('uses the path to skip levels and returns to a virtual Supernote root',async()=>{
+  const base=storage+'/Note';
+  list.mockImplementation(async(path:string)=>{
+    const name=path===base?'Books':path===base+'/Books'?'Drafts':'';
+    return name?[{path:path+'/'+name,name,isDir:true}]:[];
+  });
+  await render(-1);await press('Choose Folder');
+  await press('Open folder Books');await press('Open folder Drafts');
+  await press('Go to folder Books');await press('Open folder Drafts');
+  await press('Go to folder Note');await press('Open folder Books');
+  await press('Go to folder Supernote');
+  expect(list).not.toHaveBeenCalledWith(storage);
+  expect(touch('Use this folder')).toBeUndefined();
+  for(const root of ['Note','Document','MyStyle'])expect(touch('Open folder '+root)).toBeTruthy();
+  await press('Open folder Document');expect(list).toHaveBeenLastCalledWith(storage+'/Document');
 });

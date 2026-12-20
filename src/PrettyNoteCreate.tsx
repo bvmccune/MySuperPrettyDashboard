@@ -9,6 +9,7 @@ import {PluginCommAPI,PluginFileAPI} from 'sn-plugin-lib';
 import {openFile} from './open';
 import {PrettyScreenHeader, SCREEN_BODY, SCREEN_FONT} from './PrettyScreen';
 import {approvedIcon} from './approvedIcons';
+import {templateImageUri} from './templateImage';
 const {DashboardNative}=NativeModules;
 const BASE='/storage/emulated/0/Note';
 const FONT=SCREEN_FONT;
@@ -41,37 +42,18 @@ function Radio({text,selected,onPress}:{text:string;selected:boolean;onPress:()=
   </TouchableOpacity>;
 }
 function Rule(){return <View style={{height:1,backgroundColor:'#aaa',marginVertical:20}}/>;}
-/** Schematic, not firmware bitmaps: do not invent previews for unfamiliar styles. */
-function TemplatePreview({kind,portrait}:{kind:string;portrait:boolean}){
-  const list=kind==='list_format'||kind==='arabic_line_ruling';
-  const tasks=kind==='task_list';
-  const grid=kind.includes('grid')||kind==='nine_palace_lattice'||kind==='tian_zige';
-  const ruled=list||tasks||grid||kind.includes('ruled')||kind.includes('ruling')||kind.includes('line')||kind.endsWith('_cnt');
-  const split=kind==='four_quadrant_method';
-  const dots=kind.includes('dots');
-  const known=kind==='white'||ruled||split||dots;
-  return <View style={{width:'100%',aspectRatio:portrait?0.75:1.33,borderWidth:2,borderColor:'#111',backgroundColor:'#fff',overflow:'hidden'}}>
-    {ruled&&Array.from({length:10},(_,i)=><View key={i} style={{position:'absolute',
-      top:((i+1)*8)+'%' as any,left:tasks?'16%':'0%',right:'0%',height:1,backgroundColor:'#222'}}/>)}
-    {tasks&&Array.from({length:10},(_,i)=><View key={i} style={{position:'absolute',
-      top:((i+1)*8-3)+'%' as any,left:'5%',width:'6%',aspectRatio:1,borderWidth:1,borderColor:'#111'}}/>)}
-    {list&&<View style={{position:'absolute',top:0,bottom:0,left:kind==='list_format'?'26%':'76%',width:1,backgroundColor:'#000'}}/>}
-    {grid&&Array.from({length:7},(_,i)=><View key={i} style={{position:'absolute',
-      left:((i+1)*12)+'%' as any,top:0,bottom:0,width:1,backgroundColor:'#222'}}/>)}
-    {split&&<><View style={{position:'absolute',top:'50%',left:0,right:0,height:1,backgroundColor:'#000'}}/>
-      <View style={{position:'absolute',left:'50%',top:0,bottom:0,width:1,backgroundColor:'#000'}}/></>}
-    {dots&&Array.from({length:8},(_,i)=>Array.from({length:6},(_,j)=><View key={i+':'+j}
-      style={{position:'absolute',top:((i+1)*10)+'%' as any,left:((j+1)*14)+'%' as any,width:2,height:2,backgroundColor:'#666'}}/>))}
-    {!known&&<View style={{flex:1,alignItems:'center',justifyContent:'center',padding:4}}>
-      <Text style={{fontFamily:FONT,fontSize:13,textAlign:'center',color:'#666'}}>Preview unavailable</Text>
-    </View>}
+function TemplatePreview({source}:{source:string}){
+  const uri=templateImageUri(source);
+  const [failed,setFailed]=useState(false);
+  return <View style={{width:'100%',aspectRatio:0.75,borderWidth:1,borderColor:'#111',backgroundColor:'#fff',alignItems:'center',justifyContent:'center'}}>
+    {uri&&!failed?<Image source={{uri}} resizeMode="contain" style={{width:'100%',height:'100%'}} onError={()=>setFailed(true)}/>:
+      <Text style={{fontFamily:FONT,fontSize:15,textAlign:'center',color:'#555'}}>Preview unavailable</Text>}
   </View>;
 }
 export function PrettyNoteCreate({onClose,onCreated,onBackHandler}:{onBackHandler?:(handler:(()=>void)|null)=>void;onClose:()=>void;onCreated?:(path:string)=>void}):React.JSX.Element{
   const [name,setName]=useState(()=>defaultNoteName());
   const nameInput=useRef<TextInput>(null);
   const [mode,setMode]=useState<0|1>(1);
-  const [portrait,setPortrait]=useState(true);
   const [viewAll,setViewAll]=useState(false);
   const [templates,setTemplates]=useState<Template[]>([]);
   const [selected,setSelected]=useState('');
@@ -120,7 +102,7 @@ export function PrettyNoteCreate({onClose,onCreated,onBackHandler}:{onBackHandle
         await verifyAvailable();
         try {
           const result:any=await PluginFileAPI.createNote({
-            notePath:path,template,mode,isPortrait:portrait,
+            notePath:path,template,mode,isPortrait:true,
           });
           if(result?.success===true&&result?.result!==false){
             created=true;break;
@@ -152,7 +134,7 @@ export function PrettyNoteCreate({onClose,onCreated,onBackHandler}:{onBackHandle
         accessibilityLabel={templateLabel(t.name)} accessibilityState={{selected:t.vUri===selected}}
         onPress={()=>choose(t)} style={{width:'25%',alignItems:'center',paddingHorizontal:12,paddingBottom:18}}>
         <View style={{width:'100%',maxWidth:170,borderWidth:2,borderColor:t.vUri===selected?'#111':'#fff',padding:4}}>
-          <TemplatePreview kind={templateKey(t.name)} portrait={portrait}/>
+          <TemplatePreview source={t.vUri}/>
         </View>
         <Text style={[text(17),{textAlign:'center',marginTop:5}]}>{templateLabel(t.name)}</Text>
       </TouchableOpacity>)}
@@ -184,12 +166,7 @@ export function PrettyNoteCreate({onClose,onCreated,onBackHandler}:{onBackHandle
           <Text style={text(18,'600')}>View All ›</Text>
         </TouchableOpacity>}
       </View>
-      <View style={{flexDirection:'row',marginBottom:12}}>
-        <Radio text="Vertical" selected={portrait} onPress={()=>setPortrait(true)}/>
-        <Radio text="Horizontal" selected={!portrait} onPress={()=>setPortrait(false)}/>
-      </View>
       {tiles(viewAll?templates:featured)}
-      {!!templates.length&&<Text style={[text(16),{color:'#555'}]}>Previews are approximate.</Text>}
       {!templates.length&&<Text style={text(18)}>No system templates were returned. Please use native New Note if they remain unavailable.</Text>}
       {!!message&&<Text accessibilityRole="alert" style={[text(18),{marginTop:16}]}>{message}</Text>}
     </ScrollView>

@@ -6,7 +6,9 @@ import {stampTime,keyOf} from './supersearch/dates';
 
 export type MetadataField='name'|'modified'|'created'|'pageCreated'|'size'|'pageCount'|'handwriting'|'type'|'folder';
 export type SortField='default'|'activity'|MetadataField;
-export type MetadataCriteria={sort:SortField;descending:boolean;filter:MetadataField|'none';text:string;min:string;max:string;from:string;to:string};
+export type Bounds=Partial<Record<'size'|'pageCount',{min:string;max:string}>>;
+export const boundFields=(c:MetadataCriteria)=>(['size','pageCount'] as const).filter(k=>c.bounds?.[k]?.min||c.bounds?.[k]?.max);
+export type MetadataCriteria={bounds?:Bounds;sort:SortField;descending:boolean;filter:MetadataField|'none';text:string;min:string;max:string;from:string;to:string};
 export const DEFAULT_METADATA:MetadataCriteria={sort:'default',descending:false,filter:'none',text:'',min:'',max:'',from:'',to:''};
 export const METADATA_FIELDS:{key:MetadataField;label:string;kind:'text'|'number'|'date'}[]=[
  {key:'name',label:'Name',kind:'text'},
@@ -63,6 +65,14 @@ export function metadataFilterActive(c:MetadataCriteria){
 }
 export function applyMetadata<T extends MetadataRow>(rows:readonly T[],c:MetadataCriteria,data:MetadataSnapshot=empty,index?:Index|null):T[]{
  let out=[...rows];
+ for(const key of boundFields(c)){
+  const {min,max}=c.bounds![key]!;
+  const unit=key==='size'?1024:1;
+  out=out.filter(r=>{
+   const v=metadataValue(r,key,data,index);
+   return typeof v==='number'&&(!min||v>=Number(min)*unit)&&(!max||v<=Number(max)*unit);
+  });
+ }
  if(metadataFilterActive(c)&&c.filter!=='none'){
   const field=c.filter,kind=METADATA_FIELDS.find(f=>f.key===field)?.kind;
   out=out.filter(r=>{
@@ -99,6 +109,7 @@ export function applicableMetadata(c:MetadataCriteria,fields:readonly {key:Metad
  const allowed=new Set<string>(fields.map(f=>f.key));
  const sort=c.sort==='default'||c.sort==='activity'||allowed.has(c.sort)?c.sort:'default';
  const filter=c.filter==='none'||allowed.has(c.filter)?c.filter:'none';
+ if(c.bounds?.pageCount&&!allowed.has('pageCount'))return applicableMetadata({...c,bounds:{size:c.bounds.size}},fields);
  if(sort===c.sort&&filter===c.filter)return c;
  return {...c,sort,...(sort===c.sort?{}:{descending:false}),filter,
   ...(filter===c.filter?{}:{text:'',min:'',max:'',from:'',to:''})};
@@ -117,7 +128,7 @@ export function metadataRequestKey(rows:readonly MetadataRow[],needFile:boolean,
  })]);
 }
 export function useNativeResultMetadata<T extends MetadataRow>(rows:readonly T[],criteria:MetadataCriteria,index?:Index|null){
- const fields=[criteria.sort,metadataFilterActive(criteria)?criteria.filter:'none'];
+ const fields=[...boundFields(criteria),criteria.sort,metadataFilterActive(criteria)?criteria.filter:'none'];
  const needFile=fields.some(f=>f==='modified'||f==='created'||f==='size');
  const needNote=fields.some(f=>f==='pageCreated'||f==='pageCount'||f==='handwriting');
  const pathKey=(needFile||needNote)?JSON.stringify([...new Set(rows.map(r=>r.path).filter(p=>p.startsWith('/storage/')&&!p.split('/').includes('..')))].sort()):'[]';

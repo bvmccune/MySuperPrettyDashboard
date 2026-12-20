@@ -51,19 +51,9 @@ export function normalPretty(raw: any): PrettyPrefs {
     favorites: (Array.isArray(raw?.favorites) ? raw.favorites.filter((p:any)=>validPin(p)&&p.path.startsWith('/storage/')) : []).slice(0,30),
   };
 }
-export async function loadPrettyPrefs(legacy?: DashboardConfig | null): Promise<PrettyPrefs> {
-  try {
-    const raw: string = await DashboardNative.readTextFile(PREFS);
-    if (raw && raw.trim()) return normalPretty(JSON.parse(raw));
-  } catch { /* first run / absent file */ }
-  const old = legacy?.zones.filter(z => z.type === 'shortcuts')
-    .flatMap(z => z.type === 'shortcuts' ? z.items : []) ?? [];
-  return normalPretty({...DEFAULT_PRETTY,quick:old});
-}
-/** Read-back verification must fail if storage is unreadable. Startup's default
- * fallback is useful there, but must never count as a successful empty save. */
-export async function loadPrettyPrefsStrict(): Promise<PrettyPrefs> {
-  const raw: string = await DashboardNative.readTextFile(PREFS);
+/** A missing file is distinct from an unreadable or invalid file. Never
+ * authorize an empty replacement after a failed read. */
+function parsePrefs(raw:string):PrettyPrefs {
   const parsed = JSON.parse(raw);
   if (!parsed || !Array.isArray(parsed.quick) || !Array.isArray(parsed.favorites) ||
       parsed.quick.length > 30 || parsed.favorites.length > 30 ||
@@ -72,9 +62,46 @@ export async function loadPrettyPrefsStrict(): Promise<PrettyPrefs> {
   }
   return normalPretty(parsed);
 }
+
+async function readExisting(path:string):Promise<PrettyPrefs|null> {
+  const raw:string = await DashboardNative.readTextFile(path);
+  if(raw?.trim())return parsePrefs(raw);
+  if(await DashboardNative.fileExists(path))throw new Error('Empty Quick access preferences file.');
+  return null;
+}
+
+/** Private host storage survives normal plugin reinstallation independently
+ * of the legacy file. Never log or export shortcut contents. */
+async function readPrivate():Promise<PrettyPrefs|null>{
+  const raw:string|null=await DashboardNative.readPrettyPreferences();
+  return raw===null?null:parsePrefs(raw);
+}
+async function writePrivate(next:PrettyPrefs):Promise<void>{
+  if(!await DashboardNative.writePrettyPreferences(JSON.stringify(next)))throw new Error('Could not save Quick access preferences.');
+}
+
+export async function loadPrettyPrefs(legacy?: DashboardConfig | null): Promise<PrettyPrefs> {
+  const saved=await readPrivate();
+  if(saved)return saved;
+  // Read the original location first, then the legacy writer's temporary file
+  // if the target is missing. An unreadable target must not be overwritten.
+  const original=await readExisting(PREFS)??await readExisting(PREFS+'.tmp');
+  if(original){await writePrivate(original);return original;}
+  const old = legacy?.zones.filter(z => z.type === 'shortcuts')
+    .flatMap(z => z.type === 'shortcuts' ? z.items : []) ?? [];
+  // Do not persist an empty default simply by opening the dashboard.
+  const migrated=normalPretty({...DEFAULT_PRETTY,quick:old});
+  if(migrated.quick.length)await writePrivate(migrated);
+  return migrated;
+}
+export async function loadPrettyPrefsStrict(): Promise<PrettyPrefs> {
+  const saved=await readPrivate();
+  if(!saved)throw new Error('No saved Quick access preferences.');
+  return saved;
+}
 export async function savePrettyPrefs(next: PrettyPrefs): Promise<boolean> {
   try {
-    await DashboardNative.writeFile(PREFS, JSON.stringify(normalPretty(next), null, 2));
+    await writePrivate(normalPretty(next));
     return true;
   } catch { return false; }
 }
