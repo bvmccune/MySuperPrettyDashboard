@@ -49,13 +49,18 @@ def audit_approved_rasters(package):
  assets=Path('assets/pretty')
  expected={f'A{i:02}' for i in range(1,7)}|{f'B{i:02}' for i in range(1,85)}|{'B01-frame'}
  assert {p.stem for p in assets.glob('*.png')}==expected
+ # The plugin's separately built Metro JS bundle resolves images in the outer
+ # plugin archive. The native APK may additionally contain copies.
  with zipfile.ZipFile(io.BytesIO(package.read('app.npk'))) as native:
-  names=native.namelist()
   for stem in sorted(expected):
    filename='assets_pretty_'+re.sub(r'[^a-z0-9_]','',stem.lower())+'.png'
-   matches=[n for n in names if n.startswith('res/drawable') and n.rsplit('/',1)[-1]==filename]
+   matches=[n for n in package.namelist() if n.rsplit('/',1)[-1]==filename]
    assert len(matches)==1, 'Missing or ambiguous approved raster: '+stem
-   assert pixels(native.read(matches[0]))==pixels((assets/(stem+'.png')).read_bytes()), 'Packaged artwork differs: '+stem
+   reference=pixels((assets/(stem+'.png')).read_bytes())
+   assert pixels(package.read(matches[0]))==reference, 'Packaged artwork differs: '+stem
+   for n in native.namelist():
+    if n.rsplit('/',1)[-1]==filename:
+     assert pixels(native.read(n))==reference, 'Native artwork differs: '+stem
  print('Packaged approved rasters verified:',len(expected))
 
 if __name__=='__main__':
