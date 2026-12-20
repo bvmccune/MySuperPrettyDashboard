@@ -375,7 +375,11 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
   const baseRows=useMemo(()=>{
     return resultOrder(unifiedResults(res,filter,index,mode),resultSort) as UnifiedResult[];
   },[res,filter,index,mode,resultSort]);
-  const metadataFields=relevantMetadata(baseRows,mode!=='files'&&starUnit==='Page');
+  // Determine metadata eligibility from the selected format, not hidden results.
+  const formatRows=useMemo(()=>baseRows.filter(row=>!format||row.path.toUpperCase().endsWith('.'+format)||
+    (format==='JPG'&&/\.jpeg$/i.test(row.path))),[baseRows,format]);
+  const metadataFields=relevantMetadata(formatRows,mode!=='files'&&starUnit==='Page')
+    .filter(f=>!format||format==='NOTE'||!['created','pageCreated','pageCount','handwriting'].includes(f.key));
   const metadataFieldsKey=metadataFields.map(f=>f.key).join(',');
   const availableMetadata=applicableMetadata(metadata,metadataFields);
   useEffect(()=>{setMetadata(current=>applicableMetadata(current,metadataFields));},[metadataFieldsKey]);
@@ -385,7 +389,7 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
     setMetadata(applicableMetadata(next,metadataFields));setResultPage(0);
     if(next.sort==='default'&&next.bounds===currentMetadata.bounds)setUseBest(true);
   };
-  const {rows,loading:metadataLoading,unknown:metadataUnknown}=useNativeResultMetadata(baseRows,currentMetadata,index);
+  const {rows,loading:metadataLoading,unknown:metadataUnknown}=useNativeResultMetadata(formatRows,currentMetadata,index);
   const dateReason=(row:UnifiedResult)=>res?.range?(row.nameHit?.why??row.pageHit?.chips.filter(c=>!c.t.startsWith('⛤')).map(c=>c.t).join(' · ')):undefined;
   const showingResults=!!res;
   const byPath=useMemo(()=>new Map(index?.files.map(f=>[f.path,f.mtime] as const)),[index]);

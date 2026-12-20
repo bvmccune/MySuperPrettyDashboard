@@ -235,3 +235,28 @@ it('retains numeric bound chips and removes them with one tap',async()=>{
  await press('Filter / Sort');await press('Filter Size (KB)');
  expect(find('Size (KB) min').props.value).toBe('');
 });
+it('clears mode-specific restrictions when changing the search source',async()=>{
+ await render({initialMode:'all'});
+ await press('Filter / Sort');await press('Content');await press('Starred pages');await press('Back');
+ await press('Choose folder scope');await act(async()=>app.root.findByType(SearchFolderScope).props.onSelect('/storage/emulated/0/Note'));
+ await press('Done');expect(find('Remove filter Starred pages')).toBeTruthy();expect(find('Remove filter Note')).toBeTruthy();
+ await press('Search type: All');await press('Files and folders');
+ expect(find('Remove filter Starred pages')).toBeUndefined();expect(find('Remove filter Note')).toBeUndefined();
+ await press('Filter / Sort');await press('Content');expect(find('Starred pages')).toBeUndefined();await press('Back');await press('Done');
+ for(const [previous,next] of [['Files and folders','Handwriting'],['Handwriting','Typed text'],['Typed text','Headings'],['Headings','Keywords'],['Keywords','Stars']]){
+  await press('Search type: '+previous);await press(next);
+  expect(find('Remove filter Starred pages')).toBeUndefined();expect(find('Remove filter Note')).toBeUndefined();
+  await press('Filter / Sort');expect(byId('search-filter-window')).toBeTruthy();await press('Done');
+ }
+});
+it('removes notebook-only metadata criteria when a document format is chosen',async()=>{
+ await render({initialMode:'all'});
+ await press('Filter / Sort');await press('Filter Pages');
+ await act(async()=>find('Pages min').props.onChangeText('3'));
+ await press('Done');expect(find('Remove filter Number of pages')).toBeTruthy();
+ await press('File format: All Formats');await press('PDF');
+ expect(find('Remove filter Number of pages')).toBeUndefined();
+ await press('Filter / Sort');expect(find('Filter Pages')).toBeUndefined();await press('Done');
+ await press('File format: PDF');await press('NOTE');
+ await press('Filter / Sort');expect(find('Filter Pages')).toBeTruthy();
+});

@@ -966,3 +966,142 @@ it('uses the saved notebook header for the dashboard recent note-type icon',asyn
     expect(badges()[0].findAll(n=>typeof n.type==='function'&&n.type.name==='Glyph')[0].props.name).toBe('notebook');
   }finally{bridge.recognitionNotebook=previous;}
 });
+
+it('opens Home event details and preserves Home context on close; switches shortcut selection at the configured threshold',async()=>{
+  const now=new Date();
+  const start=new Date(now.getFullYear(),now.getMonth(),now.getDate(),9);
+  const end=new Date(start.getTime()+3600000);
+  native.readPrivateCalendarSnapshot.mockResolvedValueOnce(JSON.stringify({schema:1,fetchedAt:Date.now(),feed:{events:[{summary:'Sample event detail',start:start.toISOString(),end:end.toISOString(),all_day:false,calendar:'Example'}]}}));
+  await loadCalendarCache();
+  load.mockResolvedValue({...DEFAULT_PRETTY,quick:[
+    {kind:'folder',path:'/storage/emulated/0/Note/Example',label:'Sample A',icon:'files'},
+    {kind:'folder',path:'/storage/emulated/0/Note/Other',label:'Sample B',icon:'files'}
+  ]});
+  await act(async()=>{app=create(<PrettyHome config={null} nonce={0} onSettings={()=>{}}/>);});
+  const touch=(label:string)=>app!.root.findAllByType('TouchableOpacity' as any).find(n=>n.props.accessibilityLabel===label)!;
+  await act(async()=>{app!.root.findAllByProps({testID:'home-agenda-body'})[0].props.onLayout({nativeEvent:{layout:{height:300}}});});
+  const icons=(n:any)=>n.findAll((x:any)=>typeof x.type==='function'&&x.type.name==='Glyph').map((x:any)=>x.props.name);
+  for(const [label,id] of [['View all events','B49'],['View all To-do','B82'],['Create new task','B50'],['Add Quick access shortcut','B23'],['View all Recent notes','B39']]){
+    expect(icons(touch(label))).toEqual([id]);
+  }
+  const event=app!.root.findAllByType('TouchableOpacity' as any).filter(n=>String(n.props.accessibilityLabel).includes('Sample event detail')).at(-1)!;
+  expect(event).toBeTruthy();
+  await act(async()=>{event.props.onPress();});
+  expect(app!.root.findByType(PrettyWindow).props.testID).toBe('event-details-window');
+  await act(async()=>{app!.root.findByType(PrettyWindow).props.onClose();});
+  expect(app!.root.findAllByType(PrettyWindow)).toHaveLength(0);
+  expect(touch('View all events')).toBeTruthy();
+  expect(touch('Quick access: Sample A').props.delayLongPress).toBe(200);
+  await act(async()=>{touch('Quick access: Sample A').props.onLongPress();});
+  expect(touch('Deselect shortcut Sample A')).toBeTruthy();
+  const {approvedIcon}=require('./approvedIcons');
+  const tileActions=['Edit shortcut name and icon','Change shortcut link type','Move shortcut up','Move shortcut down','Move shortcut left','Move shortcut right','Remove shortcut'];
+  const artwork=['B08','B31','B84','B84','B84','B84','B47'];
+  tileActions.forEach((label,i)=>expect(touch(label).findByType('Image' as any).props.source).toEqual(approvedIcon(artwork[i])));
+  await act(async()=>{touch('Quick access: Sample B').props.onPress();});
+  expect(touch('Deselect shortcut Sample B')).toBeTruthy();
+  expect(touch('Deselect shortcut Sample A')).toBeUndefined();
+  await act(async()=>{touch('Deselect shortcut Sample B').props.onPress();});
+  expect(touch('Deselect shortcut Sample B')).toBeUndefined();
+});
+
+it('keeps only four Settings categories with live connection controls, attribution and Home return',async()=>{
+  load.mockResolvedValue(DEFAULT_PRETTY);
+  setRoute('dashboard');
+  await act(async()=>{app=create(<App/>);});
+  const touch=(label:string)=>app!.root.findAllByType('TouchableOpacity' as any).find(n=>n.props.accessibilityLabel===label)!;
+  await act(async()=>{touch('Settings').props.onPress();});
+  expect(getRoute()).toBe('config');
+  expect(app!.root.findByType(PrettySettings)).toBeTruthy();
+  const tabs=app!.root.findAllByType('TouchableOpacity' as any).filter(n=>n.props.accessibilityRole==='tab');
+  expect(tabs.map(n=>n.props.accessibilityLabel)).toEqual(['Calendar settings','To Do Sync settings','Search settings','About settings']);
+  const texts=()=>app!.root.findAllByType('Text' as any).map(n=>Array.isArray(n.props.children)?n.props.children.join(''):n.props.children).join('\n');
+  expect(texts()).toContain('Calendar feed');
+  for(const label of ['To Do Sync settings','Search settings','About settings']){
+    await act(async()=>{touch(label).props.onPress();});
+    expect(touch(label).props.accessibilityState.selected).toBe(true);
+    expect(texts()).not.toMatch(/calendar navigation research|task.link diagnostic/i);
+  }
+  expect(texts()).toContain('Attribution');
+  expect(texts()).toContain('SuperDashboard');
+  await act(async()=>{touch('Close Settings').props.onPress();});
+  expect(app!.root.findByType(PrettyHome)).toBeTruthy();
+  expect(getRoute()).toBe('dashboard');
+});
+
+it('persists ordinary search mode through the shared compact picker and reloads saved choice',async()=>{
+  const {SearchModeSelector,loadSearchMode,rememberSearchMode}=require('./supersearch/SearchMode');
+  const native=NativeModules.SuperSearchNative;
+  const before={readText:native.readText,writeText:native.writeText,dataDir:native.dataDir};
+  let stored='"all"';
+  native.readText=jest.fn(async()=>stored);
+  native.writeText=jest.fn(async(_path:string,body:string)=>{stored=body;});
+  native.dataDir=jest.fn(async()=>'/synthetic');
+  try{
+    const choose=jest.fn();
+    await act(async()=>{app=create(<SearchModeSelector compact mode="all" onChange={choose}/>);});
+    const touch=(label:string)=>app!.root.findAllByType('TouchableOpacity' as any).find(n=>n.props.accessibilityLabel===label)!;
+    expect(touch('Search type: All').findAllByType('Text' as any)).toHaveLength(0);
+    await act(async()=>{touch('Search type: All').props.onPress();});
+    expect(touch('Handwriting').findAllByType('Text' as any)[0].props.children).toBe('Handwriting');
+    await act(async()=>{touch('Handwriting').props.onPress();});
+    expect(choose).toHaveBeenCalledWith('handwriting');
+    expect(stored).toBe('"handwriting"');
+    expect(await loadSearchMode()).toBe('handwriting');
+  }finally{
+    rememberSearchMode('all');
+    await act(async()=>{await Promise.resolve();});
+    Object.assign(native,before);
+  }
+});
+
+it('preserves complete shortcut text and both tile layout styles during contextual selection',async()=>{
+ const label='An intentionally long synthetic shortcut label for layout testing';
+ load.mockResolvedValue({...DEFAULT_PRETTY,quick:[
+  {kind:'folder',path:'/storage/emulated/0/Note/Example',label,icon:'files'},
+  {kind:'folder',path:'/storage/emulated/0/Note/Other',label:'Neighbor',icon:'files'}
+ ]});
+ await act(async()=>{app=create(<PrettyHome config={null} nonce={0} onSettings={()=>{}}/>);});
+ const tile=(i:number)=>app!.root.findAllByProps({testID:'quick-tile-'+i}).at(-1)!;
+ const touch=(label:string)=>app!.root.findAllByType('TouchableOpacity' as any).find(n=>n.props.accessibilityLabel===label)!;
+ const before=[tile(0).props.style,tile(1).props.style];
+ const original=touch('Quick access: '+label).props.style;
+ await act(async()=>touch('Quick access: '+label).props.onLongPress());
+ expect([tile(0).props.style,tile(1).props.style]).toEqual(before);
+ expect(touch('Quick access: '+label).props.style).toEqual({...original,opacity:0});
+ const selected=touch('Deselect shortcut '+label).findByType('Text' as any);
+ expect(selected.props.numberOfLines).toBe(1);
+ expect(selected.props.ellipsizeMode).toBe('tail');
+ expect(selected.props.children).toBe(label);
+ expect(touch('Deselect shortcut '+label).findAllByType('Image' as any)).toHaveLength(0);
+ await act(async()=>touch('Deselect shortcut '+label).props.onPress());
+ expect(touch('Quick access: '+label).props.style).toEqual(original);
+});
+
+it('moves a task immediately to an eligible alternative, refreshes and returns to Home',async()=>{
+ const read=readNativeSupernoteTasks as jest.Mock,lists=require('./prettyCloud').readNativeTaskLists as jest.Mock;
+ const update=updateNativeTodo as jest.Mock;
+ const fixture={id:'move-fixture',title:'Move fixture',due:null,detail:'',listId:'one'};
+ read.mockResolvedValue({tasks:[fixture],truncated:false});
+ lists.mockResolvedValueOnce([{id:'one',name:'Current example'},{id:'two',name:'Other example'}]);
+ load.mockResolvedValue(DEFAULT_PRETTY);update.mockClear();
+ await act(async()=>{app=create(<PrettyHome config={null} nonce={0} onSettings={()=>{}}/>);});
+ const touch=(label:string)=>app!.root.findAllByType('TouchableOpacity' as any).find(n=>n.props.accessibilityLabel===label)!;
+ await act(async()=>touch('Edit task Move fixture').props.onPress());
+ await act(async()=>touch('Move task Move fixture').props.onPress());
+ const dialog=app!.root.findByProps({testID:'task-dialog'});
+ expect(dialog.props.style.width).toBeCloseTo(334.4);
+ expect(dialog.props.style.aspectRatio).toBe(.69);
+ expect(touch('Move to Current example')).toBeUndefined();
+ expect(touch('Move to Inbox')).toBeTruthy();
+ expect(touch('Move to Other example')).toBeTruthy();
+ const count=read.mock.calls.length;
+ read.mockResolvedValue({tasks:[{...fixture,listId:'two'}],truncated:false});
+ await act(async()=>touch('Move to Other example').props.onPress());
+ expect(update).toHaveBeenCalledTimes(1);
+ expect(update).toHaveBeenCalledWith('move-fixture',{listId:'two'});
+ expect(read.mock.calls.length).toBeGreaterThan(count);
+ expect(app!.root.findAllByProps({testID:'task-dialog'})).toHaveLength(0);
+ expect(touch('Edit task Move fixture')).toBeTruthy();
+ read.mockResolvedValue({tasks:[],truncated:false});
+});
