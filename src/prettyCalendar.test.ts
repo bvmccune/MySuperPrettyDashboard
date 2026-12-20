@@ -7,6 +7,8 @@ jest.mock('react-native', () => ({
     secureLoadCalendarToken: jest.fn(async()=> ''),
     secureSaveCalendarToken: jest.fn(async()=> true),
     secureSaveCalendarUrl: jest.fn(async()=> true),
+    loadCalendarTitleAlias:jest.fn(async()=>'Example project'),
+    saveCalendarTitleAlias:jest.fn(async()=>true),
   }},
   AppState: {currentState:'active'},
 }));
@@ -18,11 +20,11 @@ jest.mock('sn-plugin-lib',()=>({
 }));
 import {NativeModules} from 'react-native';
 import {
-  addCalendarDays, agendaNavigation, agendaFromFeed, allDayRange, dateKey, dayLabel, eventsOnDay,
+  abbreviateCalendarTitle,loadCalendarTitleAlias,configureCalendarTitleAlias,addCalendarDays, agendaNavigation, agendaFromFeed, allDayRange, dateKey, dayLabel, eventsOnDay,
   eventDuration, eventTimeRange, loadCalendarCache, normalizeFeed,
   refreshCalendar, sevenDayKeys,
 } from './prettyCalendar';
-import {compactEventRange, hasTimeConflict, fitAgendaRows, wrapEventDuration} from './PrettyAgenda';
+import {compactEventRange, hasTimeConflict, fitAgendaRows, wrapEventDuration, scheduleBounds} from './PrettyAgenda';
 
 const event = (summary:string,start:string,end:string,all_day=false,calendar='Work') =>
   ({summary,start,end,all_day,calendar});
@@ -264,4 +266,36 @@ describe('Seven-day navigation',()=>{
     expect(agendaNavigation(start,start,row('2026-12-25T23:00:00','2026-12-26T01:00:00')).disableNext).toBe(false);
     expect(agendaNavigation(start,start,row('2027-01-02T10:00:00','2027-01-02T11:00:00')).disableNext).toBe(false);
   });
+});
+
+test('local-only title abbreviation is literal, case insensitive and preserves the raw event',async()=>{
+ const f=feed([event('Project Atlas – Review','2026-11-24T14:00:00Z','2026-11-24T14:30:00Z')]);
+ expect(agendaFromFeed(f,'Atlas')[0].summary).toBe('★ Review');
+ expect(f.events[0].summary).toBe('Project Atlas – Review');
+ expect(agendaFromFeed(f)[0].summary).toBe('Project Atlas – Review');
+ expect(abbreviateCalendarTitle('Atlasian review','Atlas')).toBe('Atlasian review');
+ expect(abbreviateCalendarTitle('A+B: review','A+B')).toBe('★ review');
+ await expect(loadCalendarTitleAlias()).resolves.toBe('Example project');
+ await configureCalendarTitleAlias(' Example project ');
+ expect(NativeModules.DashboardNative.saveCalendarTitleAlias).toHaveBeenCalledWith('Example project');
+ await expect(configureCalendarTitleAlias('bad\nphrase')).rejects.toThrow();
+});
+test('megaphone suppression, free block and exact nine-hour boundary do not modify source records',()=>{
+ const f=feed([event('📣 Hidden','2026-11-24T08:00:00Z','2026-11-24T09:00:00Z'),event('■ Focus','2026-11-24T08:00:00Z','2026-11-24T17:00:00Z'),event('Short','2026-11-24T08:00:00Z','2026-11-24T16:59:59Z')]);
+ const rows=agendaFromFeed(f);
+ expect(rows).toHaveLength(2);
+ expect(rows.find(r=>r.summary==='■ Focus')).toMatchObject({all_day:true,displayAsFree:true});
+ expect(rows.find(r=>r.summary==='Short')).toMatchObject({all_day:false,displayAsFree:false});
+ expect(f.events.every(e=>!e.all_day)).toBe(true);
+});
+
+test('a timed free block remains listed but does not extend the busy rail or flag an overlap',()=>{
+ const f=feed([event('■ Focus','2026-11-24T06:00:00','2026-11-24T11:00:00'),event('Review','2026-11-24T10:00:00','2026-11-24T11:00:00')]);
+ const rows=agendaFromFeed(f);
+ expect(rows).toHaveLength(2);
+ expect(rows.every(r=>!hasTimeConflict(r,rows))).toBe(true);
+ const rail=scheduleBounds('2026-11-24',rows);
+ expect(rail.start).toBe(+new Date('2026-11-24T08:00:00'));
+ expect(rail.merged).toEqual([{start:+new Date('2026-11-24T10:00:00'),end:+new Date('2026-11-24T11:00:00')}]);
+ expect(rail.overlaps).toEqual([]);
 });

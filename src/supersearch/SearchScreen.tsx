@@ -414,7 +414,7 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
   const showFuzzy=mode==='all'||mode==='files'||mode==='keywords'||mode==='headings'||mode==='handwriting'||mode==='typed'||(mode==='stars'&&!!query.trim())||(mode==='dates'&&!!query.trim());
   const resetResults=()=>{
     setFormat('');setWhen({kind:'all'});setScope(null);setStarred(false);setFilter('all');
-    setUseBest(false);setMetadata(DEFAULT_METADATA);setResultPage(0);go(query,{kind:'all'},null,false);
+    setSettings({fuzzy:false});setUseBest(false);setMetadata(DEFAULT_METADATA);setResultPage(0);go(query,{kind:'all'},null,false);
   };
   const filterWindow=page!=='filters'?null:filterDetail==='dates'?
     <SearchDateWindow busy={busy} from={when.kind==='custom'?when.from:''} to={when.kind==='custom'?when.to:''}
@@ -436,6 +436,7 @@ export function SearchScreen(props: SearchScreenProps): React.JSX.Element {
       <PrettyResultMenu value={currentMetadata} change={changeMetadata} scale={scale} search fields={metadataFields} open={page==='filters'&&!filterDetail}
         onOpen={()=>setPage('filters')} close={closeWindow} reset={resetResults}
         date={when.kind==='custom'?when.from.slice(5).replace('-','/')+' – '+when.to.slice(5).replace('-','/'):whenLabel(when)}
+        extras={{content:filterKinds.map(k=>({label:k==='all'?'Everything':chips.find(x=>x[0]===k)?.[1]??k,selected:filter===k,press:()=>{setFilter(k);setResultPage(0);}})),starred:mode!=='files'&&mode!=='stars'?{selected:starred,press:()=>{setStarred(!starred);go(query,when,scope,!starred);}}:undefined,fuzzy:showFuzzy?{selected:settings.fuzzy,press:()=>{setSettings({fuzzy:!settings.fuzzy});setResultPage(0);}}:undefined,dates:([['all','All time'],['week','Last week'],['month','Last month']] as const).map(([kind,label])=>({label,selected:when.kind===kind,press:()=>pickWhen({kind})}))}}
         folder={scope} pickDate={()=>setFilterDetail('dates')} pickFolder={()=>setFilterDetail('scope')}/>
       <PrettyResultViewControls mode={viewMode} scale={scale} onChange={m=>{setViewMode(m);setResultPage(0);}}/>
     </View>

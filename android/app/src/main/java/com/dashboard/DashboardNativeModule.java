@@ -1332,6 +1332,31 @@ public class DashboardNativeModule extends ReactContextBaseJavaModule {
         }
     }
 
+    // Display preferences remain on the device, never in the feed or logs.
+    @ReactMethod
+    public void loadCalendarTitleAlias(Promise promise) {
+        try {
+            promise.resolve(getReactApplicationContext().getSharedPreferences("smartynote_calendar_display", Context.MODE_PRIVATE)
+                    .getString("title_alias", ""));
+        } catch (Exception e) {
+            promise.reject("CALENDAR_ALIAS_READ", "Unable to read calendar display preferences");
+        }
+    }
+    @ReactMethod
+    public void saveCalendarTitleAlias(String value, Promise promise) {
+        try {
+            String phrase = value == null ? "" : value.trim();
+            if (phrase.length() > 120 || phrase.contains("\n") || phrase.contains("\r")) {
+                promise.reject("CALENDAR_ALIAS_INVALID", "Invalid calendar title phrase");
+                return;
+            }
+            promise.resolve(getReactApplicationContext().getSharedPreferences("smartynote_calendar_display", Context.MODE_PRIVATE)
+                    .edit().putString("title_alias", phrase).commit());
+        } catch (Exception e) {
+            promise.reject("CALENDAR_ALIAS_SAVE", "Unable to save calendar display preferences");
+        }
+    }
+
     /** Position of the house bubble outside the plugin view, user-selectable. */
     @ReactMethod
     public void setBubblePosition(String place, Promise promise) {

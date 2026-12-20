@@ -67,7 +67,7 @@ import App from '../App';
 import {PrettyNoteCreate,defaultNoteName,templateLabel} from './PrettyNoteCreate';
 import {PluginFileAPI} from 'sn-plugin-lib';
 import {setRoute,getRoute} from './route';
-import {DEFAULT_PRETTY,loadPrettyPrefs,savePrettyPrefs,PrettyPrefs} from './prettyPrefs';
+import {DEFAULT_PRETTY,loadPrettyPrefs,savePrettyPrefs,loadPrettyPrefsStrict,PrettyPrefs} from './prettyPrefs';
 import {PrettyHome} from './PrettyHome';
 import {PrettySettings} from './PrettySettings';
 import {PrettyWindow} from './PrettyWindow';
@@ -159,6 +159,7 @@ it('waits for saved shortcuts before opening an editor that could replace them',
   await act(async()=>{touch('Add Quick access shortcut').props.onPress();});
   expect(touch('Choose Notebook')).toBeTruthy();
   const compactWidth=app!.root.findByProps({testID:'quick-edit-window'}).props.style.width;
+  expect(app!.root.findByProps({testID:'quick-edit-window'}).props.style.height).toBeLessThanOrEqual(440);
   await act(async()=>{touch('Choose Notebook').props.onPress();});
   expect(app!.root.findByProps({testID:'quick-edit-window'}).props.style.width).toBeGreaterThan(compactWidth);
 });
@@ -876,4 +877,92 @@ it('finds nested notebooks and exits the whole draft with Cancel even with icons
   await press('Cancel');
   expect(app!.root.findAllByProps({testID:'quick-edit-window'})).toHaveLength(0);
   expect(touch('Quick access: Project')).toBeUndefined();
+});
+
+
+it('removes only the selected shortcut after confirmation and never its destination',async()=>{
+  const pins:PrettyPrefs['quick']=[{kind:'folder',path:'/storage/emulated/0/Note/Example',label:'Example',icon:'B02'},{kind:'folder',path:'/storage/emulated/0/Note/Other',label:'Other',icon:'B02'}];
+  const original={...DEFAULT_PRETTY,quick:pins};
+  const save=savePrettyPrefs as jest.MockedFunction<typeof savePrettyPrefs>;
+  const strict=loadPrettyPrefsStrict as jest.MockedFunction<typeof loadPrettyPrefsStrict>;
+  save.mockClear();load.mockResolvedValue(original);
+  strict.mockResolvedValue({...original,quick:[pins[1]]});
+  await act(async()=>{app=create(<PrettyHome config={null} nonce={0} onSettings={()=>{}}/>);});
+  const touch=(label:string)=>app!.root.findAllByType('TouchableOpacity' as any).find(n=>n.props.accessibilityLabel===label)!;
+  await act(async()=>{touch('Quick access: Example').props.onLongPress();});
+  await act(async()=>{touch('Remove shortcut').props.onPress();});
+  expect(touch('Confirm remove shortcut')).toBeTruthy();
+  await act(async()=>{touch('Cancel').props.onPress();});
+  expect(save).not.toHaveBeenCalled();
+  await act(async()=>{touch('Remove shortcut').props.onPress();});
+  await act(async()=>{touch('Confirm remove shortcut').props.onPress();});
+  expect(save).toHaveBeenCalledWith(expect.objectContaining({quick:[pins[1]]}));
+  expect(touch('Quick access: Example')).toBeUndefined();
+  expect(touch('Quick access: Other')).toBeTruthy();
+});
+
+it('preserves dashboard status order, charging-only lightning and note-created date dots',async()=>{
+  load.mockResolvedValue(DEFAULT_PRETTY);
+  const battery=native.getBattery as jest.Mock;
+  const network=native.getNetworkStatus as jest.Mock;
+  const today=new Date();
+  const root='/storage/emulated/0/Note';
+  list.mockImplementation(async(dir:string)=>dir===root?[
+    {path:root+'/Created.note',name:'Created.note',isDir:false,noteCreatedAt:today.getTime(),mtime:today.getTime()},
+    {path:root+'/Modified.note',name:'Modified.note',isDir:false,mtime:today.getTime()},
+  ]:[]);
+  battery.mockResolvedValue({level:70,charging:false});network.mockResolvedValue({wifi:true});
+  try{
+    await act(async()=>{app=create(<PrettyHome config={null} nonce={0} onSettings={()=>{}}/>);});
+    const touch=(label:string)=>app!.root.findAllByType('TouchableOpacity' as any).find(n=>n.props.accessibilityLabel===label)!;
+    const status=()=>app!.root.findByProps({testID:'dashboard-status'});
+    const sequence=()=>status().findAll(n=>
+      (typeof n.type==='function'&&n.type.name==='Glyph')||
+      (n.type==='Text' as any&&n.props.children==='70%')||
+      (n.type==='Image' as any&&n.props.testID==='dashboard-battery')
+    ).map(n=>n.props.name??n.props.testID??n.props.children);
+    await act(async()=>{touch('Refresh dashboard').props.onPress();});
+    expect(sequence()).toEqual(['refresh','settings','wifi','70%','dashboard-battery']);
+    expect(touch('Select '+today.toDateString()).findAllByProps({testID:'note-created-dot'})).toHaveLength(1);
+    expect(app!.root.findAllByProps({testID:'note-created-dot'})).toHaveLength(1);
+    list.mockResolvedValue([{path:root+'/Modified.note',name:'Modified.note',isDir:false,mtime:today.getTime()}]);
+    battery.mockResolvedValue({level:70,charging:true});network.mockResolvedValue({wifi:false});
+    await act(async()=>{touch('Refresh dashboard').props.onPress();});
+    expect(sequence()).toEqual(['refresh','settings','wifi-off','70%','dashboard-battery','charging']);
+    expect(app!.root.findAllByProps({testID:'note-created-dot'})).toHaveLength(0);
+  }finally{battery.mockResolvedValue({level:70,charging:false});network.mockResolvedValue({wifi:true});}
+});
+
+it('retains approved icon assignments for planned, recent, all tasks, inbox, list, information and completed',async()=>{
+  const {FUNCTIONAL_ICONS}=require('./approvedIcons');
+  const labels=Object.fromEntries(FUNCTIONAL_ICONS.map((x:any)=>[x.id,x.label]));
+  expect(labels).toMatchObject({B07:'Planned',B83:'Recent',B82:'All tasks',B37:'Small icons',B79:'Task Inbox',B80:'Task List',B81:'Info',B74:'Completed'});
+  load.mockResolvedValue(DEFAULT_PRETTY);
+  await act(async()=>{app=create(<PrettyHome config={null} nonce={0} onSettings={()=>{}}/>);});
+  const touch=(label:string)=>app!.root.findAllByType('TouchableOpacity' as any).find(n=>n.props.accessibilityLabel===label)!;
+  const icons=(n:any)=>n.findAll((x:any)=>typeof x.type==='function'&&x.type.name==='Glyph').map((x:any)=>x.props.name);
+  expect(icons(touch('View all To-do'))).toEqual(['B82']);
+  expect(icons(app!.root)).not.toContain('B37');
+  await act(async()=>{touch('Create new task').props.onPress();});
+  expect(icons(touch('Choose task list'))).toContain('B79');
+  await act(async()=>{touch('Choose task list').props.onPress();});
+  expect(icons(touch('Select Example list'))).toContain('B80');
+});
+
+it('uses the saved notebook header for the dashboard recent note-type icon',async()=>{
+  load.mockResolvedValue(DEFAULT_PRETTY);
+  const bridge=NativeModules.SuperSearchNative;
+  const previous=bridge.recognitionNotebook;
+  bridge.recognitionNotebook=jest.fn(async()=>true);
+  try{
+    await act(async()=>{app=create(<PrettyHome config={null} nonce={0} onSettings={()=>{}}/>);});
+    const badges=()=>app!.root.findAll(n=>typeof n.type==='function'&&n.type.name==='HomeRecentGlyph');
+    expect(badges().length).toBeGreaterThan(0);
+    expect(badges()[0].findAll(n=>typeof n.type==='function'&&n.type.name==='Glyph')[0].props.name).toBe('auto-refresh');
+    expect(bridge.recognitionNotebook).toHaveBeenCalledWith(project+'/Example.note');
+    await act(async()=>app!.unmount());app=undefined;
+    bridge.recognitionNotebook.mockResolvedValue(false);
+    await act(async()=>{app=create(<PrettyHome config={null} nonce={0} onSettings={()=>{}}/>);});
+    expect(badges()[0].findAll(n=>typeof n.type==='function'&&n.type.name==='Glyph')[0].props.name).toBe('notebook');
+  }finally{bridge.recognitionNotebook=previous;}
 });

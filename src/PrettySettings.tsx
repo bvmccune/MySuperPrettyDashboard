@@ -9,7 +9,7 @@ import {
   startSupernoteLogin, verifySupernoteLogin, LoginProgress,
 } from './prettyCloud';
 import {setRoute} from './route';
-import {CalendarResult, currentCalendar, loadCalendarCache, refreshCalendar, configureCalendarSource, isCalendarSourceConfigured, configureCalendarToken, isCalendarTokenConfigured} from './prettyCalendar';
+import {CalendarResult, currentCalendar, loadCalendarCache, refreshCalendar, configureCalendarSource, isCalendarSourceConfigured, configureCalendarToken, isCalendarTokenConfigured, loadCalendarTitleAlias, configureCalendarTitleAlias} from './prettyCalendar';
 import {SCREEN_BODY} from './PrettyScreen';
 import {approvedIcon,ApprovedIcon} from './approvedIcons';
 import {BUILD_LABEL} from './prettyBuild';
@@ -63,6 +63,8 @@ export function PrettySettings({initialSection='calendar',onClose,onBackHandler,
   const [calendarTokenInput,setCalendarTokenInput]=useState('');
   const [calendarTokenConfigured,setCalendarTokenConfigured]=useState(false);
   const [calendarSourceInput,setCalendarSourceInput] = useState('');
+  const [titleAlias,setTitleAlias]=useState('');
+  const [aliasReady,setAliasReady]=useState(false);
   useEffect(()=>{if(lastInitial.current!==initialSection){lastInitial.current=initialSection;const next=()=>{setSection(initialSection);setStatus('');};next();}},[initialSection]);
   useEffect(() => {
     let live=true;
@@ -75,6 +77,8 @@ export function PrettySettings({initialSection='calendar',onClose,onBackHandler,
       if(live)setCalendarConfigured(configured);
       const tokenConfigured=await isCalendarTokenConfigured().catch(()=>false);
       if(live)setCalendarTokenConfigured(tokenConfigured);
+      const alias=await loadCalendarTitleAlias().catch(()=>null);
+      if(live&&alias!==null){setTitleAlias(alias);setAliasReady(true);}
     })().catch(e=>{if(live)setStatus(String(e?.message??e));});
     return()=>{live=false;};
   },[]);
@@ -118,6 +122,11 @@ export function PrettySettings({initialSection='calendar',onClose,onBackHandler,
     setCalendarTokenConfigured(!clear);setCalendarTokenInput('');
     const result=await refreshCalendar();setCalendarState(result);
     setStatus(result.error?'Calendar credential saved. '+result.error:clear?'Calendar API token removed.':'Calendar API token saved privately.');
+  });
+  const saveAlias=()=>attempt(async()=>{
+    await configureCalendarTitleAlias(titleAlias);
+    setTitleAlias(titleAlias.trim());
+    setStatus('Calendar title abbreviation saved on this device.');
   });
   const syncCalendar = ()=>attempt(async()=>{
     const result=await refreshCalendar();
@@ -171,6 +180,10 @@ export function PrettySettings({initialSection='calendar',onClose,onBackHandler,
             value={calendarTokenInput} onChangeText={setCalendarTokenInput}/>
           <Action disabled={busy||!calendarTokenInput.trim()} onPress={()=>saveCalendarToken()}>Save API token</Action>
           {calendarTokenConfigured&&<Action disabled={busy} onPress={()=>saveCalendarToken(true)}>Remove API token</Action>}
+          <Divider/>
+          <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><TextLine>Calendar title abbreviation</TextLine><NativeHelp title="Calendar title abbreviation">Replace a matching phrase in displayed calendar titles with a star. Leave blank to disable. The original events and feed are unchanged. This preference stays on this device.</NativeHelp></View>
+          <TextInput style={styles.input} placeholder="Phrase to replace with a star" editable={aliasReady&&!busy} value={titleAlias} onChangeText={setTitleAlias}/>
+          <Action disabled={busy||!aliasReady} onPress={saveAlias}>Save abbreviation</Action>
           <TextLine>Status: {calendarState.status==='fresh'?'Current':calendarState.status==='empty'?'Source has no events':calendarState.status==='cached'?'Saved offline snapshot':calendarState.status==='loading'?'Loading':'Unavailable'}</TextLine>
           {calendarState.snapshot&&<>
             <TextLine faint>Last retrieved: {displayTimestamp(calendarState.snapshot.fetchedAt)}</TextLine>

@@ -60,7 +60,7 @@ it('hardware Back closes a folder picker, then its floating filters, then Search
 });
 
 it('a date window closes back to the same filter window without closing Search',async()=>{
- await render();await press('Filter / Sort');await press('Choose dates…');expect(byId('shared-date-window')).toBeTruthy();
+ await render();await press('Filter / Sort');await press('Choose dates…');await press('Choose dates…');expect(byId('shared-date-window')).toBeTruthy();
  const modals=app.root.findAllByType('Modal' as any);await act(async()=>modals[modals.length-1].props.onRequestClose());
  expect(byId('shared-date-window')).toBeUndefined();expect(byId('search-filter-window')).toBeTruthy();expect(find('Search query').props.value).toBe('Fixture');expect(closed).not.toHaveBeenCalled();
 });
@@ -210,4 +210,28 @@ it('reverses the active sort and returns to best match without changing saved de
  await press('Name');expect(text('Z–A')).toBe(true);
  await press('Best match');expect(find('Best match').props.accessibilityState.checked).toBe(true);
  expect(stored.sort).toBe('newest');
+});
+it('opens compact date and content controls, applies and removes independent search filters',async()=>{
+ await render({initialMode:'all'});
+ await press('Filter / Sort');await press('Choose dates…');await press('Last week');
+ await press('Content');
+ expect(find('Close matches').props.accessibilityRole).toBe('checkbox');
+ expect(find('Starred pages').props.accessibilityRole).toBe('checkbox');
+ const prior=find('Close matches').props.accessibilityState.checked;
+ await press('Close matches');expect(find('Close matches').props.accessibilityState.checked).toBe(!prior);
+ await press('Starred pages');expect(find('Starred pages').props.accessibilityState.checked).toBe(true);
+ expect(find('Close matches').props.accessibilityState.checked).toBe(!prior);
+ await press('Back');await press('Done');
+ expect(find('Remove filter Starred pages')).toBeTruthy();
+ await press('Remove filter Starred pages');expect(find('Remove filter Starred pages')).toBeUndefined();
+ await press('Filter / Sort');await press('Reset');await press('Done');
+ expect(find('Remove filter Close matches')).toBeUndefined();
+});
+it('retains numeric bound chips and removes them with one tap',async()=>{
+ await render();await press('Filter / Sort');await press('Filter Size (KB)');
+ await act(async()=>find('Size (KB) min').props.onChangeText('5'));
+ await press('Done');expect(find('Remove filter File size')).toBeTruthy();
+ await press('Remove filter File size');expect(find('Remove filter File size')).toBeUndefined();
+ await press('Filter / Sort');await press('Filter Size (KB)');
+ expect(find('Size (KB) min').props.value).toBe('');
 });

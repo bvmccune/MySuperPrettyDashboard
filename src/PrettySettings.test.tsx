@@ -14,13 +14,14 @@ jest.mock('./prettyCloud',()=>({
 }));
 jest.mock('./prettyCalendar',()=>({
  currentCalendar:()=>({status:'empty',snapshot:null}),loadCalendarCache:jest.fn(async()=>({status:'empty',snapshot:null})),refreshCalendar:jest.fn(async()=>({status:'fresh',snapshot:{feed:{events:[]},fetchedAt:1}})),
+ loadCalendarTitleAlias:jest.fn(async()=>''),configureCalendarTitleAlias:jest.fn(async()=>{}),
  configureCalendarSource:jest.fn(async()=>{}),configureCalendarToken:jest.fn(async()=>{}),isCalendarSourceConfigured:jest.fn(async()=>false),isCalendarTokenConfigured:jest.fn(async()=>false),
 }));
 import React from 'react';
 import {act,create,ReactTestRenderer,ReactTestInstance} from 'react-test-renderer';
 import {PrettySettings} from './PrettySettings';
 import {setRoute} from './route';
-import {configureCalendarSource,configureCalendarToken} from './prettyCalendar';
+import {configureCalendarSource,configureCalendarToken,configureCalendarTitleAlias} from './prettyCalendar';
 import {startSupernoteLogin,verifySupernoteLogin} from './prettyCloud';
 let screen:ReactTestRenderer;
 const host=(name:string)=>name as any;
@@ -66,4 +67,21 @@ it('keeps hardware Back guarded while credential persistence is pending',async()
  await act(async()=>input('Enter API token').props.onChangeText('synthetic-new-token'));
  await act(async()=>{button('Save API token').props.onPress();});expect(action('Close Settings').props.disabled).toBe(true);
  await act(async()=>back?.());expect(onClose).not.toHaveBeenCalled();await act(async()=>finish());await act(async()=>back?.());expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+it('stores calendar display abbreviation independently without refreshing the feed',async()=>{
+ await act(async()=>{screen=create(<PrettySettings/>);});
+ await act(async()=>input('Phrase to replace with a star').props.onChangeText('Example project'));
+ await press(button('Save abbreviation'));
+ expect(configureCalendarTitleAlias).toHaveBeenCalledWith('Example project');
+});
+
+it('opens a compact content-sized help dialog and closes it without leaving settings',async()=>{
+ await act(async()=>{screen=create(<PrettySettings/>);});
+ await press(action('Help: Calendar connection'));
+ const window=screen.root.findByType(host('SettingsWindow'));
+ expect(window.props.heightFraction).toBeLessThan(.30);
+ expect(window.props.minHeightFraction).toBe(.17);
+ await act(async()=>window.props.onClose());
+ expect(screen.root.findAllByType(host('SettingsWindow'))).toHaveLength(0);
 });

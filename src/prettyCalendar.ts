@@ -31,6 +31,22 @@ export async function configureCalendarToken(token:string):Promise<void> {
 export async function isCalendarTokenConfigured():Promise<boolean> {
   return Boolean(await DashboardNative.secureLoadCalendarToken());
 }
+// Only a user-entered phrase is stored, in device-private preferences.
+export async function loadCalendarTitleAlias():Promise<string> {
+  const value=await DashboardNative.loadCalendarTitleAlias();
+  return typeof value==='string'?value:'';
+}
+export async function configureCalendarTitleAlias(input:string):Promise<void> {
+  const value=input.trim();
+  if(value.length>120||/[\r\n]/.test(value))throw new Error('Enter a single phrase (up to 120 characters).');
+  if(await DashboardNative.saveCalendarTitleAlias(value)!==true)throw new Error('Could not save title abbreviation.');
+}
+export function abbreviateCalendarTitle(title:string,phrase:string):string {
+  if(!phrase.trim())return title;
+  const escaped=phrase.trim().replace(/[.*+?^$\{\}()|[\]\\]/g,'\\$&');
+  return title.replace(new RegExp('(^|[^\\p{L}\\p{N}_])(?:Project\\s+)?'+escaped+'(?=$|[^\\p{L}\\p{N}_])(?:\\s*[-–—:]\\s*)?','giu'),
+    (match,boundary)=>boundary+(/[-–—:]$/.test(match.trim())?'★ ':'★')).trim();
+}
 export const CALENDAR_REFRESH_MS = 5 * 60 * 1000;
 
 const {DashboardNative} = NativeModules;
@@ -125,7 +141,7 @@ function eventDetails(event: FeedEvent): Partial<FeedEvent> {
   }
   return details;
 }
-function parseAgendaEvent(event: FeedEvent, i: number): AgendaEvent | null {
+function parseAgendaEvent(event: FeedEvent, i: number, titleAlias: string): AgendaEvent | null {
   if (!event || typeof event.summary !== 'string' || typeof event.start !== 'string' ||
       typeof event.end !== 'string' || typeof event.calendar !== 'string' ||
       typeof event.all_day !== 'boolean') return null;
@@ -134,9 +150,7 @@ function parseAgendaEvent(event: FeedEvent, i: number): AgendaEvent | null {
   const sourceTitle = event.summary.trim();
   if (!sourceTitle || sourceTitle.includes('📣')) return null;
   const displayAsFree = sourceTitle.startsWith('■');
-  const title = sourceTitle
-    .replace(/\b(?:Project\s+)?Constellation\b(?:\s*[-–—:]\s*)?/gi, match => /[-–—:]/.test(match) ? '★ ' : '★')
-    .trim();
+  const title = abbreviateCalendarTitle(sourceTitle,titleAlias);
   let startMillis: number, endMillis: number, startDay: string, endDayExclusive: string;
   if (event.all_day) {
     // All-day dates are calendar days, never converted via a UTC Date→local
@@ -200,11 +214,11 @@ function holidayKey(event: AgendaEvent): string | null {
   name=name.replace(/\s+day$/,'').replace(/^observed\s+/,'').trim();
   return event.startDay+'|'+event.endDayExclusive+'|'+name;
 }
-export function agendaFromFeed(feed: PrettyCalendarFeed): AgendaEvent[] {
+export function agendaFromFeed(feed: PrettyCalendarFeed, titleAlias=''): AgendaEvent[] {
   const seenHolidays=new Set<string>();
   const parsed:AgendaEvent[]=[];
   for(let i=0;i<feed.events.length;i++){
-    const event=parseAgendaEvent(feed.events[i],i);
+    const event=parseAgendaEvent(feed.events[i],i,titleAlias);
     if(!event) continue;
     const duplicate=feed.events[i].all_day ? holidayKey(event) : null;
     if(duplicate){
@@ -217,9 +231,9 @@ export function agendaFromFeed(feed: PrettyCalendarFeed): AgendaEvent[] {
     Number(b.all_day)-Number(a.all_day) || a.startMillis-b.startMillis ||
     a.summary.localeCompare(b.summary));
 }
-export function eventsOnDay(feed: PrettyCalendarFeed, key: string): AgendaEvent[] {
+export function eventsOnDay(feed: PrettyCalendarFeed, key: string, titleAlias=''): AgendaEvent[] {
   if(!validDate(key)) return [];
-  return agendaFromFeed(feed).filter(e=>e.startDay<=key && key<e.endDayExclusive)
+  return agendaFromFeed(feed,titleAlias).filter(e=>e.startDay<=key && key<e.endDayExclusive)
     .sort((a,b)=>Number(b.all_day)-Number(a.all_day)||a.startMillis-b.startMillis||a.summary.localeCompare(b.summary));
 }
 export function sevenDayKeys(today:Date=new Date()): string[] {

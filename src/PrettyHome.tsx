@@ -23,7 +23,7 @@ import {resolveTaskNote} from './prettyTaskLink';
 import {
   AgendaEvent,CalendarResult,CALENDAR_REFRESH_MS,dateKey,dayLabel,
   agendaNavigation,addCalendarDays,agendaFromFeed,eventTimeRange,eventDuration,
-  currentCalendar,loadCalendarCache,refreshCalendar,
+  currentCalendar,loadCalendarCache,refreshCalendar,loadCalendarTitleAlias,
 } from './prettyCalendar';
 import {AgendaRow,Conflict,HomeAgendaList,hasTimeConflict} from './PrettyAgenda';
 import {PrettyNoteCreate} from './PrettyNoteCreate';
@@ -44,6 +44,7 @@ import {PrettyRecentPages} from './PrettyRecentPages';
 import {PrettyWindow} from './PrettyWindow';
 import {NativePrompt} from './PrettyNativeControls';
 import {PrettySettings,SettingsSection} from './PrettySettings';
+import {useRecognition} from './prettyResultInfo';
 
 const {DashboardNative}=NativeModules;
 const NOTE_ROOT='/storage/emulated/0/Note';
@@ -127,6 +128,11 @@ function Glyph({name,size=27,tintColor,flipHorizontal=false}:{
 }){
   return <Image source={/^[AB]\d{2}$/.test(name)?approvedIcon(name as ApprovedIcon):IMAGES[name as IconName]} resizeMode="contain"
     style={{width:size,height:size,tintColor,transform:flipHorizontal?[{scaleX:-1}]:undefined}}/>;
+}
+// Use the same saved-header recognition test as Search and Recent results.
+function HomeRecentGlyph({path,mtime,size}:{path:string;mtime:number;size:number}){
+  const ocr=useRecognition(path,mtime);
+  return <Glyph name={/\.note$/i.test(path)?ocr?'auto-refresh':'notebook':'file'} size={size}/>;
 }
 function Txt({children,size=17,bold=false,muted=false,lines,style,weight,native=false}:{
   children:React.ReactNode;size?:number;bold?:boolean;muted?:boolean;
@@ -267,9 +273,12 @@ export function PrettyHome({config,nonce,onSettings}:{
     settingsTaskConnectionChanged.current=false;
     setSettingsPane(section);
   },[]);
+  const [calendarTitleAlias,setCalendarTitleAlias]=useState('');
+  useEffect(()=>{let live=true;void loadCalendarTitleAlias().then(alias=>{if(live)setCalendarTitleAlias(alias);}).catch(()=>{});return()=>{live=false;};},[]);
   const closeIntegratedSettings=useCallback(()=>{
     // Adopt connection changes without another calendar request or note scan.
     setCalendar(currentCalendar());
+    void loadCalendarTitleAlias().then(setCalendarTitleAlias).catch(()=>{});
     const snapshot=currentNativeTaskSnapshot?.();
     // A Search-only settings visit must not erase an offline disk snapshot.
     if(settingsTaskConnectionChanged.current||snapshot!==settingsInitialTasks.current){
@@ -466,7 +475,7 @@ export function PrettyHome({config,nonce,onSettings}:{
     return()=>{live=false;};
   },[pinned,recent,nonce,refreshTick]);
 
-  const agenda=useMemo(()=>calendar.snapshot?agendaFromFeed(calendar.snapshot.feed):[],[calendar.snapshot]);
+  const agenda=useMemo(()=>calendar.snapshot?agendaFromFeed(calendar.snapshot.feed,calendarTitleAlias):[],[calendar.snapshot,calendarTitleAlias]);
   const events=useMemo(()=>agenda.filter(e=>e.startDay<=selectedDay&&selectedDay<e.endDayExclusive),
     [agenda,selectedDay]);
   const notes=useMemo(()=>createdNotes.filter(n=>dateKey(new Date(n.createdAt))===selectedDay),
@@ -601,7 +610,7 @@ export function PrettyHome({config,nonce,onSettings}:{
   const rowFile=(path:string,i:number,stamp?:number)=>(
     <TouchableOpacity key={path+i} onPress={()=>{setOverlay(null);openFile(path);}}
       style={{minHeight:rowMin,paddingVertical:DESIGN.rowPadY*s,flexShrink:0,flexDirection:'row',alignItems:'center',paddingHorizontal:4*s,...listRule}}>
-      <DottedRule scale={s}/><Glyph name={/\.note$/i.test(path)?'notebook':'file'} size={24*s}/>
+      <DottedRule scale={s}/><HomeRecentGlyph path={path} mtime={stamp??0} size={24*s}/>
       <Txt lines={3} size={body} weight={500} style={{flex:1,minWidth:0,marginHorizontal:DESIGN.iconGap*s,lineHeight:rowLine}}>{fileTitle(path)}</Txt>
       {rowStamp(dateAndTime(stamp))}
     </TouchableOpacity>
@@ -652,14 +661,14 @@ export function PrettyHome({config,nonce,onSettings}:{
         <View pointerEvents="box-none" style={{position:'absolute',left:0,right:0,alignItems:'center',zIndex:2}}>
           <TouchableOpacity onPress={close} accessibilityLabel="Close SmartyNote" style={{alignItems:'center',justifyContent:'center',paddingVertical:2*s,paddingHorizontal:5*s}}><Txt size={DESIGN.brand*s} weight={600}>SmartyNote</Txt><Txt size={10*s} muted style={{marginTop:2*s}}>{BUILD_LABEL}</Txt></TouchableOpacity>
         </View>
-        <View style={{flexDirection:'row',alignItems:'center'}}>
+        <View testID="dashboard-status" style={{flexDirection:'row',alignItems:'center'}}>
           <IconTap icon="refresh" label="Refresh dashboard" size={23*s} onPress={refreshAll}/>
           <IconTap icon="settings" label="Settings" size={23*s} onPress={onSettings}/>
           <Glyph name={network?.wifi?'wifi':'wifi-off'} size={22*s}/>
           <View style={{marginLeft:7*s,flexDirection:'row',alignItems:'center'}}>
             <Txt size={14*s} style={{marginRight:5*s}}>{battery?.level!=null&&battery.level>=0?battery.level+'%':'—'}</Txt>
             <View style={{width:34*s,height:22*s}}>
-              <Image source={IMAGES.battery} resizeMode="contain" style={{width:34*s,height:22*s}}/>
+              <Image testID="dashboard-battery" source={IMAGES.battery} resizeMode="contain" style={{width:34*s,height:22*s}}/>
               <View style={{position:'absolute',left:4*s,top:5.5*s,
                 width:23*s*Math.max(0,Math.min(100,battery?.level??0))/100,height:11*s,backgroundColor:'#000'}}/>
             </View>
@@ -705,7 +714,7 @@ export function PrettyHome({config,nonce,onSettings}:{
           </Txt>
         </View>
         <View style={{height:6*s,marginTop:2*s}}>
-          {day.hasNotes&&<View style={{height:5*s,width:5*s,borderRadius:99,backgroundColor:INK}}/>}
+          {day.hasNotes&&<View testID="note-created-dot" style={{height:5*s,width:5*s,borderRadius:99,backgroundColor:INK}}/>}
         </View>
       </TouchableOpacity>)}
     </View>
@@ -814,7 +823,7 @@ export function PrettyHome({config,nonce,onSettings}:{
             onRetryRecent={()=>{setRefreshTick(v=>v+1);return scanRecent(true);}} onRetryNotes={()=>scanCreated(true)} day={selectedDay} onDay={setSelectedDay} onClose={()=>setOverlay(null)} opened={recent.map(path=>({path,mtime:fileInfo[path]?.mtime??0}))} created={notes.map(n=>({path:n.path,createdAt:n.createdAt,mtime:n.mtime??fileInfo[n.path]?.mtime??0}))} recentMode={recentMode} bodySize={body} secondarySize={secondary} scale={s} onOpen={(path,page)=>{setOverlay(null);openFile(path,page);}}/>:overlay==='search'?<SearchScreen settingsOpen={settingsPane!==null} onOpenSettings={openIntegratedSettings} onBackHandler={setSearchBackHandler} initialSubmit initialMode={searchLaunchMode} onModeChange={changeSearchMode} initialQuery={searchQuery} onClose={()=>setOverlay(null)} onBack={()=>setOverlay(null)} onNativeSearch={nativeSearch}
             openFile={(path,page)=>{setOverlay(null);openFile(path,page);}} openFolder={path=>{setOverlay(null);openFolder(path);}}
             openDocument={path=>{setOverlay(null);openFile(path);}}
-            version={BUILD_LABEL} credit="Based on SuperSearch by weedwhitesandwine · MIT license"/>:overlay==='quick-edit'?<View testID="quick-edit-window" style={{width:width*(quickCompact?0.44:quickAction==='rename'?0.70:0.76),...(quickAction==='rename'?{}:quickCompact?{height:Math.min(height*.66,width*.44/.69)}:{height:height*.76}),maxHeight:'94%',borderWidth:1,borderColor:INK,backgroundColor:PAPER}}><PrettyQuickEditor windowAction={quickAction} initialBrowseKind={quickBrowseKind} prefs={prefs} initialIndex={quickEditIndex??-1} onBackHandler={setQuickBackHandler} onCompactChange={setQuickCompact} onSaved={next=>{setPrefs(next);setOverlay(null);clearQuickSelection();}} onClose={()=>setOverlay(null)}/></View>:overlay==='quick-link'&&quickIndex!==null&&prefs?<View testID="quick-link-window" style={{width:width*.44,aspectRatio:.69,maxHeight:'94%',borderWidth:1,borderColor:INK,backgroundColor:PAPER}}><View style={{paddingVertical:17*td,paddingHorizontal:23*td,borderBottomWidth:1,borderColor:DARK_GRAY}}><Txt native size={18*td} weight={400} style={{textAlign:'center'}}>Link type</Txt></View><ScrollView style={{flex:1}} contentContainerStyle={{paddingHorizontal:23*td,paddingVertical:18*td,gap:5*td}}><Txt native size={14*td} muted>Current link</Txt><View style={{flexDirection:'row',alignItems:'center',gap:10*td,paddingVertical:8*td,opacity:.65}}><Glyph name={quickIcon({...prefs.quick[quickIndex],icon:undefined})} size={24*td}/><Txt native size={17*td} lines={2} style={{flex:1}}>{prefs.quick[quickIndex].path==='app:calendar'?'Calendar':prefs.quick[quickIndex].path==='app:stars'?'Stars':prefs.quick[quickIndex].path==='app:favorites'?'Favorites (unavailable)':fileTitle(prefs.quick[quickIndex].path)}</Txt></View><View style={{height:1,backgroundColor:INK}}/>{([['Notebook','B15','note'],['Folder','B02','folder'],['Document','B70','document'],['Stars','B05','app:stars'],['Calendar','B13','app:calendar']] as const).map(([label,icon,dest])=><TouchableOpacity key={dest} accessibilityRole="button" accessibilityLabel={'Link to '+label} disabled={quickBusy||quickLinkUnavailable(dest)} accessibilityState={{disabled:quickBusy||quickLinkUnavailable(dest)}} onPress={()=>dest==='app:stars'||dest==='app:calendar'?changeQuickAppLink(dest):openQuickEditor(quickIndex,'link',dest)} style={{minHeight:42*td,flexDirection:'row',alignItems:'center',gap:10*td,opacity:quickLinkUnavailable(dest)?0.4:1}}><Glyph name={icon} size={24*td}/><Txt native size={17*td}>{label}</Txt></TouchableOpacity>)}{!!quickError&&<Txt native size={15*td}>{quickError}</Txt>}</ScrollView><View style={{paddingVertical:20*td,borderTopWidth:1,borderColor:DARK_GRAY,alignItems:'center'}}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Cancel" disabled={quickBusy} onPress={()=>{setOverlay(null);setQuickError('');}} style={{minWidth:110*td,paddingVertical:10*td,borderWidth:1,borderColor:INK,alignItems:'center'}}><Txt native size={17*td}>Cancel</Txt></TouchableOpacity></View></View>:overlay==='quick-remove'&&quickIndex!==null&&prefs?<View style={{width:width*.70,borderWidth:1,borderColor:INK,backgroundColor:PAPER,padding:22*td,gap:18*td}}><Txt native size={18*td}>Prompt</Txt><View style={{flexDirection:'row',alignItems:'center',gap:12*td}}><Glyph name="B81" size={34*td}/><View style={{flex:1}}><Txt native size={17*td}>Remove this shortcut? The original file or folder will be kept.</Txt></View></View>{!!quickError&&<Txt native size={16*td}>{quickError}</Txt>}<View style={{flexDirection:'row',justifyContent:'flex-end',gap:12*td}}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Cancel" disabled={quickBusy} onPress={()=>{setOverlay(null);setQuickError('');}} style={{padding:10*td,borderWidth:1,borderColor:INK}}><Txt native size={17*td}>Cancel</Txt></TouchableOpacity><TouchableOpacity accessibilityRole="button" accessibilityLabel="Confirm remove shortcut" disabled={quickBusy} onPress={()=>void saveQuick({...prefs,quick:prefs.quick.filter((_,i)=>i!==quickIndex)},()=>{clearQuickSelection();setOverlay(null);})} style={{padding:10*td,backgroundColor:INK}}><Txt native size={17*td} style={{color:PAPER}}>Remove</Txt></TouchableOpacity></View></View>:overlay==='task-create'||overlay==='task-edit'||overlay==='task-move'||overlay==='task-delete'?<View testID="task-dialog" style={{width:datePickerOpen?dateDialog.width:moving?width*.44:overlay==='task-delete'?width*.73:width*.70,maxHeight:'94%',...(datePickerOpen?{height:dateDialog.height,aspectRatio:.70}:moving?{aspectRatio:.69}:{}),borderWidth:1,borderColor:INK,backgroundColor:PAPER}}>
+            version={BUILD_LABEL} credit="Based on SuperSearch by weedwhitesandwine · MIT license"/>:overlay==='quick-edit'?<View testID="quick-edit-window" style={{width:width*(quickCompact?0.44:quickAction==='rename'?0.70:0.76),...(quickAction==='rename'?{}:quickCompact?{height:Math.min(height*.66,440)}:{height:height*.76}),maxHeight:'94%',borderWidth:1,borderColor:INK,backgroundColor:PAPER}}><PrettyQuickEditor windowAction={quickAction} initialBrowseKind={quickBrowseKind} prefs={prefs} initialIndex={quickEditIndex??-1} onBackHandler={setQuickBackHandler} onCompactChange={setQuickCompact} onSaved={next=>{setPrefs(next);setOverlay(null);clearQuickSelection();}} onClose={()=>setOverlay(null)}/></View>:overlay==='quick-link'&&quickIndex!==null&&prefs?<View testID="quick-link-window" style={{width:width*.44,aspectRatio:.69,maxHeight:'94%',borderWidth:1,borderColor:INK,backgroundColor:PAPER}}><View style={{paddingVertical:17*td,paddingHorizontal:23*td,borderBottomWidth:1,borderColor:DARK_GRAY}}><Txt native size={18*td} weight={400} style={{textAlign:'center'}}>Link type</Txt></View><ScrollView style={{flex:1}} contentContainerStyle={{paddingHorizontal:23*td,paddingVertical:18*td,gap:5*td}}><Txt native size={14*td} muted>Current link</Txt><View style={{flexDirection:'row',alignItems:'center',gap:10*td,paddingVertical:8*td,opacity:.65}}><Glyph name={quickIcon({...prefs.quick[quickIndex],icon:undefined})} size={24*td}/><Txt native size={17*td} lines={2} style={{flex:1}}>{prefs.quick[quickIndex].path==='app:calendar'?'Calendar':prefs.quick[quickIndex].path==='app:stars'?'Stars':prefs.quick[quickIndex].path==='app:favorites'?'Favorites (unavailable)':fileTitle(prefs.quick[quickIndex].path)}</Txt></View><View style={{height:1,backgroundColor:INK}}/>{([['Notebook','B15','note'],['Folder','B02','folder'],['Document','B70','document'],['Stars','B05','app:stars'],['Calendar','B13','app:calendar']] as const).map(([label,icon,dest])=><TouchableOpacity key={dest} accessibilityRole="button" accessibilityLabel={'Link to '+label} disabled={quickBusy||quickLinkUnavailable(dest)} accessibilityState={{disabled:quickBusy||quickLinkUnavailable(dest)}} onPress={()=>dest==='app:stars'||dest==='app:calendar'?changeQuickAppLink(dest):openQuickEditor(quickIndex,'link',dest)} style={{minHeight:42*td,flexDirection:'row',alignItems:'center',gap:10*td,opacity:quickLinkUnavailable(dest)?0.4:1}}><Glyph name={icon} size={24*td}/><Txt native size={17*td}>{label}</Txt></TouchableOpacity>)}{!!quickError&&<Txt native size={15*td}>{quickError}</Txt>}</ScrollView><View style={{paddingVertical:20*td,borderTopWidth:1,borderColor:DARK_GRAY,alignItems:'center'}}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Cancel" disabled={quickBusy} onPress={()=>{setOverlay(null);setQuickError('');}} style={{minWidth:110*td,paddingVertical:10*td,borderWidth:1,borderColor:INK,alignItems:'center'}}><Txt native size={17*td}>Cancel</Txt></TouchableOpacity></View></View>:overlay==='quick-remove'&&quickIndex!==null&&prefs?<View style={{width:width*.70,borderWidth:1,borderColor:INK,backgroundColor:PAPER,padding:22*td,gap:18*td}}><Txt native size={18*td}>Prompt</Txt><View style={{flexDirection:'row',alignItems:'center',gap:12*td}}><Glyph name="B81" size={34*td}/><View style={{flex:1}}><Txt native size={17*td}>Remove this shortcut? The original file or folder will be kept.</Txt></View></View>{!!quickError&&<Txt native size={16*td}>{quickError}</Txt>}<View style={{flexDirection:'row',justifyContent:'flex-end',gap:12*td}}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Cancel" disabled={quickBusy} onPress={()=>{setOverlay(null);setQuickError('');}} style={{padding:10*td,borderWidth:1,borderColor:INK}}><Txt native size={17*td}>Cancel</Txt></TouchableOpacity><TouchableOpacity accessibilityRole="button" accessibilityLabel="Confirm remove shortcut" disabled={quickBusy} onPress={()=>void saveQuick({...prefs,quick:prefs.quick.filter((_,i)=>i!==quickIndex)},()=>{clearQuickSelection();setOverlay(null);})} style={{padding:10*td,backgroundColor:INK}}><Txt native size={17*td} style={{color:PAPER}}>Remove</Txt></TouchableOpacity></View></View>:overlay==='task-create'||overlay==='task-edit'||overlay==='task-move'||overlay==='task-delete'?<View testID="task-dialog" style={{width:datePickerOpen?dateDialog.width:moving?width*.44:overlay==='task-delete'?width*.73:width*.70,maxHeight:'94%',...(datePickerOpen?{height:dateDialog.height,aspectRatio:.70}:moving?{aspectRatio:.69}:{}),borderWidth:1,borderColor:INK,backgroundColor:PAPER}}>
             {datePickerOpen?<PrettyTaskDatePicker scale={dateDialog.scale} value={editDue} onCancel={()=>{setDatePickerOpen(false);if(directDue)closeTaskDialog();}} onSave={value=>{setEditDue(value);setDatePickerOpen(false);if(directDue&&editingTask){setDirectDue(false);void mutateTask(editingTask,{due:value||null});}}}/>:<>
               <View style={{paddingVertical:17*td,paddingHorizontal:23*td,borderBottomWidth:overlay==='task-delete'?0:1,borderColor:DARK_GRAY}}><Txt native size={18*td} weight={400} style={{textAlign:overlay==='task-delete'?'left':'center'}}>{picking?'Choose list':overlay==='task-create'?'Add Task':overlay==='task-edit'?'Edit Task':overlay==='task-move'?'Move to':'Prompt'}</Txt></View>
               <ScrollView keyboardShouldPersistTaps="handled" style={moving?{flex:1}:{flexGrow:0}} contentContainerStyle={{paddingHorizontal:23*td,paddingVertical:overlay==='task-delete'?6*td:18*td,gap:10*td}}>

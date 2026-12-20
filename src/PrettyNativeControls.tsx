@@ -26,11 +26,16 @@ export function NativeIconButton({icon,label,onPress,disabled=false,inverted=fal
  * a text/control rendering, not a new approved SVG or icon-registry entry. */
 export function NativeHelp({title,children}:{title:string;children:React.ReactNode}){
  const [open,setOpen]=useState(false);
+ const {width,height}=useWindowDimensions();
+ // Allow for the two-line header, body padding and conservative text wrapping.
+ const charsPerLine=Math.max(16,Math.floor((width*.68-48)/12));
+ const lines=typeof children==='string'?children.split('\n').reduce((sum,line)=>sum+Math.max(1,Math.ceil(line.length/charsPerLine)),0):8;
+ const helpHeight=Math.min(.50,Math.max(.17,(84+48+lines*31)/height));
  return <>
   <Pressable accessibilityRole="button" accessibilityLabel={'Help: '+title} onPress={()=>setOpen(true)} style={{width:48,height:48,alignItems:'center',justifyContent:'center'}}>
    <View style={{width:27,height:27,borderWidth:1.5,borderColor:'#000',borderRadius:14,alignItems:'center',justifyContent:'center'}}><Text style={{fontSize:21,lineHeight:25,color:'#000'}}>?</Text></View>
   </Pressable>
-  {open&&<PrettyWindow title={title} onClose={()=>setOpen(false)} widthFraction={.68} heightFraction={.30} testID="settings-help-window">
+  {open&&<PrettyWindow title={title} onClose={()=>setOpen(false)} widthFraction={.68} heightFraction={helpHeight} minHeightFraction={.17} testID="settings-help-window">
    <ScrollView contentContainerStyle={{padding:24}}><Text style={{...NATIVE_TEXT,lineHeight:31}}>{children}</Text></ScrollView>
   </PrettyWindow>}
  </>;

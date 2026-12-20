@@ -72,7 +72,8 @@ export function PrettyRecentPages({recentIncomplete,notesIncomplete,onRetryRecen
   const {rows,loading:metadataLoading,unknown:metadataUnknown}=useNativeResultMetadata(scoped,metadata,index);
   const dateLabel=category!=='opened'?longDay(day):range?range.map(d=>d.slice(5).replace('-','/')).join(' – '):'All dates';
   const resetResults=()=>{setScope(null);setRange(null);setMetadata(DEFAULT_METADATA);setPage(0);};
-  const changeMetadata=(next:MetadataCriteria)=>{setMetadata(next.bounds!==metadata.bounds?{...metadata,bounds:next.bounds}:modifiedPages&&next.sort==='modified'?{...next,sort:'activity'}:next);setPage(0);};
+  const displayMetadata=metadata.sort==='default'&&recentMode==='modified'?{...metadata,sort:(category==='opened'?'modified':category==='pages'?'pageCreated':'created') as MetadataCriteria['sort'],descending:true}:modifiedPages&&metadata.sort==='activity'?{...metadata,sort:'modified' as const}:metadata;
+  const changeMetadata=(next:MetadataCriteria)=>{const sortChanged=next.sort!==displayMetadata.sort||next.descending!==displayMetadata.descending;setMetadata(!sortChanged?{...next,sort:metadata.sort,descending:metadata.descending}:modifiedPages&&next.sort==='modified'?{...next,sort:'activity'}:next);setPage(0);};
   const gutter=15*scale;
   const perPage=mode==='grid'?8:11,total=Math.max(1,Math.ceil(rows.length/perPage)),shown=Math.min(page,total-1);
   const visible=rows.slice(shown*perPage,(shown+1)*perPage);
@@ -97,7 +98,7 @@ export function PrettyRecentPages({recentIncomplete,notesIncomplete,onRetryRecen
         <Text style={rowMeta}>{needsActivity&&error?'Activity unavailable':needsActivity&&!index?'Reading activity…':count+' '+(needsActivity?'pages':category==='notes'?'notebooks':'files')+(category==='opened'&&!range?' · all dates':'')}</Text>
         <View style={{flexDirection:'row',alignItems:'center'}}>
           {category==='opened'&&recentMode==='modified'&&<PrettyResultUnitControls unit={unit} scale={scale} onChange={next=>{setUnit(next);setMetadata(DEFAULT_METADATA);setPage(0);}}/>}
-          <PrettyResultMenu value={metadata.sort==='default'&&recentMode==='modified'?{...metadata,sort:category==='opened'?'modified':category==='pages'?'pageCreated':'created',descending:true}:modifiedPages&&metadata.sort==='activity'?{...metadata,sort:'modified'}:metadata} change={changeMetadata} scale={scale} fields={metadataFields} pageCreated={category==='pages'} open={filterOpen&&!picker}
+          <PrettyResultMenu value={displayMetadata} change={changeMetadata} scale={scale} fields={metadataFields} pageCreated={category==='pages'} open={filterOpen&&!picker}
             onOpen={()=>setFilterOpen(true)} close={()=>setFilterOpen(false)} reset={resetResults}
             date={dateLabel} folder={scope} pickDate={()=>setPicker('date')} pickFolder={()=>setPicker('folder')}/>
           <PrettyResultViewControls mode={mode} scale={scale} onChange={m=>save(category,m)}/>

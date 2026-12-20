@@ -1,36 +1,30 @@
-
 name: Build Supernote Plugin
 
 on:
-  workflow_dispatch:
   push:
-    branches:
-      - development/smartynote-four-quadrants
-      - development/symbol-task-integration
-      - release/dashboard-01.18
-      - development/02.19.281
-
-concurrency:
-  group: smartynote-${{ github.ref }}
-  cancel-in-progress: true
+    branches: [development/next-device]
+  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: checkpoint-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  build:
+  validate:
+    if: github.ref == 'refs/heads/development/next-device'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: npm
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -47,7 +41,7 @@ jobs:
       - name: Set up Gradle dependency cache
         uses: gradle/actions/setup-gradle@v4
         with:
-          cache-read-only: false
+          cache-disabled: true
 
       - name: Verify build environment
         shell: bash
@@ -100,13 +94,22 @@ jobs:
           print("Icon references verified:", len(used))
           PY
 
-      - name: Embed approved product version and original build ID
+      - name: Embed product version and original build ID
         shell: bash
         run: python3 scripts/versioning.py "$GITHUB_RUN_NUMBER" --prepare
 
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
+      - name: Omit SDK contact email from bundled metadata
+        run: |
+          python3 - <<'PYSDK'
+          import re,json,pathlib
+          p=pathlib.Path('node_modules/sn-plugin-lib/package.json')
+          d=json.loads(p.read_text())
+          d['author']=re.sub(r'\s*<[^>]*@[^>]*>','',d['author'])
+          p.write_text(json.dumps(d))
+          PYSDK
       - name: Check TypeScript types
         shell: bash
         run: |
@@ -247,49 +250,7 @@ jobs:
           cp build/outputs/SmartyNote.snplg "build/outputs/SmartyNote-${SMARTYNOTE_VERSION}.snplg"
           cmp build/outputs/SmartyNote.snplg "build/outputs/SmartyNote-${SMARTYNOTE_VERSION}.snplg"
 
-      - name: Upload build artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: SmartyNote-development
-          path: build/outputs/SmartyNote-${{ env.SMARTYNOTE_VERSION }}.snplg
-          if-no-files-found: error
-          retention-days: 14
 
-      - name: Publish direct SNPLG development download
-        if: github.ref == 'refs/heads/development/02.19.281' || github.ref == 'refs/heads/development/smartynote-four-quadrants' || github.ref == 'refs/heads/development/symbol-task-integration'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
+      - name: Inspect package without publication
         run: |
-          set -euo pipefail
-          gh release create "v${SMARTYNOTE_VERSION}" \
-            "build/outputs/SmartyNote-${SMARTYNOTE_VERSION}.snplg" \
-            --repo "${{ github.repository }}" \
-            --target "${{ github.sha }}" \
-            --title "SmartyNote ${SMARTYNOTE_VERSION} (build $GITHUB_RUN_NUMBER)" \
-            --notes "Version ${SMARTYNOTE_VERSION}." \
-            --prerelease
-          gh release download "v${SMARTYNOTE_VERSION}" --pattern "SmartyNote-${SMARTYNOTE_VERSION}.snplg" --dir "$RUNNER_TEMP/verified"
-          cmp "build/outputs/SmartyNote-${SMARTYNOTE_VERSION}.snplg" "$RUNNER_TEMP/verified/SmartyNote-${SMARTYNOTE_VERSION}.snplg"
-          sha256sum "build/outputs/SmartyNote-${SMARTYNOTE_VERSION}.snplg"
-
-      - name: Publish and verify production SmartyNote
-        if: github.ref == 'refs/heads/release/dashboard-01.18' && github.event_name == 'push'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          tag="v${SMARTYNOTE_VERSION}"
-          asset="SmartyNote-${SMARTYNOTE_VERSION}.snplg"
-          file="build/outputs/$asset"
-          digest="$(sha256sum "$file" | cut -d' ' -f1)"
-          gh release create "$tag" "$file" --target "$GITHUB_SHA" --draft             --title "SmartyNote ${SMARTYNOTE_VERSION}"             --notes "Dashboard release. Fixes compatible search text, notebook creation retries, template navigation, partial Recent results, stale page metadata and invalid shortcut pages. Retains manual tasks, native Stars and keyword browsing. Custom symbols and automatic task creation remain removed. All 106 requirements reviewed. Physical Manta and live account acceptance remain open. See https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/DASHBOARD_AUDIT.md for the review. SHA-256: $digest"
-          mkdir -p "$RUNNER_TEMP/verified"
-          gh release download "$tag" --pattern "$asset" --dir "$RUNNER_TEMP/verified"
-          cmp "$file" "$RUNNER_TEMP/verified/$asset"
-          gh release edit "$tag" --draft=false --prerelease=false --latest
-          gh release view "$tag" --json isDraft,isPrerelease,assets,url,targetCommitish > "$RUNNER_TEMP/release.json"
-          jq -e --arg sha "$GITHUB_SHA" --arg name "$asset" '.isDraft == false and .isPrerelease == false and .targetCommitish == $sha and any(.assets[]; .name == $name and .size > 0)' "$RUNNER_TEMP/release.json"
-          jq -r '.url, .assets[].url' "$RUNNER_TEMP/release.json"
-          sha256sum "$file"
+          python3 scripts/inspect_package.py

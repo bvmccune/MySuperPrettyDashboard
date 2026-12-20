@@ -4,9 +4,9 @@ import {HeaderAction,SCREEN_FONT} from './PrettyScreen';
 
 /** Shared floating surface. Its caller owns scrolling, drafts and save state. */
 export function PrettyWindow({title,onClose,children,widthFraction=.82,heightFraction=.8,
-  testID,footer,rightAction,closeLabel='Close',closeDisabled=false}:{
+  testID,footer,rightAction,closeLabel='Close',closeDisabled=false,minHeightFraction=.3}:{
   title:string;onClose:()=>void;children:React.ReactNode;widthFraction?:number;heightFraction?:number;
-  testID?:string;footer?:React.ReactNode;rightAction?:HeaderAction;closeLabel?:string;closeDisabled?:boolean;
+  minHeightFraction?:number;testID?:string;footer?:React.ReactNode;rightAction?:HeaderAction;closeLabel?:string;closeDisabled?:boolean;
 }):React.JSX.Element{
   const {width,height}=useWindowDimensions();
   const close=()=>{if(!closeDisabled)onClose();};
@@ -22,7 +22,7 @@ export function PrettyWindow({title,onClose,children,widthFraction=.82,heightFra
       alignItems:'center',justifyContent:'center',padding:18}}>
       <View testID={testID} accessibilityViewIsModal onAccessibilityEscape={close}
         style={{width:Math.min(Math.max(width*.4,width*widthFraction),Math.max(1,width-36)),
-          height:Math.min(Math.max(height*.3,height*heightFraction),Math.max(1,height-36)),
+          height:Math.min(Math.max(height*minHeightFraction,height*heightFraction),Math.max(1,height-36)),
           maxWidth:'100%',maxHeight:'100%',backgroundColor:'#fff',borderColor:'#111',borderWidth:1,borderRadius:5,overflow:'hidden'}}>
         <View style={{minHeight:58,flexDirection:'row',alignItems:'center',borderBottomWidth:1,borderColor:'#777'}}>
           <View style={{width:'24%',alignItems:'flex-start'}}>{action(closeLabel,close,closeDisabled)}</View>

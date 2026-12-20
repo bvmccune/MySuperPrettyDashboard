@@ -94,3 +94,16 @@ it('routes incomplete folder retries only to the selected category and keeps Tod
  expect(updateIndex).not.toHaveBeenCalled();
  expect(find('Today')).toBeTruthy();
 });
+
+it('keeps advanced sort and metadata filter reachable in a single menu and preserves default ordering on filter edits',async()=>{
+ await render();await press('Filter / Sort');await press('More sort');
+ expect(find('Handwriting last updated')).toBeTruthy();
+ expect(find('File type')).toBeTruthy();
+ expect(find('Folder')).toBeTruthy();
+ await press('Folder');expect(text('A–Z')).toBe(true);await press('Folder');expect(text('Z–A')).toBe(true);await press('Back');await press('Reset');await press('Metadata');
+ await press('Name');
+ await act(async()=>find('Filter value').props.onChangeText('Alpha'));
+ await press('Back');expect(find('Last modified').props.accessibilityState.checked).toBe(true);await press('Done');
+ const labels=app.root.findAllByType('TouchableOpacity' as any).map(node=>node.props.accessibilityLabel).filter(label=>typeof label==='string'&&label.startsWith('Open '));
+ expect(labels).toEqual(['Open Alpha']);
+});
