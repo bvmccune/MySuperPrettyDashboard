@@ -250,6 +250,13 @@ export function PrettyHome({config,nonce,onSettings}:{
   const [editingTask,setEditingTask]=useState<Task|null>(null);
   const [linkFailure,setLinkFailure]=useState<Task|null>(null);
   const [taskLists,setTaskLists]=useState<{id:string;name:string}[]>([]);
+  const [dashboardTaskLists,setDashboardTaskLists]=useState<{id:string;name:string}[]>([]);
+  const refreshTaskListLabels=useCallback((items:Task[],generation:number)=>{
+    if(!items.some(item=>!!item.listId)){setDashboardTaskLists([]);return;}
+    void readNativeTaskLists().then(lists=>{
+      if(generation===taskReadGeneration.current)setDashboardTaskLists(old=>JSON.stringify(old)===JSON.stringify(lists)?old:lists);
+    }).catch(()=>{if(generation===taskReadGeneration.current)setDashboardTaskLists([]);});
+  },[]);
   const [selectedTask,setSelectedTask]=useState<string|null>(null);
   const [listsReady,setListsReady]=useState(false);
   const [createUncertain,setCreateUncertain]=useState(false);
@@ -282,14 +289,16 @@ export function PrettyHome({config,nonce,onSettings}:{
     const snapshot=currentNativeTaskSnapshot?.();
     // A Search-only settings visit must not erase an offline disk snapshot.
     if(settingsTaskConnectionChanged.current||snapshot!==settingsInitialTasks.current){
-      ++taskReadGeneration.current;
+      const generation=++taskReadGeneration.current;
+      setDashboardTaskLists([]);
       setTasks(snapshot?.tasks??[]);
+      refreshTaskListLabels(snapshot?.tasks??[],generation);
       setTaskFresh(nativeTaskSnapshotFresh?.()??false);
       setTaskLoading(false);
       setTaskError(snapshot?.truncated?'Saved task list is incomplete.':'');
     }
     setSettingsPane(null);
-  },[]);
+  },[refreshTaskListLabels]);
   const [searchMode,setSearchMode]=useState<SearchMode>('all');
   const searchModeChanged=useRef(false);
   useEffect(()=>{let live=true;void loadSearchMode().then(m=>{if(live&&!searchModeChanged.current)setSearchMode(m);});return()=>{live=false;};},[]);
@@ -422,11 +431,12 @@ export function PrettyHome({config,nonce,onSettings}:{
       resolved=true;
       if(generation!==taskReadGeneration.current)return;
       setTasks(old=>JSON.stringify(old)===JSON.stringify(result.tasks)?old:result.tasks);setTaskFresh(true);
+      refreshTaskListLabels(result.tasks,generation);
       ready('tasks live',String(Date.now()-started)+'ms');
       setTaskError(result.truncated?'Supernote returned an incomplete task list.':'');
     }).catch(e=>{if(generation===taskReadGeneration.current){setTaskFresh(false);setTaskError(String(e?.message||'Supernote To-do unavailable'));}})
       .finally(()=>{taskReadPending.current=false;if(generation===taskReadGeneration.current)setTaskLoading(false);});
-  },[scanCreated,scanRecent]);
+  },[scanCreated,scanRecent,refreshTaskListLabels]);
 
   useEffect(()=>{
     let live=true;
@@ -495,16 +505,16 @@ export function PrettyHome({config,nonce,onSettings}:{
       setSelectedTask(null);setDatePickerOpen(false);setOverlay(null);setTaskFresh(false);
       try{
         const result=await readNativeSupernoteTasks();
-        setTasks(result.tasks);setTaskFresh(true);
+        setTasks(result.tasks);setTaskFresh(true);refreshTaskListLabels(result.tasks,taskReadGeneration.current);
         setTaskError(result.truncated?'Supernote returned an incomplete task list.':'');
       }catch{setTaskError('Task updated. Refresh the dashboard to update the list.');}
     }
     catch(e:any){setMutationError(String(e?.message??e));}finally{taskMutation.current=false;setTaskBusy(false);}
   };
   const fetchLists=()=>{
-    const visit=++createVisit.current;
+    const visit=++createVisit.current,generation=taskReadGeneration.current;
     setListsReady(false);setTaskLists([]);setListsLoading(true);setMutationError('');
-    void readNativeTaskLists().then(l=>{if(visit===createVisit.current){setTaskLists(l);setListsReady(true);}}).catch(()=>{if(visit===createVisit.current)setListsReady(false);}).finally(()=>{if(visit===createVisit.current)setListsLoading(false);});
+    void readNativeTaskLists().then(l=>{if(visit===createVisit.current){setTaskLists(l);setListsReady(true);if(generation===taskReadGeneration.current)setDashboardTaskLists(l);}}).catch(()=>{if(visit===createVisit.current)setListsReady(false);}).finally(()=>{if(visit===createVisit.current)setListsLoading(false);});
   };
   const openCreateTask=()=>{
     if(taskMutation.current)return;
@@ -526,7 +536,7 @@ export function PrettyHome({config,nonce,onSettings}:{
     if(taskMutation.current||(!verifyOnly&&createUncertain)||!editTitle.trim())return;
     taskMutation.current=true;++taskReadGeneration.current;setTaskLoading(false);setTaskBusy(true);setMutationError('');
     try{const draft={title:editTitle,due:editDue||null,listId:createList||null};if(verifyOnly)await createNativeTodo(draft,true);else await createNativeTodo(draft);setOverlay(null);setTaskFresh(false);
-      try{const result=await readNativeSupernoteTasks();setTasks(result.tasks);setTaskFresh(true);setTaskError(result.truncated?'Supernote returned an incomplete task list.':'');}
+      try{const result=await readNativeSupernoteTasks();setTasks(result.tasks);setTaskFresh(true);refreshTaskListLabels(result.tasks,taskReadGeneration.current);setTaskError(result.truncated?'Supernote returned an incomplete task list.':'');}
       catch{setTaskError('Task created. Refresh the dashboard to update the list.');}
     }catch(e:any){const message=String(e?.message??e);setMutationError(message);if(message.includes('could not be confirmed'))setCreateUncertain(true);}
     finally{taskMutation.current=false;setTaskBusy(false);}
@@ -620,14 +630,24 @@ export function PrettyHome({config,nonce,onSettings}:{
     const locked=taskBusy||taskLoading||!taskFresh;
     const contextual=(id:ApprovedIcon,label:string,onPress:()=>void,disabled=false)=><TouchableOpacity accessibilityRole="button" accessibilityLabel={label} disabled={locked||disabled} onPress={onPress} style={{width:32*s,minHeight:38*s,alignItems:'center',justifyContent:'center',opacity:(locked||disabled)?0.35:1}}><Glyph name={id} size={24*s}/></TouchableOpacity>;
     const overdue=dueBucket(item.due,now)==='overdue';
-    return <View key={item.id+i} style={{minHeight:rowMin,paddingVertical:DESIGN.rowPadY*s,flexShrink:0,flexDirection:'row',alignItems:'center',paddingHorizontal:DESIGN.rowPadX*s,backgroundColor:selected?PAPER:i%2===0?LIGHT_GRAY:PAPER,...listRule,...(selected?{borderWidth:1.5,borderColor:INK,borderRadius:3}: {})}}>
-      <DottedRule scale={s}/><TouchableOpacity disabled={taskBusy||taskLoading||!taskFresh} accessibilityLabel={'Complete '+item.title} onPress={()=>mutateTask(item,{complete:true})} style={{padding:3*s}}>
+    const listName=item.listId?dashboardTaskLists.find(l=>l.id===item.listId)?.name??'List unavailable':'Inbox';
+    // Use the existing total vertical padding for the list label, preserving
+    // the title's 3-line capacity and every right-column width.
+    const labelHeight=2*DESIGN.rowPadY*s;
+    return <View testID="dashboard-task-row" key={item.id+i} style={{minHeight:rowMin,flexShrink:0,flexDirection:'row',alignItems:'center',paddingHorizontal:DESIGN.rowPadX*s,backgroundColor:selected?PAPER:i%2===0?LIGHT_GRAY:PAPER,...listRule,...(selected?{borderWidth:1.5,borderColor:INK,borderRadius:3}: {})}}>
+      <DottedRule scale={s}/>
+      <View style={{flex:1,minWidth:0,alignSelf:'stretch',justifyContent:'center',paddingTop:labelHeight}}>
+        <Text testID="task-list-label" numberOfLines={1} ellipsizeMode="tail" style={{position:'absolute',top:0,left:0,right:0,fontFamily:dashboardFont(400),fontSize:labelHeight*.94,lineHeight:labelHeight,includeFontPadding:false,color:INK}}>{listName}</Text>
+        <View style={{flexDirection:'row',alignItems:'center',flexGrow:1}}>
+      <TouchableOpacity disabled={taskBusy||taskLoading||!taskFresh} accessibilityLabel={'Complete '+item.title} onPress={()=>mutateTask(item,{complete:true})} style={{padding:3*s}}>
         <Glyph name="check-circle" size={25*s}/>
       </TouchableOpacity>
       <TouchableOpacity disabled={taskBusy||taskLoading||!taskFresh} onPress={()=>selectTask(item)} accessibilityRole="button" accessibilityLabel={'Edit task '+item.title} accessibilityState={{selected}} style={{flex:1,minWidth:0,marginLeft:4*s,marginRight:5*s}}>
         <Txt size={body} weight={500} lines={3} style={{lineHeight:rowLine}}>{item.title}</Txt>
       </TouchableOpacity>
-      {selected?<View style={{flexDirection:'row',alignItems:'center'}}>{contextual('B08','Rename task '+item.title,()=>editTask(item))}{contextual('B75','Move task '+item.title,()=>openTaskAction(item,'task-move'),!listsReady||listsLoading||!taskDestinations(item).length)}{contextual('B13','Change date '+item.title,()=>editTask(item,true))}{contextual('B47','Delete task '+item.title,()=>openTaskAction(item,'task-delete'))}</View>:<TouchableOpacity testID="task-due-column" accessibilityRole="button" accessibilityLabel={'Edit due date for '+item.title} disabled={taskBusy||taskLoading||!taskFresh} onPress={()=>editTask(item,true)} style={{width:DESIGN.taskDueWidth*s,alignItems:'flex-end',flexShrink:0,alignSelf:'stretch',justifyContent:'center'}}>
+        </View>
+      </View>
+      {selected?<View style={{flexDirection:'row',alignItems:'center',paddingVertical:DESIGN.rowPadY*s}}>{contextual('B08','Rename task '+item.title,()=>editTask(item))}{contextual('B75','Move task '+item.title,()=>openTaskAction(item,'task-move'),!listsReady||listsLoading||!taskDestinations(item).length)}{contextual('B13','Change date '+item.title,()=>editTask(item,true))}{contextual('B47','Delete task '+item.title,()=>openTaskAction(item,'task-delete'))}</View>:<TouchableOpacity testID="task-due-column" accessibilityRole="button" accessibilityLabel={'Edit due date for '+item.title} disabled={taskBusy||taskLoading||!taskFresh} onPress={()=>editTask(item,true)} style={{width:DESIGN.taskDueWidth*s,alignItems:'flex-end',flexShrink:0,alignSelf:'stretch',justifyContent:'center',paddingVertical:DESIGN.rowPadY*s}}>
         {!!item.due&&<>
           {overdue&&<View style={{backgroundColor:INK,paddingHorizontal:5*s,paddingVertical:2*s,borderRadius:3,marginBottom:3*s}}>
             <Text testID="overdue-label" style={{fontFamily:dashboardFont(700),fontSize:DESIGN.overdue*s,color:PAPER,fontWeight:'normal'}}>OVERDUE</Text>
@@ -635,7 +655,7 @@ export function PrettyHome({config,nonce,onSettings}:{
           <Txt size={secondary} weight={500}>{dueShort(item.due)}</Txt>
         </>}
       </TouchableOpacity>}
-      <View testID="task-note-column" style={{width:DESIGN.taskNoteWidth*s,alignItems:'center',justifyContent:'center',flexShrink:0}}>
+      <View testID="task-note-column" style={{width:DESIGN.taskNoteWidth*s,alignItems:'center',justifyContent:'center',flexShrink:0,paddingVertical:DESIGN.rowPadY*s}}>
         {!!item.link&&<TouchableOpacity disabled={taskBusy||!taskFresh} accessibilityRole="button" accessibilityLabel={'Open linked note for '+item.title} onPress={()=>openTaskNote(item)} style={{padding:4*s}}><Glyph name="notebook" size={22*s}/></TouchableOpacity>}
       </View>
     </View>;
@@ -823,7 +843,7 @@ export function PrettyHome({config,nonce,onSettings}:{
             onRetryRecent={()=>{setRefreshTick(v=>v+1);return scanRecent(true);}} onRetryNotes={()=>scanCreated(true)} day={selectedDay} onDay={setSelectedDay} onClose={()=>setOverlay(null)} opened={recent.map(path=>({path,mtime:fileInfo[path]?.mtime??0}))} created={notes.map(n=>({path:n.path,createdAt:n.createdAt,mtime:n.mtime??fileInfo[n.path]?.mtime??0}))} recentMode={recentMode} bodySize={body} secondarySize={secondary} scale={s} onOpen={(path,page)=>{setOverlay(null);openFile(path,page);}}/>:overlay==='search'?<SearchScreen settingsOpen={settingsPane!==null} onOpenSettings={openIntegratedSettings} onBackHandler={setSearchBackHandler} initialSubmit initialMode={searchLaunchMode} onModeChange={changeSearchMode} initialQuery={searchQuery} onClose={()=>setOverlay(null)} onBack={()=>setOverlay(null)} onNativeSearch={nativeSearch}
             openFile={(path,page)=>{setOverlay(null);openFile(path,page);}} openFolder={path=>{setOverlay(null);openFolder(path);}}
             openDocument={path=>{setOverlay(null);openFile(path);}}
-            version={BUILD_LABEL} credit="Based on SuperSearch by weedwhitesandwine · MIT license"/>:overlay==='quick-edit'?<View testID="quick-edit-window" style={{width:width*(quickCompact?0.44:quickAction==='rename'?0.70:0.76),...(quickAction==='rename'?{}:quickCompact?{height:Math.min(height*.66,440)}:{height:height*.76}),maxHeight:'94%',borderWidth:1,borderColor:INK,backgroundColor:PAPER}}><PrettyQuickEditor windowAction={quickAction} initialBrowseKind={quickBrowseKind} prefs={prefs} initialIndex={quickEditIndex??-1} onBackHandler={setQuickBackHandler} onCompactChange={setQuickCompact} onSaved={next=>{setPrefs(next);setOverlay(null);clearQuickSelection();}} onClose={()=>setOverlay(null)}/></View>:overlay==='quick-link'&&quickIndex!==null&&prefs?<View testID="quick-link-window" style={{width:width*.44,aspectRatio:.69,maxHeight:'94%',borderWidth:1,borderColor:INK,backgroundColor:PAPER}}><View style={{paddingVertical:17*td,paddingHorizontal:23*td,borderBottomWidth:1,borderColor:DARK_GRAY}}><Txt native size={18*td} weight={400} style={{textAlign:'center'}}>Link type</Txt></View><ScrollView style={{flex:1}} contentContainerStyle={{paddingHorizontal:23*td,paddingVertical:18*td,gap:5*td}}><Txt native size={14*td} muted>Current link</Txt><View style={{flexDirection:'row',alignItems:'center',gap:10*td,paddingVertical:8*td,opacity:.65}}><Glyph name={quickIcon({...prefs.quick[quickIndex],icon:undefined})} size={24*td}/><Txt native size={17*td} lines={2} style={{flex:1}}>{prefs.quick[quickIndex].path==='app:calendar'?'Calendar':prefs.quick[quickIndex].path==='app:stars'?'Stars':prefs.quick[quickIndex].path==='app:favorites'?'Favorites (unavailable)':fileTitle(prefs.quick[quickIndex].path)}</Txt></View><View style={{height:1,backgroundColor:INK}}/>{([['Notebook','B15','note'],['Folder','B02','folder'],['Document','B70','document'],['Stars','B05','app:stars'],['Calendar','B13','app:calendar']] as const).map(([label,icon,dest])=><TouchableOpacity key={dest} accessibilityRole="button" accessibilityLabel={'Link to '+label} disabled={quickBusy||quickLinkUnavailable(dest)} accessibilityState={{disabled:quickBusy||quickLinkUnavailable(dest)}} onPress={()=>dest==='app:stars'||dest==='app:calendar'?changeQuickAppLink(dest):openQuickEditor(quickIndex,'link',dest)} style={{minHeight:42*td,flexDirection:'row',alignItems:'center',gap:10*td,opacity:quickLinkUnavailable(dest)?0.4:1}}><Glyph name={icon} size={24*td}/><Txt native size={17*td}>{label}</Txt></TouchableOpacity>)}{!!quickError&&<Txt native size={15*td}>{quickError}</Txt>}</ScrollView><View style={{paddingVertical:20*td,borderTopWidth:1,borderColor:DARK_GRAY,alignItems:'center'}}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Cancel" disabled={quickBusy} onPress={()=>{setOverlay(null);setQuickError('');}} style={{minWidth:110*td,paddingVertical:10*td,borderWidth:1,borderColor:INK,alignItems:'center'}}><Txt native size={17*td}>Cancel</Txt></TouchableOpacity></View></View>:overlay==='quick-remove'&&quickIndex!==null&&prefs?<View style={{width:width*.70,borderWidth:1,borderColor:INK,backgroundColor:PAPER,padding:22*td,gap:18*td}}><Txt native size={18*td}>Prompt</Txt><View style={{flexDirection:'row',alignItems:'center',gap:12*td}}><Glyph name="B81" size={34*td}/><View style={{flex:1}}><Txt native size={17*td}>Remove this shortcut? The original file or folder will be kept.</Txt></View></View>{!!quickError&&<Txt native size={16*td}>{quickError}</Txt>}<View style={{flexDirection:'row',justifyContent:'flex-end',gap:12*td}}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Cancel" disabled={quickBusy} onPress={()=>{setOverlay(null);setQuickError('');}} style={{padding:10*td,borderWidth:1,borderColor:INK}}><Txt native size={17*td}>Cancel</Txt></TouchableOpacity><TouchableOpacity accessibilityRole="button" accessibilityLabel="Confirm remove shortcut" disabled={quickBusy} onPress={()=>void saveQuick({...prefs,quick:prefs.quick.filter((_,i)=>i!==quickIndex)},()=>{clearQuickSelection();setOverlay(null);})} style={{padding:10*td,backgroundColor:INK}}><Txt native size={17*td} style={{color:PAPER}}>Remove</Txt></TouchableOpacity></View></View>:overlay==='task-create'||overlay==='task-edit'||overlay==='task-move'||overlay==='task-delete'?<View testID="task-dialog" style={{width:datePickerOpen?dateDialog.width:moving?width*.44:overlay==='task-delete'?width*.73:width*.70,maxHeight:'94%',...(datePickerOpen?{height:dateDialog.height,aspectRatio:.70}:moving?{aspectRatio:.69}:{}),borderWidth:1,borderColor:INK,backgroundColor:PAPER}}>
+            version={BUILD_LABEL} credit="Based on SuperSearch by weedwhitesandwine · MIT license"/>:overlay==='quick-edit'?<View testID="quick-edit-window" style={{width:width*(quickCompact?0.44:quickAction==='rename'?0.70:0.76),...(quickAction==='rename'?{}:quickCompact?{height:Math.min(height*.66,440)}:{height:height*.76}),maxHeight:'94%',...(quickCompact?{padding:1,backgroundColor:INK}:{borderWidth:1,borderColor:INK,backgroundColor:PAPER})}}><PrettyQuickEditor windowAction={quickAction} initialBrowseKind={quickBrowseKind} prefs={prefs} initialIndex={quickEditIndex??-1} onBackHandler={setQuickBackHandler} onCompactChange={setQuickCompact} onSaved={next=>{setPrefs(next);setOverlay(null);clearQuickSelection();}} onClose={()=>setOverlay(null)}/></View>:overlay==='quick-link'&&quickIndex!==null&&prefs?<View testID="quick-link-window" style={{width:width*.44,aspectRatio:.69,maxHeight:'94%',borderWidth:1,borderColor:INK,backgroundColor:PAPER}}><View style={{paddingVertical:17*td,paddingHorizontal:23*td,borderBottomWidth:1,borderColor:DARK_GRAY}}><Txt native size={18*td} weight={400} style={{textAlign:'center'}}>Link type</Txt></View><ScrollView style={{flex:1}} contentContainerStyle={{paddingHorizontal:23*td,paddingVertical:18*td,gap:5*td}}><Txt native size={14*td} muted>Current link</Txt><View style={{flexDirection:'row',alignItems:'center',gap:10*td,paddingVertical:8*td,opacity:.65}}><Glyph name={quickIcon({...prefs.quick[quickIndex],icon:undefined})} size={24*td}/><Txt native size={17*td} lines={2} style={{flex:1}}>{prefs.quick[quickIndex].path==='app:calendar'?'Calendar':prefs.quick[quickIndex].path==='app:stars'?'Stars':prefs.quick[quickIndex].path==='app:favorites'?'Favorites (unavailable)':fileTitle(prefs.quick[quickIndex].path)}</Txt></View><View style={{height:1,backgroundColor:INK}}/>{([['Notebook','B15','note'],['Folder','B02','folder'],['Document','B70','document'],['Stars','B05','app:stars'],['Calendar','B13','app:calendar']] as const).map(([label,icon,dest])=><TouchableOpacity key={dest} accessibilityRole="button" accessibilityLabel={'Link to '+label} disabled={quickBusy||quickLinkUnavailable(dest)} accessibilityState={{disabled:quickBusy||quickLinkUnavailable(dest)}} onPress={()=>dest==='app:stars'||dest==='app:calendar'?changeQuickAppLink(dest):openQuickEditor(quickIndex,'link',dest)} style={{minHeight:42*td,flexDirection:'row',alignItems:'center',gap:10*td,opacity:quickLinkUnavailable(dest)?0.4:1}}><Glyph name={icon} size={24*td}/><Txt native size={17*td}>{label}</Txt></TouchableOpacity>)}{!!quickError&&<Txt native size={15*td}>{quickError}</Txt>}</ScrollView><View style={{paddingVertical:20*td,borderTopWidth:1,borderColor:DARK_GRAY,alignItems:'center'}}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Cancel" disabled={quickBusy} onPress={()=>{setOverlay(null);setQuickError('');}} style={{minWidth:110*td,paddingVertical:10*td,borderWidth:1,borderColor:INK,alignItems:'center'}}><Txt native size={17*td}>Cancel</Txt></TouchableOpacity></View></View>:overlay==='quick-remove'&&quickIndex!==null&&prefs?<View style={{width:width*.70,borderWidth:1,borderColor:INK,backgroundColor:PAPER,padding:22*td,gap:18*td}}><Txt native size={18*td}>Prompt</Txt><View style={{flexDirection:'row',alignItems:'center',gap:12*td}}><Glyph name="B81" size={34*td}/><View style={{flex:1}}><Txt native size={17*td}>Remove this shortcut? The original file or folder will be kept.</Txt></View></View>{!!quickError&&<Txt native size={16*td}>{quickError}</Txt>}<View style={{flexDirection:'row',justifyContent:'flex-end',gap:12*td}}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Cancel" disabled={quickBusy} onPress={()=>{setOverlay(null);setQuickError('');}} style={{padding:10*td,borderWidth:1,borderColor:INK}}><Txt native size={17*td}>Cancel</Txt></TouchableOpacity><TouchableOpacity accessibilityRole="button" accessibilityLabel="Confirm remove shortcut" disabled={quickBusy} onPress={()=>void saveQuick({...prefs,quick:prefs.quick.filter((_,i)=>i!==quickIndex)},()=>{clearQuickSelection();setOverlay(null);})} style={{padding:10*td,backgroundColor:INK}}><Txt native size={17*td} style={{color:PAPER}}>Remove</Txt></TouchableOpacity></View></View>:overlay==='task-create'||overlay==='task-edit'||overlay==='task-move'||overlay==='task-delete'?<View testID="task-dialog" style={{width:datePickerOpen?dateDialog.width:moving?width*.44:overlay==='task-delete'?width*.73:width*.70,maxHeight:'94%',...(datePickerOpen?{height:dateDialog.height,aspectRatio:.70}:moving?{aspectRatio:.69}:{}),borderWidth:1,borderColor:INK,backgroundColor:PAPER}}>
             {datePickerOpen?<PrettyTaskDatePicker scale={dateDialog.scale} value={editDue} onCancel={()=>{setDatePickerOpen(false);if(directDue)closeTaskDialog();}} onSave={value=>{setEditDue(value);setDatePickerOpen(false);if(directDue&&editingTask){setDirectDue(false);void mutateTask(editingTask,{due:value||null});}}}/>:<>
               <View style={{paddingVertical:17*td,paddingHorizontal:23*td,borderBottomWidth:overlay==='task-delete'?0:1,borderColor:DARK_GRAY}}><Txt native size={18*td} weight={400} style={{textAlign:overlay==='task-delete'?'left':'center'}}>{picking?'Choose list':overlay==='task-create'?'Add Task':overlay==='task-edit'?'Edit Task':overlay==='task-move'?'Move to':'Prompt'}</Txt></View>
               <ScrollView keyboardShouldPersistTaps="handled" style={moving?{flex:1}:{flexGrow:0}} contentContainerStyle={{paddingHorizontal:23*td,paddingVertical:overlay==='task-delete'?6*td:18*td,gap:10*td}}>

@@ -160,6 +160,7 @@ it('waits for saved shortcuts before opening an editor that could replace them',
   expect(touch('Choose Notebook')).toBeTruthy();
   const compactWidth=app!.root.findByProps({testID:'quick-edit-window'}).props.style.width;
   expect(app!.root.findByProps({testID:'quick-edit-window'}).props.style.height).toBeLessThanOrEqual(440);
+  expect(app!.root.findByProps({testID:'quick-edit-window'}).props.style).toMatchObject({padding:1,backgroundColor:'#000000'});
   await act(async()=>{touch('Choose Notebook').props.onPress();});
   expect(app!.root.findByProps({testID:'quick-edit-window'}).props.style.width).toBeGreaterThan(compactWidth);
 });
@@ -1088,7 +1089,7 @@ it('moves a task immediately to an eligible alternative, refreshes and returns t
  const update=updateNativeTodo as jest.Mock;
  const fixture={id:'move-fixture',title:'Move fixture',due:null,detail:'',listId:'one'};
  read.mockResolvedValue({tasks:[fixture],truncated:false});
- lists.mockResolvedValueOnce([{id:'one',name:'Current example'},{id:'two',name:'Other example'}]);
+ lists.mockResolvedValueOnce([{id:'one',name:'Current example'},{id:'two',name:'Other example'}]).mockResolvedValueOnce([{id:'one',name:'Current example'},{id:'two',name:'Other example'}]).mockResolvedValueOnce([{id:'one',name:'Current example'},{id:'two',name:'Other example'}]);
  load.mockResolvedValue(DEFAULT_PRETTY);update.mockClear();
  await act(async()=>{app=create(<PrettyHome config={null} nonce={0} onSettings={()=>{}}/>);});
  const touch=(label:string)=>app!.root.findAllByType('TouchableOpacity' as any).find(n=>n.props.accessibilityLabel===label)!;
@@ -1108,6 +1109,7 @@ it('moves a task immediately to an eligible alternative, refreshes and returns t
  expect(read.mock.calls.length).toBeGreaterThan(count);
  expect(app!.root.findAllByProps({testID:'task-dialog'})).toHaveLength(0);
  expect(touch('Edit task Move fixture')).toBeTruthy();
+ expect(app!.root.findAllByProps({testID:'task-list-label'}).every(n=>n.props.children==='Other example')).toBe(true);
  read.mockResolvedValue({tasks:[],truncated:false});
 });
 
@@ -1124,4 +1126,39 @@ it('renders local template artwork and handles a failed native image without inv
   expect(preview.props.resizeMode).toBe('contain');
   await act(async()=>preview.props.onError());
   expect(tile.findAllByType('Text' as any).some(n=>n.props.children==='Preview unavailable')).toBe(true);
+});
+
+it('shows the real list at the same left edge above the task, preserves three title lines and right controls',async()=>{
+  const read=readNativeSupernoteTasks as jest.Mock,lists=require('./prettyCloud').readNativeTaskLists as jest.Mock;
+  const longTitle='A deliberately long example task name to ensure the existing three line wrapping stays intact';
+  read.mockResolvedValue({tasks:[
+    {id:'label-one',title:longTitle,due:null,detail:'',listId:'test-list'},
+    {id:'label-inbox',title:'Inbox example',due:null,detail:'',listId:''},
+    {id:'label-unknown',title:'Unavailable list example',due:null,detail:'',listId:'unknown'},
+  ],truncated:false});
+  lists.mockResolvedValueOnce([{id:'test-list',name:'Example list'}]);
+  load.mockResolvedValue(DEFAULT_PRETTY);
+  try{
+    await act(async()=>{app=create(<PrettyHome config={null} nonce={0} onSettings={()=>{}}/>);});
+    const rows=app!.root.findAll(n=>typeof n.props.testID==='string'&&/^fit-measure-label-/.test(n.props.testID));
+    expect(rows).toHaveLength(3);
+    expect(rows.map(n=>n.findByProps({testID:'task-list-label'}).props.children)).toEqual(expect.arrayContaining(['Example list','Inbox','List unavailable']));
+    for(const row of rows){
+      const label=row.findByProps({testID:'task-list-label'});
+      expect(label.props.numberOfLines).toBe(1);
+      expect(label.props.style).toMatchObject({position:'absolute',top:0,left:0,includeFontPadding:false});
+      expect(label.parent!.props.style.paddingTop).toBe(label.props.style.lineHeight);
+      const title=row.findAllByType('TouchableOpacity' as any).find(n=>n.props.accessibilityLabel?.startsWith('Edit task '))!;
+      expect(title.findByType('Text' as any).props.numberOfLines).toBe(3);
+      expect(Object.assign({},...title.findByType('Text' as any).props.style).lineHeight).toBeGreaterThan(label.props.style.lineHeight);
+      expect(row.findByProps({testID:'task-due-column'}).props.style.width).toBe(66);
+      expect(row.findByProps({testID:'task-note-column'}).props.style.width).toBe(30);
+    }
+    const touch=(label:string)=>app!.root.findAllByType('TouchableOpacity' as any).find(n=>n.props.accessibilityLabel===label)!;
+    await act(async()=>{touch('Edit task '+longTitle).props.onPress();});
+    expect(touch('Rename task '+longTitle)).toBeTruthy();
+    expect(touch('Move task '+longTitle)).toBeTruthy();
+    expect(touch('Change date '+longTitle)).toBeTruthy();
+    expect(touch('Delete task '+longTitle)).toBeTruthy();
+  }finally{read.mockResolvedValue({tasks:[],truncated:false});}
 });
