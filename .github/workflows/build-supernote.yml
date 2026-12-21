@@ -2,7 +2,7 @@ name: Build Supernote Plugin
 
 on:
   push:
-    branches: [development/next-device]
+    branches: [release/device-292]
   workflow_dispatch:
 
 permissions:
@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   validate:
-    if: github.ref == 'refs/heads/development/next-device'
+    if: github.ref == 'refs/heads/release/device-292' && github.run_number == 292
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -254,3 +254,54 @@ jobs:
       - name: Inspect package without publication
         run: |
           /tmp/pretty-icons-venv/bin/python scripts/inspect_package.py
+
+      - name: Retain audited production package
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$SMARTYNOTE_VERSION" = "02.20.292"
+          cd build/outputs
+          sha256sum SmartyNote-02.20.292.snplg > SHA256SUMS.txt
+
+      - name: Upload audited production package
+        uses: actions/upload-artifact@v4
+        with:
+          name: SmartyNote-02.20.292
+          path: |
+            build/outputs/SmartyNote-02.20.292.snplg
+            build/outputs/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 90
+
+  publish:
+    needs: validate
+    if: github.ref == 'refs/heads/release/device-292' && github.run_number == 292
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: SmartyNote-02.20.292
+          path: audited
+      - name: Verify and publish production release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          cd audited
+          sha256sum --check SHA256SUMS.txt
+          tag=v02.20.292
+          asset=SmartyNote-02.20.292.snplg
+          digest=$(cut -d ' ' -f 1 SHA256SUMS.txt)
+          gh release create "$tag" "$asset" SHA256SUMS.txt --target "$GITHUB_SHA" --draft \
+            --title "SmartyNote 02.20.292" \
+            --notes "Final production release of the 02 series. Adds task list names without changing title wrapping or row height, and corrects the compact shortcut window border. Native build, automated tests, and package privacy inspection passed. SHA-256: $digest"
+          gh release download "$tag" --pattern "$asset" --dir "$RUNNER_TEMP/verified"
+          echo "$digest  $RUNNER_TEMP/verified/$asset" | sha256sum --check
+          gh release edit "$tag" --draft=false --prerelease=false --latest
+          gh release view "$tag" --json isDraft,isPrerelease,assets,url,targetCommitish > "$RUNNER_TEMP/release.json"
+          jq -e --arg sha "$GITHUB_SHA" --arg name "$asset" '.isDraft == false and .isPrerelease == false and .targetCommitish == $sha and any(.assets[]; .name == $name and .size > 0)' "$RUNNER_TEMP/release.json"
+          jq -r '.url, .assets[].url' "$RUNNER_TEMP/release.json"
